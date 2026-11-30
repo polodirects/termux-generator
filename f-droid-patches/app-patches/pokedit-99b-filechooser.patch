@@ -1,0 +1,59 @@
+diff --git a/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java b/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
+--- a/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
++++ b/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
+@@ -14,6 +14,8 @@
+ import android.view.Window;
+ import android.view.WindowManager;
+ import android.webkit.JavascriptInterface;
++import android.webkit.ValueCallback;
++import android.webkit.WebChromeClient;
+ import android.webkit.WebSettings;
+ import android.webkit.WebView;
+ import android.webkit.WebViewClient;
+@@ -146,6 +148,21 @@
+         // What the panel page may ask the app to do (Share, Send problem report). Only the panel on this
+         // phone is ever shown in this view: any other page opens as a browser sheet (see openOutside).
+         mWebView.addJavascriptInterface(new Bridge(), "PocketEditor");
++        // Without this, every "choose a file" button in the page (add pictures, browse for a video) does nothing in a WebView.
++        mWebView.setWebChromeClient(new WebChromeClient() {
++            @Override
++            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
++                if (mFileCallback != null) mFileCallback.onReceiveValue(null);
++                mFileCallback = callback;
++                try {
++                    startActivityForResult(params.createIntent(), REQ_FILE);
++                } catch (RuntimeException e) {
++                    mFileCallback = null;
++                    return false;
++                }
++                return true;
++            }
++        });
+         WebSettings settings = mWebView.getSettings();
+         settings.setJavaScriptEnabled(true);
+         settings.setDomStorageEnabled(true);
+@@ -290,6 +307,10 @@
+      * so ask once for the one-tap "Allow" box. The setup does not wait for the answer.
+      */
+     /** Gives this view the secret that unlocks the editor's local door (other apps on the phone do not have it). */
++    /** Pending answer for the phone's file picker (a page button that wants a picture or video). */
++    private ValueCallback<Uri[]> mFileCallback;
++    private static final int REQ_FILE = 4711;
++
+     private void armToken() {
+         try (BufferedReader r = new BufferedReader(new FileReader(TOKEN_FILE))) {
+             String token = r.readLine();
+@@ -341,6 +362,13 @@
+     @Override
+     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+         super.onActivityResult(requestCode, resultCode, data);
++        if (requestCode == REQ_FILE) {
++            if (mFileCallback != null) {
++                mFileCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
++                mFileCallback = null;
++            }
++            return;
++        }
+         if (requestCode == PermissionUtils.REQUEST_GRANT_STORAGE_PERMISSION) {
+             requestStorageThenSetup(true);
+         }

@@ -1,0 +1,81 @@
+diff --git a/termux-app/app/src/main/res/drawable/ic_foreground.xml b/termux-app/app/src/main/res/drawable/ic_foreground.xml
+index 3f3e59b..e061437 100644
+--- a/termux-app/app/src/main/res/drawable/ic_foreground.xml
++++ b/termux-app/app/src/main/res/drawable/ic_foreground.xml
+@@ -4,25 +4,14 @@
+     android:viewportWidth="108"
+     android:viewportHeight="108">
+ 
+-    <!-- Keep in sync with non-adaptive ic_launcher.xml -->
++    <!-- Pocket Editor PLACEHOLDER icon: a play triangle with a small film strip bar.
++         Replace with the real logo later. -->
+     <path
+         android:fillColor="#FFFFFF"
+-        android:pathData="M34,38
+-                          h6
+-                          l12,16
+-                          l-12,16
+-                          h-6
+-                          l12,-16
+-                          "
+-        />
++        android:pathData="M42,34 L42,74 L76,54 Z" />
+ 
+     <path
+         android:fillColor="#FFFFFF"
+-        android:pathData="M56,66
+-                          h18
+-                          v4
+-                          h-18
+-                          "
+-        />
++        android:pathData="M34,80 h40 v4 h-40 Z" />
+ 
+ </vector>
+diff --git a/termux-app/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml b/termux-app/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+index 61bc6d9..89cb500 100644
+--- a/termux-app/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
++++ b/termux-app/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+-    <background android:drawable="@android:color/black"/>
++    <background android:drawable="@color/pokedit_icon_background"/>
+     <foreground android:drawable="@drawable/ic_foreground"/>
+     <monochrome android:drawable="@drawable/ic_foreground"/>
+ </adaptive-icon>
+diff --git a/termux-app/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml b/termux-app/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+index 61bc6d9..89cb500 100644
+--- a/termux-app/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
++++ b/termux-app/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+-    <background android:drawable="@android:color/black"/>
++    <background android:drawable="@color/pokedit_icon_background"/>
+     <foreground android:drawable="@drawable/ic_foreground"/>
+     <monochrome android:drawable="@drawable/ic_foreground"/>
+ </adaptive-icon>
+diff --git a/termux-app/app/src/main/res/values/pokedit_colors.xml b/termux-app/app/src/main/res/values/pokedit_colors.xml
+new file mode 100644
+index 0000000..86e202a
+--- /dev/null
++++ b/termux-app/app/src/main/res/values/pokedit_colors.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <color name="pokedit_icon_background">#3D2C8D</color>
++</resources>
+diff --git a/termux-app/app/src/main/res/values/strings.xml b/termux-app/app/src/main/res/values/strings.xml
+index a4fc997..d6e713b 100644
+--- a/termux-app/app/src/main/res/values/strings.xml
++++ b/termux-app/app/src/main/res/values/strings.xml
+@@ -13,7 +13,7 @@
+ 
+ <resources>
+ 
+-    <string name="application_name">&TERMUX_APP_NAME;</string>
++    <string name="application_name">Pocket Editor</string>
+     <string name="shared_user_label">&TERMUX_APP_NAME; user</string>
+ 
+ 

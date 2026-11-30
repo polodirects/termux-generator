@@ -141,7 +141,20 @@ jobs:
       - name: Set --plugin
         if: "${{ github.event.inputs.plugin != '' }}"
         run: echo "PLUGIN=--plugin ${{ github.event.inputs.plugin }}" >> $GITHUB_ENV
+      - name: Prepare Pocket Editor signing key
+        env:
+          POKEDIT_KEYSTORE_B64: ${{ secrets.POKEDIT_KEYSTORE_B64 }}
+          POKEDIT_KEYSTORE_PASSWORD: ${{ secrets.POKEDIT_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$POKEDIT_KEYSTORE_B64" ] || [ -z "$POKEDIT_KEYSTORE_PASSWORD" ]; then
+            echo "::error::Missing GitHub secret POKEDIT_KEYSTORE_B64 or POKEDIT_KEYSTORE_PASSWORD. Stopping now so the build does not use the public test key."
+            exit 1
+          fi
+          echo "$POKEDIT_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/pokedit.jks"
+          echo "POKEDIT_KEYSTORE=$RUNNER_TEMP/pokedit.jks" >> "$GITHUB_ENV"
       - name: Build Termux
+        env:
+          POKEDIT_KEYSTORE_PASSWORD: ${{ secrets.POKEDIT_KEYSTORE_PASSWORD }}
         run: |
           ./build-termux.sh \
                 $ADDITIONAL_PACKAGES \
@@ -161,6 +174,13 @@ jobs:
                 $DISABLE_GUI \
                 $DISABLE_X11 \
                 $PLUGIN
+      - name: Show signing certificate fingerprint
+        run: |
+          APKSIGNER=$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
+          for apk in ./*termux-app*.apk; do
+            echo "== $apk"
+            "$APKSIGNER" verify --print-certs "$apk" | grep -i "SHA-256" || true
+          done
       - name: Upload artifacts
         uses: actions/upload-artifact@v4.6.0
         with:

@@ -1,0 +1,62 @@
+diff --git a/termux-app/app/src/main/AndroidManifest.xml b/termux-app/app/src/main/AndroidManifest.xml
+index 1df63d4..239f2c5 100644
+--- a/termux-app/app/src/main/AndroidManifest.xml
++++ b/termux-app/app/src/main/AndroidManifest.xml
+@@ -66,6 +66,10 @@
+ 
+                 <category android:name="android.intent.category.LAUNCHER" />
+             </intent-filter>
++
++            <meta-data
++                android:name="android.app.shortcuts"
++                android:resource="@xml/shortcuts" />
+         </activity>
+ 
+         <activity
+@@ -82,10 +86,6 @@
+ 
+                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+             </intent-filter>
+-
+-            <meta-data
+-                android:name="android.app.shortcuts"
+-                android:resource="@xml/shortcuts" />
+         </activity>
+ 
+         <activity-alias
+diff --git a/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java b/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
+index 3cdab35..d8881a9 100644
+--- a/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
++++ b/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
+@@ -35,10 +35,19 @@ public final class PanelActivity extends AppCompatActivity {
+     private static final int MAX_TRIES = 30;
+     private static final long RETRY_DELAY_MS = 2000;
+ 
+-    private static final String STARTING_HTML = "<html><body style='font-family:sans-serif;text-align:center;padding-top:30%'>"
+-        + "<h2>Pocket Editor is starting...</h2></body></html>";
+-    private static final String FAILED_HTML = "<html><body style='font-family:sans-serif;text-align:center;padding-top:30%'>"
+-        + "<h2>Pocket Editor is not ready yet.</h2><p><a href='pokedit:retry'>Try again</a></p></body></html>";
++    // Dark like the panel (no white flash). English and Spanish.
++    private static final String PAGE_STYLE = "<meta name='viewport' content='width=device-width,initial-scale=1'>"
++        + "<style>html,body{margin:0;height:100%;background:#08090B;color:#E8EAED;font-family:sans-serif;text-align:center}"
++        + "body{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 24px}"
++        + "h2{font-size:20px;font-weight:600;margin:16px 0 4px}p{color:#9AA0A6;margin:4px 0}"
++        + ".s{width:36px;height:36px;border:4px solid #26292E;border-top-color:#2DB88A;border-radius:50%;animation:r 1s linear infinite}"
++        + "@keyframes r{to{transform:rotate(360deg)}}"
++        + "a{display:inline-block;margin-top:20px;padding:12px 28px;border-radius:24px;background:#2DB88A;color:#08090B;font-weight:600;text-decoration:none}</style>";
++    private static final String STARTING_HTML = "<html><head>" + PAGE_STYLE + "</head><body>"
++        + "<div class='s'></div><h2>Starting\u2026 / Iniciando\u2026</h2></body></html>";
++    private static final String FAILED_HTML = "<html><head>" + PAGE_STYLE + "</head><body>"
++        + "<h2>Pocket Editor is not ready yet.</h2><p>Todav\u00eda no est\u00e1 listo.</p>"
++        + "<a href='pokedit:retry'>Try again / Reintentar</a></body></html>";
+ 
+     private WebView mWebView;
+     private final Handler mHandler = new Handler(Looper.getMainLooper());
+@@ -57,6 +66,7 @@ public final class PanelActivity extends AppCompatActivity {
+         }
+ 
+         mWebView = new WebView(this);
++        mWebView.setBackgroundColor(0xFF08090B);
+         WebSettings settings = mWebView.getSettings();
+         settings.setJavaScriptEnabled(true);
+         settings.setDomStorageEnabled(true);

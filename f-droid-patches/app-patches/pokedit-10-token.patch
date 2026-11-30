@@ -1,0 +1,72 @@
+diff --git a/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java b/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
+--- a/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
++++ b/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
+@@ -8,6 +8,7 @@
+ import android.os.Handler;
+ import android.os.Looper;
+ import android.util.Base64;
++import android.webkit.CookieManager;
+ import android.view.View;
+ import android.view.ViewGroup;
+ import android.view.Window;
+@@ -30,8 +31,10 @@
+ import com.termux.shared.termux.TermuxConstants;
+ import com.termux.shared.termux.TermuxConstants.TERMUX_APP.TERMUX_SERVICE;
+ 
++import java.io.BufferedReader;
+ import java.io.ByteArrayOutputStream;
+ import java.io.File;
++import java.io.FileReader;
+ import java.io.FileOutputStream;
+ import java.io.IOException;
+ import java.io.InputStream;
+@@ -51,6 +54,8 @@
+     // The ONLY things this screen knows about the engine.
+     private static final String PANEL_URL = "http://localhost:8080";
+     private static final String HOME = TermuxConstants.TERMUX_HOME_DIR_PATH;
++    /** The editor's local door is locked with a secret kept here. Only this app can read it; it hands it to its own page as a cookie. */
++    private static final String TOKEN_FILE = TermuxConstants.TERMUX_HOME_DIR_PATH + "/.pocket-director/token";
+     private static final String BASH = TermuxConstants.TERMUX_PREFIX_DIR_PATH + "/bin/bash";
+     private static final String PE_DIR = HOME + "/.pocketeditor";
+     private static final String START_SCRIPT = PE_DIR + "/start.sh";
+@@ -160,6 +165,12 @@
+ 
+         mWebView.setWebViewClient(new WebViewClient() {
+             @Override
++            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
++                super.onPageStarted(view, url, favicon);
++                if (url != null && url.startsWith(PANEL_URL)) armToken();
++            }
++
++            @Override
+             public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                 if (url.startsWith("pokedit:retry")) {
+                     mTries = 0;
+@@ -209,6 +220,7 @@
+             }
+         });
+ 
++        armToken();
+         if (mFirstRun) {
+             startFirstRun();
+         } else {
+@@ -277,6 +289,19 @@
+      * The setup downloads for a while. Android stops background apps that are not allowed to keep running,
+      * so ask once for the one-tap "Allow" box. The setup does not wait for the answer.
+      */
++    /** Gives this view the secret that unlocks the editor's local door (other apps on the phone do not have it). */
++    private void armToken() {
++        try (BufferedReader r = new BufferedReader(new FileReader(TOKEN_FILE))) {
++            String token = r.readLine();
++            if (token != null && token.trim().matches("[0-9a-f]{16,128}")) {
++                CookieManager.getInstance().setCookie(PANEL_URL, "pd_token=" + token.trim() + "; Path=/");
++                CookieManager.getInstance().flush();
++            }
++        } catch (IOException | RuntimeException ignored) {
++            // no secret yet (the install has not made it): the page is simply not unlocked yet
++        }
++    }
++
+     private void askBatteryAllow() {
+         try {
+             android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);

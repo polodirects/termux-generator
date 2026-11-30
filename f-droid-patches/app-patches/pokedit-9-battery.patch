@@ -1,0 +1,34 @@
+diff --git a/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java b/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
+index 34c7d26..cbb1a2e 100644
+--- a/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
++++ b/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
+@@ -265,6 +265,7 @@ public final class PanelActivity extends AppCompatActivity {
+             }
+             mHandler.post(() -> {
+                 if (mWebView == null) return;
++                askBatteryAllow();
+                 runScript(SETUP_SCRIPT);
+                 mTries = 0;
+                 mWebView.loadUrl(PANEL_URL);
+@@ -272,6 +273,21 @@ public final class PanelActivity extends AppCompatActivity {
+         }).start();
+     }
+ 
++    /**
++     * The setup downloads for a while. Android stops background apps that are not allowed to keep running,
++     * so ask once for the one-tap "Allow" box. The setup does not wait for the answer.
++     */
++    private void askBatteryAllow() {
++        try {
++            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
++            if (pm == null || pm.isIgnoringBatteryOptimizations(getPackageName())) return;
++            startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
++                Uri.parse("package:" + getPackageName())));
++        } catch (RuntimeException ignored) {
++            // The phone has no such box: nothing to ask.
++        }
++    }
++
+     private void writeKitArchive() throws IOException {
+         File archive = new File(KIT_ARCHIVE);
+         if (archive.length() > 0) return;

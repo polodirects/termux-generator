@@ -1,0 +1,111 @@
+diff --git a/termux-app/app/src/main/res/drawable/ic_foreground.xml b/termux-app/app/src/main/res/drawable/ic_foreground.xml
+index e061437..8133a46 100644
+--- a/termux-app/app/src/main/res/drawable/ic_foreground.xml
++++ b/termux-app/app/src/main/res/drawable/ic_foreground.xml
+@@ -4,14 +4,23 @@
+     android:viewportWidth="108"
+     android:viewportHeight="108">
+ 
+-    <!-- Pocket Editor PLACEHOLDER icon: a play triangle with a small film strip bar.
+-         Replace with the real logo later. -->
++    <!-- Pocket Editor icon: a pocket with a play button inside. Kept inside the centre 66x66 safe zone. -->
+     <path
+-        android:fillColor="#FFFFFF"
+-        android:pathData="M42,34 L42,74 L76,54 Z" />
++        android:fillColor="#00000000"
++        android:strokeColor="#F6F0DC"
++        android:strokeWidth="4"
++        android:strokeLineJoin="round"
++        android:pathData="M33,30 L75,30 L75,62 L54,78 L33,62 Z" />
+ 
+     <path
+-        android:fillColor="#FFFFFF"
+-        android:pathData="M34,80 h40 v4 h-40 Z" />
++        android:fillColor="#00000000"
++        android:strokeColor="#F6F0DC"
++        android:strokeWidth="4"
++        android:strokeLineCap="round"
++        android:pathData="M33,38 Q54,47 75,38" />
++
++    <path
++        android:fillColor="#F6F0DC"
++        android:pathData="M47,50 L47,66 L61,58 Z" />
+ 
+ </vector>
+diff --git a/termux-app/app/src/main/res/drawable/ic_legacy_foreground.xml b/termux-app/app/src/main/res/drawable/ic_legacy_foreground.xml
+new file mode 100644
+index 0000000..affec7a
+--- /dev/null
++++ b/termux-app/app/src/main/res/drawable/ic_legacy_foreground.xml
+@@ -0,0 +1,26 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:height="108dp"
++    android:width="108dp"
++    android:viewportWidth="64"
++    android:viewportHeight="64">
++
++    <!-- The same icon, larger, for Android 5 to 7 (no adaptive icons there). -->
++    <group android:translateX="-22" android:translateY="-22">
++        <path
++            android:fillColor="#00000000"
++            android:strokeColor="#F6F0DC"
++            android:strokeWidth="4"
++            android:strokeLineJoin="round"
++            android:pathData="M33,30 L75,30 L75,62 L54,78 L33,62 Z" />
++        <path
++            android:fillColor="#00000000"
++            android:strokeColor="#F6F0DC"
++            android:strokeWidth="4"
++            android:strokeLineCap="round"
++            android:pathData="M33,38 Q54,47 75,38" />
++        <path
++            android:fillColor="#F6F0DC"
++            android:pathData="M47,50 L47,66 L61,58 Z" />
++    </group>
++
++</vector>
+diff --git a/termux-app/app/src/main/res/mipmap-anydpi/ic_launcher.xml b/termux-app/app/src/main/res/mipmap-anydpi/ic_launcher.xml
+new file mode 100644
+index 0000000..48f9360
+--- /dev/null
++++ b/termux-app/app/src/main/res/mipmap-anydpi/ic_launcher.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Android 5 to 7: a rounded square with the icon on it (Android 8 and up use mipmap-anydpi-v26). -->
++<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
++    <item>
++        <shape android:shape="rectangle">
++            <solid android:color="@color/pokedit_icon_background" />
++            <corners android:radius="16dp" />
++        </shape>
++    </item>
++    <item android:drawable="@drawable/ic_legacy_foreground" />
++</layer-list>
+diff --git a/termux-app/app/src/main/res/mipmap-anydpi/ic_launcher_round.xml b/termux-app/app/src/main/res/mipmap-anydpi/ic_launcher_round.xml
+new file mode 100644
+index 0000000..48f9360
+--- /dev/null
++++ b/termux-app/app/src/main/res/mipmap-anydpi/ic_launcher_round.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Android 5 to 7: a rounded square with the icon on it (Android 8 and up use mipmap-anydpi-v26). -->
++<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
++    <item>
++        <shape android:shape="rectangle">
++            <solid android:color="@color/pokedit_icon_background" />
++            <corners android:radius="16dp" />
++        </shape>
++    </item>
++    <item android:drawable="@drawable/ic_legacy_foreground" />
++</layer-list>
+diff --git a/termux-app/app/src/main/res/values/pokedit_colors.xml b/termux-app/app/src/main/res/values/pokedit_colors.xml
+index 86e202a..3b5abd1 100644
+--- a/termux-app/app/src/main/res/values/pokedit_colors.xml
++++ b/termux-app/app/src/main/res/values/pokedit_colors.xml
+@@ -1,4 +1,5 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <color name="pokedit_icon_background">#3D2C8D</color>
++    <color name="pokedit_icon_background">#3E5C4A</color>
++    <color name="pokedit_icon_foreground">#F6F0DC</color>
+ </resources>

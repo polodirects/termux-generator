@@ -36,6 +36,20 @@ The user asks for an effect, a text style or a look: **you make it.** Never answ
 1. Write three files in `work/<video>/effect-draft/<effect-id>/` (small letters and dashes):
    - `effect.json`: `{"name": "Scanner", "settings": {"color": "#33FF99", "strength": 0.8, "speed": 1.0, "x": 0.5, "y": 0.45, "size": 0.6}}` (numbers or #RRGGBB; keep "strength" and "color" when they make sense: the app has buttons for them)
    - `export.py`: only `def draw(frame, t, dur, p, w, h):` (plus helper functions). frame = h x w x 3 uint8 RGB; return the same shape. t = seconds since the effect starts. p = the settings (a color is [r, g, b]). `np`, `cv2` (drawing tools) and `math` are there: no imports, no files, no while/try/class. Work at any size (use fractions of w and h) and keep it fast. **Only the person** (a white silhouette flash, a glow around her, a colour change on her, blur the background): write `def draw(frame, t, dur, p, w, h, m):` with the extra `m` = h x w array, 1.0 where the person is and 0.0 for the background (soften its edge with `cv2.GaussianBlur(m, (0, 0), 6)`). The first time it runs the phone fetches a small cut-out file (about 16 MB, needs internet once), so tell the user to wait a little. In preview.glsl the cut-out is not available: draw the same effect over the whole frame with a soft oval around the middle, and say in --reply that the real cut-out shows in the finished video.
+
+**Recipe, white silhouette flash with a glowing edge** (all the maths on a quarter-size picture: 5 times faster; settings: "strength" 0.9, "glow" 1.0):
+```
+def draw(frame, t, dur, p, w, h, m):
+    a = math.sin(math.pi * t / dur) * p["strength"]
+    s = max(8, w // 4)
+    sm = cv2.resize(m, (s, max(8, h * s // w)), interpolation=cv2.INTER_AREA)
+    body = cv2.GaussianBlur(sm, (0, 0), max(1.0, s * 0.01))
+    halo = cv2.GaussianBlur(sm, (0, 0), max(3.0, s * 0.05))
+    k = np.clip(body * 0.8 + np.clip(halo * 1.8 - body, 0, 1) * p["glow"], 0, 1) * a
+    k = cv2.resize(k, (w, h), interpolation=cv2.INTER_LINEAR)[:, :, np.newaxis]
+    return frame + (255 - frame) * k
+```
+A white wall hides a white fill: keep the bright glowing edge so the shape still reads.
    - `preview.glsl`: only `vec4 effect(vec2 uv, float t, float dur)` (plus helper functions). uv 0..1 from the TOP left. It returns the color drawn OVER the video with its alpha (vec4(0.0) = unchanged). Each setting is a uniform `p_<name>` (float, or vec3 0..1 for a color), `size` is the picture in pixels (vec2), `video` the frame (sampler2D). Declare none of these. WebGL 1: constant loop bounds, floats written 1.0.
    The two versions must look the same.
 2. `python3 review/item.py effect "<video>" "<clip id>" "work/<video>/effect-draft/<effect-id>" --reply "<short answer>"`

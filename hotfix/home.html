@@ -1614,18 +1614,11 @@ function wireBar(){
     inp.style.cssText = "position: fixed; left: -9999px; top: 0; width: 1px; height: 1px; opacity: 0;"; document.body.appendChild(inp);
     PICDBG.got = false; PICDBG.t0 = Date.now(); clearInterval(PICDBG.iv);
     try{ sessionStorage.setItem("pic_wait", String(PICDBG.t0)); }catch(e){}
-    var tick = function(){
-      if(PICDBG.got){ clearInterval(PICDBG.iv); return; }
-      var sec = Math.round((Date.now() - PICDBG.t0) / 1000);
-      if(sec > 60){ clearInterval(PICDBG.iv); return; }
-      picNote("1/3 " + P("Waiting for the gallery… ","Esperando la galería… ") + sec + "s", 3000);
-    };
-    PICDBG.iv = setInterval(tick, 1000); tick();
     inp.onchange = function(){
       var all = [].slice.call(this.files || []); PICDBG.got = true; clearInterval(PICDBG.iv);
       try{ sessionStorage.removeItem("pic_wait"); }catch(e){}
       if(!all.length) return picNote("✗ " + P("No picture came back from the gallery. Try again.","No llegó ninguna imagen de la galería. Intenta otra vez."), 12000);
-      picNote("2/3 " + P("Got ","Recibí ") + all.length + P(" picture(s). Shrinking…"," imagen(es). Reduciendo…"), 12000); addPictures(all);
+      addPictures(all);
     };
     inp.click();
   };
@@ -1638,7 +1631,7 @@ function wireBar(){
 }
 /* ---------- pictures: shrunk on the phone to at most 1024 px before anything is sent; they only go to the app's AI ---------- */
 var PIC_MOST = 6, PIC_SIDE = 1024, PICDBG = {got:false};
-try{ var pw = Number(sessionStorage.getItem("pic_wait") || 0); if(pw && Date.now() - pw < 600000){ sessionStorage.removeItem("pic_wait"); setTimeout(function(){ picNote("✗ " + P("The app restarted while the gallery was open, so the picture was lost. (I know the cause now. Tell Polo.)","La app se reinició mientras la galería estaba abierta y se perdió la imagen."), 20000); }, 800); } }catch(e){}
+try{ var pw = Number(sessionStorage.getItem("pic_wait") || 0); if(pw && Date.now() - pw < 600000){ sessionStorage.removeItem("pic_wait"); setTimeout(function(){ picNote("✗ " + P("The app restarted while the gallery was open, so the picture was lost.","La app se reinició mientras la galería estaba abierta y se perdió la imagen."), 20000); }, 800); } }catch(e){}
 /* a banner that stays on screen, so a person can always tell what the picture button is doing */
 function picNote(text, ms){
   var b = document.getElementById("picnote");
@@ -1655,7 +1648,7 @@ window.nativePics = function(code, count, list, err){
   if(!ED) return picNote("✗ " + P("Open a project first, then add the picture.","Abre un proyecto primero y luego agrega la imagen."), 12000);
   ED.pics = ED.pics || [];
   list.forEach(function(d){ if(ED.pics.length < PIC_MOST && !ED.pics.some(function(p){ return p.data === d; })) ED.pics.push({data:d, remember:false}); });
-  drawPics(); picNote("3/3 ✓ " + P("Picture added.","Imagen agregada."), 8000);
+  drawPics(); picNote("✓ " + P("Picture added.","Imagen agregada."), 3000);
 };
 function cantRead(){ return P("I couldn't read that picture. Try a screenshot or a JPG.","No pude leer esa imagen. Prueba con una captura o un JPG."); }
 function shrink(file){
@@ -1686,7 +1679,7 @@ function addPictures(files){
   files.reduce(function(chain, f){ return chain.then(function(){
     if(ED !== mine) return;
     if(mine.pics.length >= PIC_MOST) return toast(P("Up to " + PIC_MOST + " pictures at a time.","Hasta " + PIC_MOST + " imágenes a la vez."));
-    return shrink(f).then(function(data){ if(ED !== mine || mine.pics.length >= PIC_MOST) return; if(!mine.pics.some(function(p){ return p.data === data; })) mine.pics.push({data:data, remember:false}); drawPics(); picNote("3/3 ✓ " + P("Picture added.","Imagen agregada.")); }, function(e){ logError("picture: " + (e && e.message)); picNote("✗ " + cantRead() + " (" + (e && e.message) + ")", 12000); });
+    return shrink(f).then(function(data){ if(ED !== mine || mine.pics.length >= PIC_MOST) return; if(!mine.pics.some(function(p){ return p.data === data; })) mine.pics.push({data:data, remember:false}); drawPics(); picNote("✓ " + P("Picture added.","Imagen agregada."), 3000); }, function(e){ logError("picture: " + (e && e.message)); picNote("✗ " + cantRead() + " (" + (e && e.message) + ")", 12000); });
   }); }, Promise.resolve());
 }
 function drawPics(){

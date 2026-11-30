@@ -1,0 +1,36 @@
+name: Publish kit update
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "New kit version, bigger than the last one (for example 1.39.0)"
+        required: true
+      about_en:
+        description: "One short sentence for people: what is new (English)"
+        required: true
+      about_es:
+        description: "The same sentence in Spanish (optional)"
+        required: false
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build, sign and publish
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          VERSION: ${{ inputs.version }}
+          ABOUT_EN: ${{ inputs.about_en }}
+          ABOUT_ES: ${{ inputs.about_es }}
+        run: |
+          if [ -z "$UPDATE_SIGNING_KEY" ]; then echo "The secret UPDATE_SIGNING_KEY is not set yet."; exit 1; fi
+          bash scripts/release-kit.sh
+      - name: Save the published files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A updates
+          git commit -m "Publish kit update ${{ inputs.version }}"
+          git push

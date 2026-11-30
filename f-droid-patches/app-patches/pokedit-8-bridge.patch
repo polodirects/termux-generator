@@ -1,0 +1,162 @@
+diff --git a/termux-app/app/src/main/java/com/termux/app/TermuxOpenReceiver.java b/termux-app/app/src/main/java/com/termux/app/TermuxOpenReceiver.java
+index a0c5a8c..be8b5a7 100644
+--- a/termux-app/app/src/main/java/com/termux/app/TermuxOpenReceiver.java
++++ b/termux-app/app/src/main/java/com/termux/app/TermuxOpenReceiver.java
+@@ -241,7 +241,12 @@ public class TermuxOpenReceiver extends BroadcastReceiver {
+                 }
+ 
+                 // If TermuxConstants.PROP_ALLOW_EXTERNAL_APPS property to not set to "true", then throw exception
+-                String errmsg = TermuxPluginUtils.checkIfAllowExternalAppsPolicyIsViolated(getContext(), LOG_TAG);
++                // Pocket Editor: a video on the phone's own storage may always be shared (the Share button).
++                // Everything else still needs the policy.
++                String lowerPath = path.toLowerCase();
++                boolean sharedVideo = path.startsWith(storagePath + "/") && (lowerPath.endsWith(".mp4")
++                    || lowerPath.endsWith(".mov") || lowerPath.endsWith(".webm") || lowerPath.endsWith(".mkv"));
++                String errmsg = sharedVideo ? null : TermuxPluginUtils.checkIfAllowExternalAppsPolicyIsViolated(getContext(), LOG_TAG);
+                 if (errmsg != null) {
+                     throw new IllegalArgumentException(errmsg);
+                 }
+diff --git a/termux-app/app/src/main/java/com/termux/app/TermuxService.java b/termux-app/app/src/main/java/com/termux/app/TermuxService.java
+index 3cccd60..09c9352 100644
+--- a/termux-app/app/src/main/java/com/termux/app/TermuxService.java
++++ b/termux-app/app/src/main/java/com/termux/app/TermuxService.java
+@@ -913,7 +913,8 @@ public final class TermuxService extends Service implements AppShell.AppShellCli
+         Resources res = getResources();
+ 
+         // Set pending intent to be launched when notification is clicked
+-        Intent notificationIntent = TermuxActivity.newInstance(this);
++        Intent notificationIntent = new Intent(this, com.termux.app.activities.PanelActivity.class)
++            .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+         PendingIntent contentIntent = PendingIntent.getActivity(this, 0, notificationIntent, 0);
+ 
+ 
+diff --git a/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java b/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
+index 1a89a9b..34c7d26 100644
+--- a/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
++++ b/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
+@@ -2,7 +2,9 @@ package com.termux.app.activities;
+ 
+ import android.content.Intent;
+ import android.net.Uri;
++import android.os.Build;
+ import android.os.Bundle;
++import android.os.Environment;
+ import android.os.Handler;
+ import android.os.Looper;
+ import android.util.Base64;
+@@ -10,6 +12,7 @@ import android.view.View;
+ import android.view.ViewGroup;
+ import android.view.Window;
+ import android.view.WindowManager;
++import android.webkit.JavascriptInterface;
+ import android.webkit.WebSettings;
+ import android.webkit.WebView;
+ import android.webkit.WebViewClient;
+@@ -135,6 +138,9 @@ public final class PanelActivity extends AppCompatActivity {
+ 
+         mWebView = new WebView(this);
+         mWebView.setBackgroundColor(0xFF08090B);
++        // What the panel page may ask the app to do (Share, Send problem report). Only the panel on this
++        // phone is ever shown in this view: any other page opens as a browser sheet (see openOutside).
++        mWebView.addJavascriptInterface(new Bridge(), "PocketEditor");
+         WebSettings settings = mWebView.getSettings();
+         settings.setJavaScriptEnabled(true);
+         settings.setDomStorageEnabled(true);
+@@ -336,6 +342,97 @@ public final class PanelActivity extends AppCompatActivity {
+         runScript(START_SCRIPT);
+     }
+ 
++    // ---------------------------------------------------------------- what the panel page can ask for
++
++    private final class Bridge {
++        /** The phone's share sheet for a finished video (YouTube, TikTok, WhatsApp...). */
++        @JavascriptInterface
++        public void share(final String path) {
++            runOnUiThread(() -> shareVideo(path));
++        }
++
++        /** The share sheet with a plain-text problem report. Nothing leaves the phone until the user picks where. */
++        @JavascriptInterface
++        public void sendReport() {
++            new Thread(() -> {
++                final String report = buildReport();
++                runOnUiThread(() -> {
++                    try {
++                        Intent send = new Intent(Intent.ACTION_SEND);
++                        send.setType("text/plain");
++                        send.putExtra(Intent.EXTRA_SUBJECT, "Pocket Editor problem report");
++                        send.putExtra(Intent.EXTRA_TEXT, report);
++                        startActivity(Intent.createChooser(send, null));
++                    } catch (android.content.ActivityNotFoundException ignored) {
++                        // No app to share with.
++                    }
++                });
++            }).start();
++        }
++    }
++
++    private static boolean isVideoName(String name) {
++        String n = name.toLowerCase();
++        return n.endsWith(".mp4") || n.endsWith(".mov") || n.endsWith(".webm") || n.endsWith(".mkv");
++    }
++
++    /** Only a video file on the phone's own storage is ever shared. */
++    private void shareVideo(String path) {
++        try {
++            File file = new File(path).getCanonicalFile();
++            String storage = Environment.getExternalStorageDirectory().getCanonicalPath();
++            if (!file.isFile() || !file.getPath().startsWith(storage + "/") || !isVideoName(file.getName())) return;
++            String name = file.getName().toLowerCase();
++            String type = name.endsWith(".mov") ? "video/quicktime" : name.endsWith(".webm") ? "video/webm"
++                : name.endsWith(".mkv") ? "video/x-matroska" : "video/mp4";
++            Intent send = new Intent(Intent.ACTION_SEND);
++            send.setType(type);
++            send.putExtra(Intent.EXTRA_STREAM, UriUtils.getContentUri(
++                TermuxConstants.TERMUX_FILE_SHARE_URI_AUTHORITY, file.getAbsolutePath()));
++            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
++            startActivity(Intent.createChooser(send, null));
++        } catch (IOException | android.content.ActivityNotFoundException ignored) {
++            // The panel page shows where the video is saved.
++        }
++    }
++
++    private static final String[] LOG_DIRS = {
++        HOME + "/.pocket-director",
++        TermuxConstants.TERMUX_PREFIX_DIR_PATH + "/var/lib/proot-distro/installed-rootfs/pocketdirector/root/pocket-director/logs"};
++
++    /** The end of each log, with every web address and anything that looks like a key or password removed. */
++    private String buildReport() {
++        StringBuilder sb = new StringBuilder();
++        sb.append("Pocket Editor problem report\n").append(new java.util.Date()).append("\n")
++            .append("Android ").append(Build.VERSION.RELEASE).append(" (SDK ").append(Build.VERSION.SDK_INT).append("), ")
++            .append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append("\n");
++        for (String dir : LOG_DIRS) {
++            File[] files = new File(dir).listFiles();
++            if (files == null) continue;
++            java.util.Arrays.sort(files);
++            for (File f : files) {
++                if (!f.isFile() || !f.getName().endsWith(".log")) continue;
++                sb.append("\n=== ").append(f.getName()).append(" ===\n");
++                try (java.io.RandomAccessFile in = new java.io.RandomAccessFile(f, "r")) {
++                    int n = (int) Math.min(in.length(), 6000);
++                    byte[] buf = new byte[n];
++                    in.seek(in.length() - n);
++                    in.readFully(buf);
++                    for (String line : new String(buf, StandardCharsets.UTF_8).split("\n")) {
++                        if (line.matches("(?i).*(token|bearer|authorization|api[_-]?key|sk-ant|secret|password).*")) {
++                            sb.append("[removed]\n");
++                        } else {
++                            sb.append(line.replaceAll("https?://\\S+", "[link]")).append('\n');
++                        }
++                    }
++                } catch (IOException ignored) {
++                    sb.append("(could not read)\n");
++                }
++            }
++        }
++        return sb.length() > 60000 ? sb.substring(sb.length() - 60000) : sb.toString();
++    }
++
+     /** A web page as a Chrome custom tab (the two extras the custom-tabs library sets, without the library). */
+     private void openOutside(Uri uri) {
+         try {

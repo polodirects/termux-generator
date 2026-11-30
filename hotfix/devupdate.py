@@ -1,0 +1,68 @@
+"""Developer updates. Does nothing unless the file "dev-updates" exists in the kit folder (customers never have it).
+On start: asks GitHub for the newest commit of the maker's repo, and if it is new, puts the files listed in hotfix/FILES.txt in place
+("name" or "name target/path", the target is inside the kit folder). All files are fetched first; one failure changes nothing."""
+import json
+import os
+import sys
+import urllib.request
+
+KIT = os.path.dirname(os.path.abspath(__file__))
+REPO = os.environ.get("PD_DEV_REPO", "polodirects/termux-generator")
+API = os.environ.get("PD_DEV_API", "https://api.github.com/repos/%s/commits/main")
+RAW = os.environ.get("PD_DEV_RAW", "https://raw.githubusercontent.com/%s/%s/hotfix/%s")
+STATE = os.path.join(KIT, "updates", "dev-sha")
+OK_EXT = (".py", ".html", ".md", ".js", ".sh", ".json")
+
+
+def get(url, t=10):
+    req = urllib.request.Request(url, headers={"User-Agent": "pocket-editor-dev"})
+    with urllib.request.urlopen(req, timeout=t) as r:
+        return r.read()
+
+
+def main():
+    if not os.path.isfile(os.path.join(KIT, "dev-updates")):
+        return
+    sha = json.loads(get(API % REPO))["sha"]
+    try:
+        with open(STATE) as f:
+            if f.read().strip() == sha:
+                return
+    except OSError:
+        pass
+    todo = {}
+    for line in get(RAW % (REPO, sha, "FILES.txt")).decode("utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        name, _, target = line.partition(" ")
+        target = os.path.normpath(target.strip() or name)
+        if target.startswith("..") or os.path.isabs(target) or not target.endswith(OK_EXT):
+            continue
+        data = get(RAW % (REPO, sha, name), 30)
+        if data:
+            todo[target] = data
+    changed = []
+    for target, data in todo.items():
+        dest = os.path.join(KIT, target)
+        try:
+            with open(dest, "rb") as f:
+                if f.read() == data:
+                    continue
+        except OSError:
+            pass
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        with open(dest + ".new", "wb") as f:
+            f.write(data)
+        os.replace(dest + ".new", dest)
+        changed.append(target)
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    with open(STATE, "w") as f:
+        f.write(sha)
+    print("dev update %s: %s" % (sha[:7], ", ".join(changed) or "nothing new"), flush=True)
+
+
+try:
+    main()
+except Exception as e:                      # never stops the editor from starting
+    print("dev update skipped: %s: %s" % (type(e).__name__, e), file=sys.stderr, flush=True)

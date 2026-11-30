@@ -1,0 +1,7 @@
+# files the developer phone pulls on start: name [target inside the kit folder]
+home.html review/home.html
+customfx.py
+personmask.py
+EFFECTS.md
+devupdate.py
+engine_panel.sh review/engine_panel.sh

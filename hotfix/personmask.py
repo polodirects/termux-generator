@@ -8,8 +8,6 @@ import numpy as np
 
 URL = "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite"
 _seg = None
-_n = 0
-_last = None
 
 
 class NoCutout(Exception):
@@ -53,20 +51,20 @@ def person(frame):
     if _seg is None:
         opts = vision.ImageSegmenterOptions(base_options=mpp.BaseOptions(model_asset_path=_model()),
                                             running_mode=vision.RunningMode.IMAGE,
-                                            output_category_mask=True, output_confidence_masks=False)
+                                            output_category_mask=True, output_confidence_masks=True)
         _seg = vision.ImageSegmenter.create_from_options(opts)
-    # fast: look at a small copy (the model works at 256 px anyway), and only every 2nd frame (a person moves little in 1/30 s)
-    global _n, _last
-    _n += 1
-    if _last is not None and _last.shape == frame.shape[:2] and _n % 2 == 0:
-        return _last
+    # fast: look at a small copy (the model works at 256 px anyway). Every frame: a person's hands move, skipping frames leaves a ghost.
     import cv2
     h, w = frame.shape[:2]
     k = min(1.0, 320.0 / max(h, w))
     small = cv2.resize(frame, (max(1, int(w * k)), max(1, int(h * k))), interpolation=cv2.INTER_AREA) if k < 1 else frame
     res = _seg.segment(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(small)))
-    m = (np.asarray(res.category_mask.numpy_view()) != 0).astype(np.float32)
+    conf = res.confidence_masks
+    if conf:        # soft edge: person = 1 - "background" confidence (no blocky staircase)
+        m = 1.0 - np.squeeze(np.asarray(conf[0].numpy_view(), dtype=np.float32))
+        m = np.clip((m - 0.2) / 0.6, 0.0, 1.0)
+    else:
+        m = (np.asarray(res.category_mask.numpy_view()) != 0).astype(np.float32)
     if m.shape != (h, w):
         m = cv2.resize(m, (w, h), interpolation=cv2.INTER_LINEAR)
-    _last = m
     return m

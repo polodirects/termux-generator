@@ -1606,11 +1606,18 @@ function wireBar(){
   $("pmic").onclick = function(){ $("ptext").focus(); toast(P("Type it, or use the mic on your keyboard.","Escríbelo, o usa el micrófono de tu teclado.")); };
   $("ehist").onclick = function(){ if(chatOpen()) $("eov").hidden = true; else historySheet(); };
   $("pform").onsubmit = function(e){ e.preventDefault(); var t = $("ptext").value.trim(); if(t || (mine.pics || []).length) barSend(t); else $("ptext").focus(); };
-  $("pclip").onclick = function(){ if(demo) return toast(L().demo); $("pfile").click(); };
+  $("pclip").onclick = function(){
+    if(demo) return toast(L().demo);
+    PICDBG.got = false; picNote("1/3 " + P("Opening your gallery…","Abriendo tu galería…"));
+    var back = function(){ document.removeEventListener("visibilitychange", back); window.removeEventListener("focus", back);
+      setTimeout(function(){ if(!PICDBG.got) picNote("✗ " + P("The gallery gave nothing back (app problem).","La galería no devolvió nada (problema de la app)."), 12000); }, 3000); };
+    window.addEventListener("focus", back); document.addEventListener("visibilitychange", function(){ if(!document.hidden) back(); });
+    $("pfile").click();
+  };
   $("pfile").onchange = function(){
-    var all = [].slice.call(this.files || []); this.value = "";
-    if(!all.length) return toast(P("No picture came back from the gallery. Try again.","No llegó ninguna imagen de la galería. Intenta otra vez."));
-    toast(P("Adding picture…","Agregando imagen…")); addPictures(all);
+    var all = [].slice.call(this.files || []); this.value = ""; PICDBG.got = true;
+    if(!all.length) return picNote("✗ " + P("No picture came back from the gallery. Try again.","No llegó ninguna imagen de la galería. Intenta otra vez."), 12000);
+    picNote("2/3 " + P("Got ","Recibí ") + all.length + P(" picture(s). Shrinking…"," imagen(es). Reduciendo…")); addPictures(all);
   };
   $("ptext").onpaste = function(e){
     var items = (e.clipboardData && e.clipboardData.items) || [], got = [];
@@ -1620,7 +1627,14 @@ function wireBar(){
   drawPics();
 }
 /* ---------- pictures: shrunk on the phone to at most 1024 px before anything is sent; they only go to the app's AI ---------- */
-var PIC_MOST = 6, PIC_SIDE = 1024;
+var PIC_MOST = 6, PIC_SIDE = 1024, PICDBG = {got:false};
+/* a banner that stays on screen, so a person can always tell what the picture button is doing */
+function picNote(text, ms){
+  var b = document.getElementById("picnote");
+  if(!b){ b = document.createElement("div"); b.id = "picnote"; b.setAttribute("role", "status");
+    b.style.cssText = "position: fixed; left: 12px; right: 12px; top: 140px; z-index: 99; padding: 12px 14px; border-radius: 14px; background: #0F2A22; border: 1px solid #2FB58A; color: #F2F3F5; font: 600 14px/1.4 Inter, sans-serif; box-shadow: 0 6px 20px rgba(0,0,0,0.6);"; document.body.appendChild(b); }
+  b.textContent = text; b.hidden = false; clearTimeout(b.t); b.t = setTimeout(function(){ b.hidden = true; }, ms || 6000);
+}
 function cantRead(){ return P("I couldn't read that picture. Try a screenshot or a JPG.","No pude leer esa imagen. Prueba con una captura o un JPG."); }
 function shrink(file){
   return new Promise(function(done, no){
@@ -1650,7 +1664,7 @@ function addPictures(files){
   files.reduce(function(chain, f){ return chain.then(function(){
     if(ED !== mine) return;
     if(mine.pics.length >= PIC_MOST) return toast(P("Up to " + PIC_MOST + " pictures at a time.","Hasta " + PIC_MOST + " imágenes a la vez."));
-    return shrink(f).then(function(data){ if(ED !== mine || mine.pics.length >= PIC_MOST) return; if(!mine.pics.some(function(p){ return p.data === data; })) mine.pics.push({data:data, remember:false}); drawPics(); toast(P("Picture added.","Imagen agregada.")); }, function(e){ logError("picture: " + (e && e.message)); toast(cantRead()); });
+    return shrink(f).then(function(data){ if(ED !== mine || mine.pics.length >= PIC_MOST) return; if(!mine.pics.some(function(p){ return p.data === data; })) mine.pics.push({data:data, remember:false}); drawPics(); picNote("3/3 ✓ " + P("Picture added.","Imagen agregada.")); }, function(e){ logError("picture: " + (e && e.message)); picNote("✗ " + cantRead() + " (" + (e && e.message) + ")", 12000); });
   }); }, Promise.resolve());
 }
 function drawPics(){

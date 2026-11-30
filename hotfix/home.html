@@ -146,6 +146,7 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
   <div style="margin-top: auto; padding-top: 6px; display: flex; flex-direction: column; gap: 10px;">
     <div id="plug" style="display: flex; gap: 10px; align-items: center; padding: 12px 14px; border-radius: 14px; background: #121416; border: 1px solid #22272A; font-size: 13px; line-height: 1.4; color: #C9CBD0;"><span aria-hidden="true">🔌</span><span data-t="plug"></span></div>
     <button id="act" style="height: 56px; flex-shrink: 0; border-radius: 999px; font: 700 16px Inter, sans-serif;"></button>
+    <button id="stopai" hidden style="height: 44px; flex-shrink: 0; border-radius: 999px; font: 600 15px Inter, sans-serif; background: transparent; color: #F2A5A5; border: 1px solid #5A2A2A;"></button>
   </div>
 </div>
 
@@ -365,6 +366,8 @@ function drawWork(){
   var said = $("saybox"), last = !failed && job.messages && job.messages.length ? job.messages[job.messages.length - 1] : "";
   said.hidden = !last; said.textContent = last;
   $("plug").hidden = failed; $("playbtn").hidden = true;
+  $("stopai").hidden = failed || stuck || job.state !== "working";
+  $("stopai").textContent = P("Stop","Detener");
   var b = $("act");
   if(stuck) failed = true;
   b.textContent = failed ? P("Try again","Intentar otra vez") : "OK";
@@ -521,6 +524,11 @@ $("playbtn").onclick = function(){
   v.controls = true; v.setAttribute("playsinline", ""); v.src = job.url;
   $("card").appendChild(v); $("playbtn").hidden = true;
   var p = v.play(); if(p) p.catch(function(){});
+};
+$("stopai").onclick = function(){
+  $("stopai").disabled = true;
+  post("/api/task/cancel", {}).then(function(r){ $("stopai").disabled = false; toast(r && r.ok === false ? P("I couldn't stop it. Try again.","No pude detenerlo. Intenta otra vez.") : P("Stopped.","Detenido.")); if(!r || r.ok !== false) leave(); },
+    function(){ $("stopai").disabled = false; toast(P("I couldn't reach your editor. Try again in a moment.","No pude contactar al editor. Intenta en un momento.")); });
 };
 $("act").onclick = function(){
   if(job.state === "done") return HAS_APP ? shareVideo() : openVideo();
@@ -722,6 +730,7 @@ function drawSettings(){
         ["folder", P("Where finished videos go","Dónde quedan tus videos"), d.movies_folder.split(" › ").pop()],
         ["clean", P("Clean up old files","Borrar archivos viejos"), space(d.space)]]],
       [P("APP","APP"), [
+        ["sounds", P("Free sounds and music","Sonidos y música gratis"), P("Open","Abrir")],
         ["update", P("Check for updates","Buscar actualizaciones"), UPD ? "v" + UPD.version : ""]]],
       [P("ACCOUNT","CUENTA"), [
         ["plan", P("Claude plan","Plan de Claude"), "Pro"],
@@ -777,6 +786,15 @@ function helpIcon(){
   var has = !!$("helptext").value.trim();
   $("helpgo").innerHTML = has ? SEND : MIC;
   $("helpgo").setAttribute("aria-label", has ? P("Send","Enviar") : P("Hold to talk","Mantén para hablar"));
+}
+/* free places to get sounds and music: the person downloads, then tells the editor (or drops the file in) */
+function soundsSheet(){
+  var links = [["Pixabay · " + P("sound effects","efectos de sonido"), "https://pixabay.com/sound-effects/"], ["Pixabay · " + P("music","música"), "https://pixabay.com/music/"],
+    ["Mixkit · " + P("sound effects","efectos de sonido"), "https://mixkit.co/free-sound-effects/"], ["Freesound", "https://freesound.org/"]];
+  sheetOpen(P("Free sounds and music","Sonidos y música gratis"),
+    bubble(P("Download a file there, then tell the editor which one to use. Each site has its own rules: use the sounds in your videos, and don't hand them out to other people.",
+      "Descarga un archivo allí y dile al editor cuál usar. Cada sitio tiene sus reglas: usa los sonidos en tus videos y no los repartas a otras personas."))
+    + links.map(function(l){ return '<a href="' + l[1] + '" target="_blank" rel="noopener" style="min-height: 56px; flex-shrink: 0; border-radius: 999px; border: 1px solid #2E3438; color: #F2F3F5; font: 700 16px Inter, sans-serif; display: flex; align-items: center; justify-content: center; text-decoration: none;">' + l[0] + '</a>'; }).join(""));
 }
 function errorLogSheet(){
   var name = P("Problem log","Registro de problemas");
@@ -888,6 +906,7 @@ $("settings").onclick = function(e){
     else if(k === "clean") cleanSheet();
     else if(k === "phone") phoneSheet();
     else if(k === "errlog") errorLogSheet();
+    else if(k === "sounds") soundsSheet();
   }
   else if(what === "kind" || what === "anykind"){
     if(what === "anykind") d.kinds = [];

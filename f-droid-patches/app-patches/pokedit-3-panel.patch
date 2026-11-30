@@ -46,10 +46,10 @@ index d6ac26b..1df63d4 100644
  
 diff --git a/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java b/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
 new file mode 100644
-index 0000000..8ce0e95
+index 0000000..3cdab35
 --- /dev/null
 +++ b/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
-@@ -0,0 +1,130 @@
+@@ -0,0 +1,133 @@
 +package com.termux.app.activities;
 +
 +import android.content.Intent;
@@ -113,6 +113,9 @@ index 0000000..8ce0e95
 +        settings.setJavaScriptEnabled(true);
 +        settings.setDomStorageEnabled(true);
 +        settings.setMediaPlaybackRequiresUserGesture(false);
++        // The Termux theme draws under the status bar and the navigation bar.
++        // Keep the panel between them so the clock and buttons do not cover it.
++        mWebView.setFitsSystemWindows(true);
 +        setContentView(mWebView);
 +
 +        mWebView.setWebViewClient(new WebViewClient() {

@@ -110,6 +110,17 @@ def folder_of(work, ident):
     return own if os.path.isdir(own) else os.path.join(library(), ident)
 
 
+def wants_cutout(folder):
+    """True when the effect's draw() takes the person cut-out (a 7th argument m). The live preview can't draw those like the export:
+    the editor makes the real few seconds instead (partrender)."""
+    try:
+        with open(os.path.join(folder, "export.py"), encoding="utf-8") as f:
+            tree = ast.parse(f.read())
+    except (OSError, SyntaxError, ValueError):
+        return False
+    return any(isinstance(n, ast.FunctionDef) and n.name == "draw" and len(n.args.args) == 7 for n in tree.body)
+
+
 class Late(BaseException):
     pass
 

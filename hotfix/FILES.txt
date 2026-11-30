@@ -1,5 +1,6 @@
 # files the developer phone pulls on start: name [target inside the kit folder]
 home.html review/home.html
+live.py review/live.py
 customfx.py
 personmask.py
 EFFECTS.md

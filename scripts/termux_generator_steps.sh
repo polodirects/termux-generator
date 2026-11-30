@@ -130,7 +130,9 @@ EOF
     # the container, other packages, or the boostrap second stage if they are allowed to be built
     # I keep track of these, so contact me if you think it's time to remove one from this blocklist
     rm -rf termux-packages-main/packages/swift # https://github.com/termux/termux-packages/issues/26246
-    rm -rf termux-packages-main/packages/zeronet # https://github.com/termux/termux-packages/pull/25367
+    rm -rf termux-packages-main/packages/zeronet
+	    sed -i 's/ _tkinter / /' termux-packages-main/packages/python/build.sh
+		# https://github.com/termux/termux-packages/pull/25367
 }
 
 # Funktion, um die App zu patchen

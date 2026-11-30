@@ -1646,6 +1646,17 @@ function picNote(text, ms){
     b.style.cssText = "position: fixed; left: 12px; right: 12px; top: 140px; z-index: 99; padding: 12px 14px; border-radius: 14px; background: #0F2A22; border: 1px solid #2FB58A; color: #F2F3F5; font: 600 14px/1.4 Inter, sans-serif; box-shadow: 0 6px 20px rgba(0,0,0,0.6);"; document.body.appendChild(b); }
   b.textContent = text; b.hidden = false; clearTimeout(b.t); b.t = setTimeout(function(){ b.hidden = true; }, ms || 6000);
 }
+/* the app itself reads the gallery pictures and calls this with them (code -1 = the gallery said OK) */
+window.nativePics = function(code, count, list, err){
+  PICDBG.got = true; clearInterval(PICDBG.iv); try{ sessionStorage.removeItem("pic_wait"); }catch(e){}
+  if(code !== -1) return picNote("✗ " + P("The gallery closed without a picture.","La galería se cerró sin una imagen.") + " (" + code + ")", 12000);
+  if(!count) return picNote("✗ " + P("The gallery said OK but sent no picture.","La galería dijo OK pero no envió ninguna imagen."), 12000);
+  if(!list || !list.length){ logError("picture: " + err); return picNote("✗ " + cantRead() + " (" + err + ")", 12000); }
+  if(!ED) return picNote("✗ " + P("Open a project first, then add the picture.","Abre un proyecto primero y luego agrega la imagen."), 12000);
+  ED.pics = ED.pics || [];
+  list.forEach(function(d){ if(ED.pics.length < PIC_MOST && !ED.pics.some(function(p){ return p.data === d; })) ED.pics.push({data:d, remember:false}); });
+  drawPics(); picNote("3/3 ✓ " + P("Picture added.","Imagen agregada."), 8000);
+};
 function cantRead(){ return P("I couldn't read that picture. Try a screenshot or a JPG.","No pude leer esa imagen. Prueba con una captura o un JPG."); }
 function shrink(file){
   return new Promise(function(done, no){

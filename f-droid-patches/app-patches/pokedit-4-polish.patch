@@ -25,10 +25,24 @@ index 1df63d4..239f2c5 100644
  
          <activity-alias
 diff --git a/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java b/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
-index 3cdab35..d8881a9 100644
+index 3cdab35..20c6066 100644
 --- a/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
 +++ b/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
-@@ -35,10 +35,19 @@ public final class PanelActivity extends AppCompatActivity {
+@@ -5,9 +5,13 @@ import android.net.Uri;
+ import android.os.Bundle;
+ import android.os.Handler;
+ import android.os.Looper;
++import android.view.ViewGroup;
++import android.view.Window;
++import android.view.WindowManager;
+ import android.webkit.WebSettings;
+ import android.webkit.WebView;
+ import android.webkit.WebViewClient;
++import android.widget.FrameLayout;
+ 
+ import androidx.appcompat.app.AppCompatActivity;
+ 
+@@ -35,10 +39,19 @@ public final class PanelActivity extends AppCompatActivity {
      private static final int MAX_TRIES = 30;
      private static final long RETRY_DELAY_MS = 2000;
  
@@ -52,11 +66,41 @@ index 3cdab35..d8881a9 100644
  
      private WebView mWebView;
      private final Handler mHandler = new Handler(Looper.getMainLooper());
-@@ -57,6 +66,7 @@ public final class PanelActivity extends AppCompatActivity {
+@@ -56,15 +69,33 @@ public final class PanelActivity extends AppCompatActivity {
+             return;
          }
  
++        // The theme makes the status and navigation bars see-through and draws the app under them.
++        // Turn that off, and colour the bars like the panel, so the clock and buttons never cover it.
++        Window window = getWindow();
++        window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS
++            | WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
++        window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
++        window.setStatusBarColor(0xFF08090B);
++        window.setNavigationBarColor(0xFF08090B);
++
          mWebView = new WebView(this);
 +        mWebView.setBackgroundColor(0xFF08090B);
          WebSettings settings = mWebView.getSettings();
          settings.setJavaScriptEnabled(true);
          settings.setDomStorageEnabled(true);
+         settings.setMediaPlaybackRequiresUserGesture(false);
+-        // The Termux theme draws under the status bar and the navigation bar.
+-        // Keep the panel between them so the clock and buttons do not cover it.
+-        mWebView.setFitsSystemWindows(true);
+-        setContentView(mWebView);
++        // Backup: if Android still sends the bar sizes to us, pad by exactly that much.
++        // (A WebView ignores fitsSystemWindows, so the padding goes on a frame around it.)
++        FrameLayout frame = new FrameLayout(this);
++        frame.setBackgroundColor(0xFF08090B);
++        frame.addView(mWebView, new FrameLayout.LayoutParams(
++            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
++        frame.setOnApplyWindowInsetsListener((v, insets) -> {
++            v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
++                insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
++            return insets;
++        });
++        setContentView(frame);
+ 
+         mWebView.setWebViewClient(new WebViewClient() {
+             @Override

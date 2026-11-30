@@ -13,6 +13,8 @@ timeout 300 python3 "$H/migrate.py" >> "$H/review/server.log" 2>&1
 if [ -x "$vpy" ] && [ -f "$H/jobs.py" ]; then (cd "$H" && timeout 60 "$vpy" -I jobs.py resume >> "$H/review/server.log" 2>&1 &); fi
 # developer phones only (the file dev-updates exists): newest files from the maker's GitHub, before the panel starts
 [ ! -f "$H/dev-updates" ] || timeout 60 python3 "$H/devupdate.py" >> "$H/review/server.log" 2>&1
+# and every 3 minutes while it runs (the panel restarts itself when a new version of it arrives)
+[ ! -f "$H/dev-updates" ] || (while sleep 180; do timeout 60 python3 "$H/devupdate.py" >> "$H/review/server.log" 2>&1; done &)
 if pgrep -f "bash $H/review/panel.sh" >/dev/null; then      # an older panel (started by the chat) hands over
     pkill -f "bash $H/review/panel.sh"; pkill -f "python3 $H/review/server.py"; sleep 1
 fi

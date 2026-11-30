@@ -60,6 +60,9 @@ def main():
     with open(STATE, "w") as f:
         f.write(sha)
     print("dev update %s: %s" % (sha[:7], ", ".join(changed) or "nothing new"), flush=True)
+    if any(c.endswith(".py") and c.startswith("review") for c in changed):      # the panel keeps itself alive: stopping it starts the new one in 2 s
+        import subprocess
+        subprocess.run(["pkill", "-f", os.path.join(KIT, "review", "server.py")], timeout=10)
 
 
 try:

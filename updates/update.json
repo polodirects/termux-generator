@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.46.0",
+ "version": "1.47.0",
  "about": {
-  "en": "Delete projects with the 3 dots or by holding a tile on Home. Smoother slide animations.",
-  "es": "Borra proyectos con los 3 puntos o manteniendo presionado en Inicio. Animaciones más suaves."
+  "en": "Your style pack now decides captions. The Captions switch only applies when the pack says nothing.",
+  "es": "Tu paquete de estilo ahora decide los subtitulos. El interruptor solo aplica si el paquete no dice nada."
  },
- "file": "pocket-editor-kit-1.46.0.tar.gz",
- "sha256": "1c4631dd813752c8c250f156c7630b53fc0cde82f2b313b8ee58b8b52684f4bb",
- "size": 491237
+ "file": "pocket-editor-kit-1.47.0.tar.gz",
+ "sha256": "398439e80536c211994cb110206581edbcbd5ca54854d4b1644b87110916aa37",
+ "size": 491250
 }

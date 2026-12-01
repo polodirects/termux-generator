@@ -1308,7 +1308,7 @@ function openPick(inboxOnly){
   history.pushState({pick:1}, "", "#pick");
   var mine = PK;
   loadPacks(mine);
-  api("/api/pick").then(function(d){ if(PK !== mine) return; PK.data = d; restorePicks(); if(inboxOnly){ PK.only = true; PK.folder = "*"; } drawClips(); freshen(mine, 0); })
+  api("/api/pick").then(function(d){ if(PK !== mine) return; PK.data = d; restorePicks(); if(inboxOnly){ PK.only = true; PK.folder = "*"; } drawClips(); freshen(mine, 0); api("/api/mic-match").then(function(st){ if(PK === mine){ PK.matches = st.results || {}; paintMicChips(); } }).catch(function(){}); })
     .catch(function(){ toast(P("I couldn't look for your clips.","No pude buscar tus archivos.")); });
 }
 /* the list shows at once from the last look; when the new look finds something else, it is swapped in */
@@ -1430,6 +1430,10 @@ function drawClips(){
     }
     var badge = el("span", (videos ? "position: absolute; right: 6px; top: 6px; " : "") + "width: 24px; height: 24px; flex-shrink: 0; border-radius: 999px; background: #2FB58A; color: #04231A; font: 800 13px Inter, sans-serif; display: flex; align-items: center; justify-content: center;", videos ? "1" : "2");
     badge.className = "badge"; b.appendChild(badge);
+    if(videos){                                                    /* what the mic matching found for this clip */
+      var chip = el("span", "position: absolute; left: 6px; bottom: 6px; font: 700 10px Inter, sans-serif; border-radius: 6px; padding: 3px 6px; background: rgba(8,9,10,.78); color: #E6E7EA;", micLabel(f.path));
+      chip.className = "micst"; chip.setAttribute("data-p", f.path); b.appendChild(chip);
+    }
     wrap.appendChild(b);
     fill(f);
     if(f.length === undefined && !demo){ if(PK.watch) PK.watch.observe(b); else if(i < 30) want(f, videos ? "video" : "mic"); }
@@ -1483,6 +1487,14 @@ function sameTime(){
   });
   return best;
 }
+function micLabel(path){
+  var m = PK && PK.matches && PK.matches[path];
+  if(!m) return P("Checking mic…","Revisando mic…");
+  return m.mic ? P("Mic synced","Mic sincronizado") : P("Phone sound","Sonido del teléfono");
+}
+function paintMicChips(){
+  document.querySelectorAll(".micst").forEach(function(c){ c.textContent = micLabel(c.getAttribute("data-p")); });
+}
 /* finds the mic recording for each picked clip by sound (no talking needed); runs in the background */
 function startMicMatch(){
   var mine = PK; if(!mine || !PK.data) return;
@@ -1494,6 +1506,7 @@ function startMicMatch(){
     var tick = setInterval(function(){
       api("/api/mic-match").then(function(st){
         if(PK !== mine){ clearInterval(tick); return; }
+        PK.matches = st.results || {}; paintMicChips();
         var left = st.total - st.done;
         if(!st.running){ clearInterval(tick); toast(P("Mic matching done. Clips with no sound match keep their own audio.","Listo. Los clips sin coincidencia de sonido conservan su audio.")); }
         else if(left >= 0) $("syncline") && ($("syncline").querySelector("span").textContent = P("Matching sound… ","Buscando sonido… ") + st.done + " / " + st.total);

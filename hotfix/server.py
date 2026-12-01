@@ -229,9 +229,33 @@ def job_info():
     return info
 
 
+# Which Claude model the chat starts with. "" = the Claude Code default (what the kit did before).
+MODELS = ("", "sonnet", "opus", "haiku", "opusplan")
+MODEL_FILE = os.path.join(config.HOME, ".claude-model")
+
+
+def model_get():
+    try:
+        with open(MODEL_FILE, encoding="utf-8") as f:
+            v = f.read().strip()
+    except OSError:
+        return ""
+    return v if v in MODELS else ""
+
+
+def model_set(v):
+    if v not in MODELS:
+        raise ValueError("bad model")
+    tmp = MODEL_FILE + ".part"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(v)
+    os.replace(tmp, MODEL_FILE)
+
+
 def settings_info():
     info = firsttime.info()
     info.update(settings.overview(videos_with_paths()))
+    info["model"] = model_get()
     try:
         info["packs"] = packs.listing()
     except OSError:
@@ -1521,7 +1545,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.unlocked():
             return self.locked_out()
 
-        if path in ("/api/setup", "/api/settings", "/api/help", "/api/start-edit", "/api/pick/find", "/api/chat", "/api/say", "/api/request/undo", "/api/request/cancel", "/api/effects/use", "/api/check", "/api/manual", "/api/manual/help", "/api/refs/delete", "/api/projects/delete", "/api/export", "/api/answer", "/api/story", "/api/learn", "/api/gap", "/api/hand", "/api/happy", "/api/retry", "/api/task/cancel", "/api/box", "/api/open-video", "/api/video-path", "/api/clientlog", "/api/plan/rule", "/api/packs", "/api/login/start", "/api/login/code", "/api/onboard/done", "/api/onboard/open", "/api/update/check", "/api/update/apply", "/api/backup", "/api/words/redo") or path.startswith("/api/clean/"):
+        if path in ("/api/setup", "/api/settings", "/api/help", "/api/start-edit", "/api/pick/find", "/api/chat", "/api/say", "/api/request/undo", "/api/request/cancel", "/api/effects/use", "/api/check", "/api/manual", "/api/manual/help", "/api/refs/delete", "/api/projects/delete", "/api/export", "/api/answer", "/api/story", "/api/learn", "/api/gap", "/api/hand", "/api/happy", "/api/retry", "/api/task/cancel", "/api/box", "/api/open-video", "/api/video-path", "/api/clientlog", "/api/plan/rule", "/api/packs", "/api/model", "/api/login/start", "/api/login/code", "/api/onboard/done", "/api/onboard/open", "/api/update/check", "/api/update/apply", "/api/backup", "/api/words/redo") or path.startswith("/api/clean/"):
             if not self.from_the_panel() or not isinstance(body, dict):
                 return self.send_json({"error": "not allowed"}, 403)
 
@@ -1792,6 +1816,13 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 result = settings.cleanup(path.rsplit("/", 1)[1], body.get("video"), body.get("final"), videos_with_paths())
             return self.send_json(result)
+
+        if path == "/api/model":
+            try:
+                model_set(str(body.get("model") or ""))
+            except (ValueError, OSError):
+                return self.send_json({"error": "could not save"}, 400)
+            return self.send_json({"ok": True, "model": model_get()})
 
         if path in ("/api/setup", "/api/settings"):
             try:

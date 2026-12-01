@@ -775,7 +775,7 @@ function drawSettings(){
         ["cut_fillers", P("Cut filler words","Quitar muletillas"), on(d.habits.cut_fillers)],
         ["cut_pauses", P("Cut long pauses","Quitar pausas largas"), on(d.habits.cut_pauses)],
         ["keep_laughs", P("Keep my laughs","Dejar mis risas"), on(d.habits.keep_laughs)],
-        ["captions", P("Captions","Subtítulos"), on(d.habits.captions)]].concat(d.packs ? [["packs", P("Style packs","Paquetes de estilo"), d.packs.current]] : [], [["refs", P("Style references","Referencias de estilo"), P("View","Ver")]])],
+        ["captions", P("Captions","Subtítulos"), on(d.habits.captions)], ["claude_model", P("Claude model","Modelo de Claude"), modelName(d.model)]].concat(d.packs ? [["packs", P("Style packs","Paquetes de estilo"), d.packs.current]] : [], [["refs", P("Style references","Referencias de estilo"), P("View","Ver")]])],
       [P("YOUR VIDEOS","TUS VIDEOS"), [
         ["folder", P("Where finished videos go","Dónde quedan tus videos"), d.movies_folder.split(" › ").pop()],
         ["clean", P("Clean up old files","Borrar archivos viejos"), space(d.space)]]],
@@ -981,6 +981,7 @@ $("settings").onclick = function(e){
     } else if(k === "vibe") vibeSheet();
     else if(k === "kinds") kindsSheet();
     else if(k === "packs") packSheet();
+    else if(k === "claude_model") modelSheet();
     else if(k === "folder") folderSheet();
     else if(k === "clean") cleanSheet();
     else if(k === "phone") phoneSheet();
@@ -1044,6 +1045,32 @@ function folderSheet(){
       : P("I found no style folder. Put yours in a folder named with \"style\", \"import\" or \"pack\" in its name on your phone.","No encontré carpetas de estilo. Pon la tuya en una carpeta con \"style\", \"import\" o \"pack\" en el nombre.");
     sheetOpen(P("Import from a folder","Importar desde una carpeta"), bubble(msg) + list + big("packback", P("Back","Volver"), false));
   }).catch(function(){ toast(L().closed); });
+}
+var MODEL_OPTS = [
+  ["", P("Automatic","Automático"), P("What Claude Code picks for your account. Same as before.","Lo que Claude Code elige para tu cuenta. Igual que antes.")],
+  ["sonnet", P("Balanced","Equilibrado"), P("Good quality at a sensible usage cost.","Buena calidad con un uso razonable.")],
+  ["opus", P("Best for hard jobs","Mejor para trabajos difíciles"), P("Strongest, but uses your plan faster.","El más fuerte, pero gasta tu plan más rápido.")],
+  ["haiku", P("Quick and light","Rápido y ligero"), P("Fastest and lightest. For simple edits.","El más rápido y ligero. Para ediciones simples.")],
+  ["opusplan", P("Smart planning","Planeación inteligente"), P("Opus only while it plans the edit, Sonnet for the rest. Saves usage. Untested on your phone.","Opus solo mientras planea la edición, Sonnet para lo demás. Ahorra uso. No probado en tu teléfono.")]
+];
+function modelName(v){ var o = MODEL_OPTS.filter(function(x){ return x[0] === (v || ""); })[0]; return o ? o[1] : MODEL_OPTS[0][1]; }
+function modelSheet(){
+  var mine = SD;
+  var rows = MODEL_OPTS.map(function(o){
+    var on = o[0] === ((SD && SD.data && SD.data.model) || "");
+    return '<button data-mdl="' + o[0] + '" aria-pressed="' + on + '" style="display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 16px; border-radius: 18px; text-align: left; border: 1px solid ' + (on ? "#2FB58A" : "#2E3438") + '; background: ' + (on ? "#12261F" : "#121416") + '; color: #F2F3F5; font: 700 15px Inter, sans-serif;"><span style="flex-grow: 1; min-width: 0;">' + esc(o[1]) + '<span style="display: block; font: 500 12px/1.4 Inter, sans-serif; color: #8E9196; margin-top: 2px;">' + esc(o[2]) + '</span></span>' + (on ? '<span style="color: #2FB58A; font-size: 20px;" aria-hidden="true">✓</span>' : '') + '</button>';
+  }).join("");
+  sheetOpen(P("Claude model","Modelo de Claude"), bubble(P("Choose how your videos are planned. It applies to the next chat start.","Elige cómo se planean tus videos. Se aplica al siguiente inicio del chat.")) + '<div style="display: flex; flex-direction: column; gap: 10px;">' + rows + '</div>');
+  document.querySelectorAll("[data-mdl]").forEach(function(b){ b.onclick = function(){
+    var v = b.getAttribute("data-mdl");
+    post("/api/model", {model: v}).then(function(r){
+      if(SD !== mine) return;
+      if(!r.ok) return toast(P("I couldn't save that.","No pude guardar eso."));
+      if(SD && SD.data) SD.data.model = v;
+      toast(P("Saved. It applies from the next chat start.","Guardado. Se aplica desde el próximo inicio del chat."));
+      $("sov").hidden = true; drawSettings();
+    }).catch(function(){ toast(P("I couldn't save that.","No pude guardar eso.")); });
+  }; });
 }
 function packWarn(name){
   sheetOpen(P("This is your personal pack","Este es tu paquete personal"), bubble(P("<b>" + esc(name) + "</b> holds your own rules, notes and folder places. Anyone you send the zip to can read all of it.","<b>" + esc(name) + "</b> tiene tus reglas, notas y carpetas. Quien reciba el zip puede leer todo."), "packsay")

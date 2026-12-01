@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.50.0",
+ "version": "1.51.0",
  "about": {
-  "en": "New Claude model setting in Settings. Pick Automatic, Balanced, Best for hard jobs, Quick and light, or Smart planning.",
-  "es": "Nuevo ajuste de modelo de Claude en Ajustes. Elige Automático, Equilibrado, Mejor para trabajos difíciles, Rápido y ligero o Planeación inteligente."
+  "en": "Claude model and effort settings: Opus 5.5, Sonnet 5.5, Haiku 5.5, planning, and effort from Low to Max.",
+  "es": "Ajustes de modelo y esfuerzo de Claude: Opus 5.5, Sonnet 5.5, Haiku 5.5, planeación y esfuerzo de Bajo a Max."
  },
- "file": "pocket-editor-kit-1.50.0.tar.gz",
- "sha256": "5d555d95e7cfbb8eac097224ec371749fa7345dad740ff0e7f9dd9fba8578b4b",
- "size": 495765
+ "file": "pocket-editor-kit-1.51.0.tar.gz",
+ "sha256": "f30b8a85d1f9441dff546a45052bdbb46538d5e0e0bde85f5fd7faaf182b3409",
+ "size": 496233
 }

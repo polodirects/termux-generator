@@ -731,6 +731,7 @@ function drawSettings(){
         ["clean", P("Clean up old files","Borrar archivos viejos"), space(d.space)]]],
       [P("APP","APP"), [
         ["sounds", P("Free sounds and music","Sonidos y música gratis"), P("Open","Abrir")],
+        ["backup", P("Save a copy of my work","Guardar copia de mi trabajo"), P("Open","Abrir")],
         ["update", P("Check for updates","Buscar actualizaciones"), UPD ? "v" + UPD.version : ""]]],
       [P("ACCOUNT","CUENTA"), [
         ["plan", P("Claude plan","Plan de Claude"), "Pro"],
@@ -795,6 +796,34 @@ function soundsSheet(){
     bubble(P("Download a file there, then tell the editor which one to use. Each site has its own rules: use the sounds in your videos, and don't hand them out to other people.",
       "Descarga un archivo allí y dile al editor cuál usar. Cada sitio tiene sus reglas: usa los sonidos en tus videos y no los repartas a otras personas."))
     + links.map(function(l){ return '<a href="' + l[1] + '" target="_blank" rel="noopener" style="min-height: 56px; flex-shrink: 0; border-radius: 999px; border: 1px solid #2E3438; color: #F2F3F5; font: 700 16px Inter, sans-serif; display: flex; align-items: center; justify-content: center; text-decoration: none;">' + l[0] + '</a>'; }).join(""));
+}
+function backupSheet(){
+  var BTN = 'min-height: 56px; flex-shrink: 0; border-radius: 999px; font: 700 16px Inter, sans-serif; cursor: pointer; ';
+  sheetOpen(P("Save a copy of my work","Guardar copia de mi trabajo"),
+    bubble(P("Loading…","Cargando…"), "bkmsg")
+    + '<button id="bksave" style="' + BTN + 'border: 0; background: #2FB58A; color: #06140F;">' + P("Save a copy now","Guardar copia ahora") + '</button>'
+    + '<button id="bkback" hidden style="' + BTN + 'border: 1px solid #2E3438; background: transparent; color: #F2F3F5;">' + P("Put my saved copy back","Recuperar mi copia guardada") + '</button>');
+  function show(d){
+    var when = d && d.saved ? new Date(d.saved * 1000).toLocaleString() : "";
+    $("bkmsg").textContent = when
+      ? P("Last saved copy: ","Última copia: ") + when + P(". It is in the PocketEditor-backups folder, so it stays even if you delete the app.", ". Está en la carpeta PocketEditor-backups, así que se queda aunque borres la app.")
+      : P("No saved copy yet. It keeps your style and your past requests in the PocketEditor-backups folder, so they stay even if you delete the app.", "Aún no hay copia. Guarda tu estilo y tus pedidos en la carpeta PocketEditor-backups, así se quedan aunque borres la app.");
+    $("bkback").hidden = !when;
+  }
+  post("/api/backup", {do:"info"}).then(show).catch(function(){ $("bkmsg").textContent = P("Could not check. Try again.","No se pudo revisar. Intenta otra vez."); });
+  $("bksave").onclick = function(){
+    $("bkmsg").textContent = P("Saving…","Guardando…");
+    post("/api/backup", {do:"save"}).then(function(r){
+      if(r.ok){ toast(P("Saved. Look in the PocketEditor-backups folder.","Guardado. Mira la carpeta PocketEditor-backups.")); return post("/api/backup", {do:"info"}).then(show); }
+      $("bkmsg").textContent = P("It could not save. Try again.","No se pudo guardar. Intenta otra vez.");
+    }).catch(function(){ $("bkmsg").textContent = P("It could not save. Try again.","No se pudo guardar. Intenta otra vez."); });
+  };
+  $("bkback").onclick = function(){
+    $("bkmsg").textContent = P("Putting it back…","Recuperando…");
+    post("/api/backup", {do:"restore"}).then(function(r){
+      $("bkmsg").textContent = r.ok ? P("Done. Close the app and open it again.","Listo. Cierra la app y ábrela otra vez.") : P("It could not put it back.","No se pudo recuperar.");
+    }).catch(function(){ $("bkmsg").textContent = P("It could not put it back.","No se pudo recuperar."); });
+  };
 }
 function errorLogSheet(){
   var name = P("Problem log","Registro de problemas");
@@ -907,6 +936,7 @@ $("settings").onclick = function(e){
     else if(k === "phone") phoneSheet();
     else if(k === "errlog") errorLogSheet();
     else if(k === "sounds") soundsSheet();
+    else if(k === "backup") backupSheet();
   }
   else if(what === "kind" || what === "anykind"){
     if(what === "anykind") d.kinds = [];

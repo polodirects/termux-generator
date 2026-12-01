@@ -35,6 +35,7 @@ import asklog
 import clipjob  # noqa: E402
 import clipcaps  # noqa: E402
 import customfx  # noqa: E402
+import backup  # noqa: E402
 import effects  # noqa: E402
 import askchat  # noqa: E402
 import check  # noqa: E402
@@ -1515,12 +1516,20 @@ class Handler(BaseHTTPRequestHandler):
         if not self.unlocked():
             return self.locked_out()
 
-        if path in ("/api/setup", "/api/settings", "/api/help", "/api/start-edit", "/api/pick/find", "/api/chat", "/api/say", "/api/request/undo", "/api/request/cancel", "/api/effects/use", "/api/check", "/api/manual", "/api/manual/help", "/api/refs/delete", "/api/export", "/api/answer", "/api/story", "/api/learn", "/api/gap", "/api/hand", "/api/happy", "/api/retry", "/api/task/cancel", "/api/box", "/api/open-video", "/api/video-path", "/api/clientlog", "/api/plan/rule", "/api/packs", "/api/login/start", "/api/login/code", "/api/onboard/done", "/api/onboard/open", "/api/update/check", "/api/update/apply", "/api/words/redo") or path.startswith("/api/clean/"):
+        if path in ("/api/setup", "/api/settings", "/api/help", "/api/start-edit", "/api/pick/find", "/api/chat", "/api/say", "/api/request/undo", "/api/request/cancel", "/api/effects/use", "/api/check", "/api/manual", "/api/manual/help", "/api/refs/delete", "/api/export", "/api/answer", "/api/story", "/api/learn", "/api/gap", "/api/hand", "/api/happy", "/api/retry", "/api/task/cancel", "/api/box", "/api/open-video", "/api/video-path", "/api/clientlog", "/api/plan/rule", "/api/packs", "/api/login/start", "/api/login/code", "/api/onboard/done", "/api/onboard/open", "/api/update/check", "/api/update/apply", "/api/backup", "/api/words/redo") or path.startswith("/api/clean/"):
             if not self.from_the_panel() or not isinstance(body, dict):
                 return self.send_json({"error": "not allowed"}, 403)
 
         if os.path.exists(update.JOURNAL) and update.running():      # files are being replaced: nothing is written now
             return self.send_json({"ok": False, "why": "updating", "message": "The app is updating."}, 503)
+
+        if path == "/api/backup":                            # only ever from the user's tap
+            what = str(body.get("do") or "info")
+            try:
+                out = {"info": backup.info, "save": backup.save, "restore": backup.restore}[what]()
+            except (KeyError, OSError) as e:
+                out = {"ok": False, "why": "error", "message": str(e)}
+            return self.send_json(out)
 
         if path == "/api/update/check":
             update.check()

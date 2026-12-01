@@ -341,6 +341,93 @@ def import_zip(raw, filename=""):
             raise Problem("failed")
 
 
+IMPORT_PLACES = ("PocketEditor/import", "Download", "Documents", "")      # under the phone's storage; "" = the storage itself
+HINTS = ("import", "style", "pack")                                   # a folder with one of these in its name is offered
+
+
+def folder_candidates():
+    """Folders on the phone the user can import as a pack: [{"path", "name", "n"}]. Only offered, never read, until they tap one."""
+    root = os.path.realpath(config.STORAGE)
+    found, seen = [], set()
+    def count(base):
+        return sum(1 for _ in files_of(base))
+    for place in IMPORT_PLACES:
+        top = os.path.join(root, place) if place else root
+        depth = 1 if place == "PocketEditor/import" else (3 if place == "" else 1)
+        stack = [(top, 0)]
+        while stack and len(found) < 12:
+            base, d = stack.pop()
+            try:
+                subs = sorted(s for s in os.listdir(base) if not s.startswith(".") and s != "Android"
+                              and os.path.isdir(os.path.join(base, s)) and not os.path.islink(os.path.join(base, s)))
+            except OSError:
+                continue
+            for s in subs:
+                full = os.path.realpath(os.path.join(base, s))
+                if full in seen or full.startswith(os.path.realpath(folder()) + os.sep) or full == os.path.realpath(folder()):
+                    continue
+                hit = place == "PocketEditor/import" or any(h in s.lower() for h in HINTS)
+                if hit:
+                    n = count(full)
+                    if n:
+                        seen.add(full)
+                        found.append({"path": full, "name": s, "n": n})
+                if d + 1 < depth:
+                    stack.append((full, d + 1))
+    return found
+
+
+def import_dir(path):
+    """A pack from a folder offered by folder_candidates(): words and settings only, small files first.
+    Returns (the new pack's name, how many files were left out)."""
+    real = os.path.realpath(str(path or ""))
+    if real not in {c["path"] for c in folder_candidates()}:
+        raise Problem("gone")
+    entries, left = [], 0
+    for rel, full in files_of(real):
+        parts = rel.split(os.sep)
+        try:
+            size = os.path.getsize(full)
+        except OSError:
+            left += 1
+            continue
+        if len(parts) > 3 or any(len(x) > 80 or "\\" in x for x in parts) or size > 400_000:
+            left += 1
+            continue
+        entries.append((size, rel.replace(os.sep, "/"), full))
+    entries.sort()
+    files, total = [], 0
+    for size, rel, full in entries:
+        if total + size > MOST_BYTES or len(files) >= MOST_FILES - 2:
+            left += 1
+            continue
+        try:
+            with open(full, "rb") as f:
+                data = f.read(size + 1)
+        except OSError:
+            left += 1
+            continue
+        files.append((rel, data))
+        total += len(data)
+    if not files:
+        raise Problem("bad_zip")
+    have = dict(files)
+    if "pack.json" not in have:
+        files.append(("pack.json", json.dumps({"pack": 1, "private": True,
+                      "description": "Imported from a folder on this phone."}).encode("utf-8")))
+    if "style.json" not in have:                                      # the kit reads style.json at the top of a pack
+        deeper = sorted((r for r in have if r.endswith("/style.json")), key=lambda r: r.count("/"))
+        if deeper:
+            files.append(("style.json", have[deeper[0]]))
+    wanted = " ".join(re.sub(r"[^\w \-()]", " ", os.path.basename(real)).split())[:40].strip(" _")
+    with LOCK:
+        ensure()
+        try:
+            return put(files, wanted if valid(wanted) else "Imported"), left
+        except OSError:
+            raise Problem("failed")
+
+
 def style_for(argv):
     """The style.json of the pack chosen for the video a tool is working on (known by its work folder in the
     command), or {}."""

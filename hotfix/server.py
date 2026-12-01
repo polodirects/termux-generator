@@ -985,6 +985,11 @@ def pack_action(body):
             out["name"] = packs.duplicate(name)
         elif do == "export":
             out["file"] = os.path.basename(packs.export(name, body.get("confirm") is True))
+        elif do == "folders":
+            out["folders"] = packs.folder_candidates()
+        elif do == "import_folder":
+            out["name"], out["left"] = packs.import_dir(body.get("path"))
+            packs.choose(out["name"])                  # a folder the user just brought in is the one they want used
         elif do == "import":
             data = body.get("data")
             if not isinstance(data, str) or len(data) > packs.MOST_BYTES * 4 // 3 + 8:

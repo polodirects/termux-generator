@@ -121,7 +121,7 @@ button:active:not(:disabled),a[data-p]:active,a[data-do]:active{transform:scale(
         <div style="width: 100%; height: 76px; border-radius: 16px; background: #17191B; border: 1px solid #23272A; display: flex; align-items: center; justify-content: center; position: relative;"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"></path><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"></path></svg><span id="badge" hidden style="position: absolute; top: 8px; right: 10px; min-width: 18px; height: 18px; border-radius: 999px; background: #2FB58A; color: #04231A; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center;"></span></div>
         <span data-t="inbox" style="font-size: 13px; font-weight: 600;">Inbox</span>
       </a>
-      <a href="#" data-do="soon" style="text-decoration: none; color: #F2F3F5; display: flex; flex-direction: column; align-items: center; gap: 8px;">
+      <a href="#" data-do="style" style="text-decoration: none; color: #F2F3F5; display: flex; flex-direction: column; align-items: center; gap: 8px;">
         <div style="width: 100%; height: 76px; border-radius: 16px; background: #17191B; border: 1px solid #23272A; display: flex; align-items: center; justify-content: center;"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z"></path></svg></div>
         <span data-t="style" style="font-size: 13px; font-weight: 600;">My style</span>
       </a>
@@ -558,6 +558,7 @@ document.addEventListener("click", function(e){
   if(what === "new") openPick(false);
   else if(what === "projects") openProjects();
   else if(what === "inbox") openPick(true);
+  else if(what === "style") openSettings(function(){ packSheet(); });
   else if(what === "soon") toast(L().soon);
 });
 $("lang").onclick = function(){
@@ -742,8 +743,8 @@ function post(path, body){
 }
 var MOCK = {language:"en", kinds:["family","vlogs"], habits:{cut_fillers:true, cut_pauses:true, keep_laughs:true, captions:false}, space:2.1e9,
   videos:[{video:"another-night", final:"another-night.mp4", bytes:2.1e9}], movies_folder:"Internal storage › Movies", finals_folder:"Internal storage › {{MEDIA_NAME}} › finals"};
-function openSettings(){
-  SD = {data:null, queue:Promise.resolve()};
+function openSettings(after){
+  SD = {data:null, queue:Promise.resolve(), after:typeof after === "function" ? after : null};
   $("home").hidden = true; $("settings").hidden = false; $("sov").hidden = true;
   drawSettings();
   if(demo === "settings"){ SD.data = JSON.parse(JSON.stringify(MOCK)); return drawSettings(); }
@@ -751,7 +752,7 @@ function openSettings(){
   loadSettings();
 }
 function loadSettings(){
-  api("/api/settings").then(function(d){ if(!SD) return; if(!d.habits) throw new Error("no style"); SD.data = d; drawSettings(); })
+  api("/api/settings").then(function(d){ if(!SD) return; if(!d.habits) throw new Error("no style"); SD.data = d; drawSettings(); if(SD.after){ var go = SD.after; SD.after = null; go(); } })
     .catch(function(){ toast(P("I couldn't open your settings.", "No pude abrir tus ajustes.")); });
 }
 function closeSettings(){
@@ -1011,6 +1012,9 @@ $("settings").onclick = function(e){
     if(cur && cur["private"]) packWarn(cur.name); else packDo({do:"export", name:d.packs.current}); }
   else if(what === "packyes") packDo({do:"export", name:k, confirm:true});
   else if(what === "packno") packSheet();
+  else if(what === "packfolder"){ if(demo) return toast(L().demo); folderSheet(); }
+  else if(what === "packpick"){ packDo({do:"import_folder", path:k}); }
+  else if(what === "packback") packSheet();
   else if(what === "packin"){ if(demo) return toast(L().demo); $("packfile").click(); }
   else if(what === "pick") cleanStep("preview", k);
   else if(what === "phoneopen"){ if(demo) return toast(L().demo); openPhone(k); }
@@ -1024,8 +1028,21 @@ function packSheet(renaming){
     return '<button data-g="packuse" data-k="' + esc(p.name) + '" aria-pressed="' + on + '" style="min-height: 52px; flex-shrink: 0; border-radius: 16px; text-align: left; padding: 8px 16px; color: #F2F3F5; font: 700 15px Inter, sans-serif; overflow-wrap: anywhere; border: ' + (on ? "1.5px solid #2FB58A" : "1px solid #22272A") + '; background: ' + (on ? "#0F2A22" : "#121416") + ';">' + esc(p.name) + (on ? " ✓" : "") + (p["private"] ? " · " + P("personal","personal") : "") + (p.broken ? " · " + P("damaged","dañado") : "") + '</button>'; }).join("");
   var acts = renaming
     ? '<input id="packname" maxlength="40" autocomplete="off" aria-label="' + P("New name","Nombre nuevo") + '" value="' + esc(d.current) + '" style="height: 50px; flex-shrink: 0; box-sizing: border-box; border-radius: 999px; border: 1px solid #22272A; background: #08090A; color: #F2F3F5; padding: 0 16px; font: 400 15px Inter, sans-serif;">' + big("packsave", P("Save name","Guardar nombre"), true)
-    : big("packren", P("Rename","Cambiar nombre"), false) + big("packdup", P("Duplicate","Duplicar"), false) + big("packout", P("Export pack","Exportar paquete"), false) + big("packin", P("Import pack","Importar paquete"), false) + '<input id="packfile" type="file" accept=".zip,application/zip" hidden>';
+    : big("packren", P("Rename","Cambiar nombre"), false) + big("packdup", P("Duplicate","Duplicar"), false) + big("packout", P("Export pack","Exportar paquete"), false) + big("packfolder", P("Import from a folder","Importar desde una carpeta"), true) + big("packin", P("Import pack","Importar paquete"), false) + '<input id="packfile" type="file" accept=".zip,application/zip" hidden>';
   sheetOpen(P("Style packs","Paquetes de estilo"), bubble(P("A pack decides how your videos look and sound. The one with ✓ is used next.","Un paquete decide cómo se ven y suenan tus videos. El que tiene ✓ se usa ahora."), "packsay") + list + acts);
+}
+function folderSheet(){
+  sheetOpen(P("Import from a folder","Importar desde una carpeta"), bubble(P("Looking for your style folders…","Buscando tus carpetas de estilo…"), "foldsay"));
+  var mine = SD;
+  post("/api/packs", {do:"folders"}).then(function(r){
+    if(SD !== mine || !r.ok) return;
+    var list = (r.folders || []).map(function(f){
+      return '<button data-g="packpick" data-k="' + esc(f.path) + '" style="min-height: 56px; flex-shrink: 0; border-radius: 16px; text-align: left; padding: 8px 16px; border: 1px solid #2E3438; background: transparent; color: #F2F3F5; font: 700 15px Inter, sans-serif; overflow-wrap: anywhere;">' + esc(f.name) + '<span style="display: block; font: 500 12px Inter, sans-serif; color: #8E9196;">' + f.n + P(" notes and settings"," notas y ajustes") + '</span></button>';
+    }).join("");
+    var msg = list ? P("Tap the folder with your style notes. Only text and settings are copied, never videos or pictures.","Toca la carpeta con tus notas de estilo. Solo se copian textos y ajustes, nunca videos ni fotos.")
+      : P("I found no style folder. Put yours in a folder named with \"style\", \"import\" or \"pack\" in its name on your phone.","No encontré carpetas de estilo. Pon la tuya en una carpeta con \"style\", \"import\" o \"pack\" en el nombre.");
+    sheetOpen(P("Import from a folder","Importar desde una carpeta"), bubble(msg) + list + big("packback", P("Back","Volver"), false));
+  }).catch(function(){ toast(L().closed); });
 }
 function packWarn(name){
   sheetOpen(P("This is your personal pack","Este es tu paquete personal"), bubble(P("<b>" + esc(name) + "</b> holds your own rules, notes and folder places. Anyone you send the zip to can read all of it.","<b>" + esc(name) + "</b> tiene tus reglas, notas y carpetas. Quien reciba el zip puede leer todo."), "packsay")
@@ -1053,7 +1070,7 @@ $("settings").onchange = function(e){
   reader.onload = function(){ packDo({do:"import", filename:file.name, data:String(reader.result).split(",")[1] || ""}); };
   reader.readAsDataURL(file);
 };
-$("gear").onclick = openSettings;
+$("gear").onclick = function(){ openSettings(); };
 
 /* ---------- updates: nothing is installed without a tap ---------- */
 var UPD = null, updSaid = "", updFast = 0, updHide = 0;

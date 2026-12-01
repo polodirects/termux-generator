@@ -41,6 +41,7 @@ import askchat  # noqa: E402
 import check  # noqa: E402
 import userfonts  # noqa: E402
 import box  # noqa: E402
+import micmatch  # noqa: E402
 import chat  # noqa: E402
 import runner  # noqa: E402
 STARTED = time.time()                                   # this session: since the app started
@@ -1434,6 +1435,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/box":                              # anything the hidden chat is waiting on, for every screen
             return self.send_json({"box": box.look(force="force" in q)})
 
+        if path == "/api/mic-match":                       # how far the mic matching has got
+            return self.send_json(micmatch.status())
+
         if path == "/api/packs":
             try:
                 return self.send_json(packs.listing())
@@ -1556,7 +1560,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.unlocked():
             return self.locked_out()
 
-        if path in ("/api/setup", "/api/settings", "/api/help", "/api/start-edit", "/api/pick/find", "/api/chat", "/api/say", "/api/request/undo", "/api/request/cancel", "/api/effects/use", "/api/check", "/api/manual", "/api/manual/help", "/api/refs/delete", "/api/projects/delete", "/api/export", "/api/answer", "/api/story", "/api/learn", "/api/gap", "/api/hand", "/api/happy", "/api/retry", "/api/task/cancel", "/api/box", "/api/open-video", "/api/video-path", "/api/clientlog", "/api/plan/rule", "/api/packs", "/api/model", "/api/login/start", "/api/login/code", "/api/onboard/done", "/api/onboard/open", "/api/update/check", "/api/update/apply", "/api/backup", "/api/words/redo") or path.startswith("/api/clean/"):
+        if path in ("/api/setup", "/api/settings", "/api/help", "/api/start-edit", "/api/pick/find", "/api/chat", "/api/say", "/api/request/undo", "/api/request/cancel", "/api/effects/use", "/api/check", "/api/manual", "/api/manual/help", "/api/refs/delete", "/api/projects/delete", "/api/export", "/api/answer", "/api/story", "/api/learn", "/api/gap", "/api/hand", "/api/happy", "/api/retry", "/api/task/cancel", "/api/box", "/api/open-video", "/api/video-path", "/api/clientlog", "/api/plan/rule", "/api/packs", "/api/model", "/api/mic-match", "/api/login/start", "/api/login/code", "/api/onboard/done", "/api/onboard/open", "/api/update/check", "/api/update/apply", "/api/backup", "/api/words/redo") or path.startswith("/api/clean/"):
             if not self.from_the_panel() or not isinstance(body, dict):
                 return self.send_json({"error": "not allowed"}, 403)
 
@@ -1827,6 +1831,15 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 result = settings.cleanup(path.rsplit("/", 1)[1], body.get("video"), body.get("final"), videos_with_paths())
             return self.send_json(result)
+
+        if path == "/api/mic-match":
+            vids = [{"path": str(v.get("path") or ""), "date": float(v.get("date") or 0)} for v in (body.get("videos") or [])[:200] if isinstance(v, dict)]
+            mics = [{"path": str(m.get("path") or ""), "date": float(m.get("date") or 0), "length": float(m.get("length") or 0)} for m in (body.get("mics") or [])[:400] if isinstance(m, dict)]
+            if not vids:
+                return self.send_json({"error": "no clips"}, 400)
+            if not micmatch.start([v for v in vids if v["path"]], [m for m in mics if m["path"]]):
+                return self.send_json({"error": "busy"}, 409)
+            return self.send_json({"ok": True})
 
         if path == "/api/model":
             try:

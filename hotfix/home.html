@@ -1483,6 +1483,24 @@ function sameTime(){
   });
   return best;
 }
+/* finds the mic recording for each picked clip by sound (no talking needed); runs in the background */
+function startMicMatch(){
+  var mine = PK; if(!mine || !PK.data) return;
+  var vids = PK.videos.map(function(f){ return {path: f.path, date: f.date || 0}; });
+  var mics = (PK.data.mics || []).map(function(m){ return {path: m.path, date: m.date || 0, length: m.length || 0}; });
+  post("/api/mic-match", {videos: vids, mics: mics}).then(function(r){
+    if(!r.ok || PK !== mine) return;
+    toast(P("Matching the mic sound in the background.","Buscando el sonido del mic en segundo plano."));
+    var tick = setInterval(function(){
+      api("/api/mic-match").then(function(st){
+        if(PK !== mine){ clearInterval(tick); return; }
+        var left = st.total - st.done;
+        if(!st.running){ clearInterval(tick); toast(P("Mic matching done. Clips with no sound match keep their own audio.","Listo. Los clips sin coincidencia de sonido conservan su audio.")); }
+        else if(left >= 0) $("syncline") && ($("syncline").querySelector("span").textContent = P("Matching sound… ","Buscando sonido… ") + st.done + " / " + st.total);
+      }).catch(function(){ clearInterval(tick); });
+    }, 3000);
+  }).catch(function(){});
+}
 function markPicks(){
   if(!PK || !$("go")) return;
   var onV = PK.tab === "videos", match = PK.data ? sameTime() : null;
@@ -1595,6 +1613,7 @@ $("pick").onclick = function(e){
     if(allOn) PK.videos = PK.videos.filter(function(f){ return vis.indexOf(f) < 0; });
     else vis.forEach(function(f){ if(PK.videos.indexOf(f) < 0){ PK.videos.push(f); if(!demo) want(f, "video", true); } });
     PK.video = PK.videos[0] || null; keepPicks(); drawClips();
+    if(!demo && PK.videos.length) startMicMatch();
   }
   else if(what === "videos" || what === "mics"){ PK.tab = what; PK.folder = "*"; PK.max = PAGE_SIZE; drawClips(); }
   else if(what === "inbox"){ PK.only = !PK.only; PK.folder = "*"; PK.max = PAGE_SIZE; drawClips(); }

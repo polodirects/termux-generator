@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.56.0",
+ "version": "1.57.0",
  "about": {
-  "en": "Pick more than one mic recording. Select all works on the mic tab too.",
-  "es": "Elige más de una grabación de mic. Elegir todos también funciona en la pestaña de mic."
+  "en": "Edit with AI now takes many clips: it joins them in order first, then the AI edits the joined video.",
+  "es": "Editar con IA ahora acepta muchos clips: primero los une en orden y luego la IA edita el video unido."
  },
- "file": "pocket-editor-kit-1.56.0.tar.gz",
- "sha256": "bc90417c14d239e51a7d74b53307b8256bc61cedbf03ae359b5624dd726069be",
- "size": 500196
+ "file": "pocket-editor-kit-1.57.0.tar.gz",
+ "sha256": "0b70dae10ac045823c3daaf6e52b90a7042886682a0de482296b790c0b974ef6",
+ "size": 500442
 }

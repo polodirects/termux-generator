@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.44.0",
+ "version": "1.45.0",
  "about": {
-  "en": "Setup screen shows the download size and percent per step, and no longer gets stuck at the end.",
-  "es": "La pantalla de instalación muestra el tamaño de descarga y el porcentaje por paso, y ya no se queda trabada al final."
+  "en": "The update message now slides in from the top with a progress percent.",
+  "es": "El aviso de actualización ahora baja desde arriba y muestra el porcentaje de avance."
  },
- "file": "pocket-editor-kit-1.44.0.tar.gz",
- "sha256": "85dfe91511eef0f5520b621c425271c55adeb4219b751ab6d28144eddf29f2ec",
- "size": 487187
+ "file": "pocket-editor-kit-1.45.0.tar.gz",
+ "sha256": "f7e96a6afd5e4f93c4f88cdbdd30f2897cf4ef7c7961548e5ce644c23ebef4bf",
+ "size": 488078
 }

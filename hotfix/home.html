@@ -1351,6 +1351,7 @@ function drawPick(){
     + '<div id="syncline" hidden style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #7AD9B6;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0;"><path d="M5 12l5 5L20 7"></path></svg><span></span></div>'
     + '<div id="packrow" style="display: none; gap: 8px;"><select id="packsel" aria-label="' + P("Style pack","Paquete de estilo") + '" style="' + PICKBOX + '"></select><select id="formsel" aria-label="' + P("Format","Formato") + '" style="' + PICKBOX + '"></select></div>'
     + '<textarea id="asktext" rows="2" maxlength="' + ASK_MOST + '" aria-label="' + P("Tell the AI what you want (optional)","Dile a la IA lo que quieres (opcional)") + '" placeholder="' + P("Tell the AI what you want (optional)","Dile a la IA lo que quieres (opcional)") + '" style="flex-shrink: 0; box-sizing: border-box; width: 100%; resize: none; border-radius: 12px; border: 1px solid #2E3438; background: #08090A; color: #F2F3F5; padding: 8px 12px; font: 400 14px Inter, sans-serif;"></textarea>'
+    + '<div id="joinrow" hidden style="display: flex; gap: 8px;"></div>'
     + '<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;"><button id="mine" data-c="mine" style="min-height: 50px; border-radius: 999px; border: 1px solid #2FB58A; background: #12201B; color: #F2F3F5; font: 800 15px Inter, sans-serif; padding: 0 8px;"></button><button id="go" data-c="go" style="min-height: 50px; border-radius: 999px; border: 0; background: #2FB58A; color: #04231A; font: 800 15px Inter, sans-serif; padding: 0 8px;"></button></div></div>'
     + '<div id="pov" hidden style="position: absolute; inset: 0; background: rgba(0,0,0,0.55); display: flex; flex-direction: column; justify-content: flex-end;"></div>';
   $("asktext").value = PK.ask || "";
@@ -1514,8 +1515,37 @@ function startMicMatch(){
     }, 3000);
   }).catch(function(){});
 }
+/* join the picked clips into one video, in the order picked (shot order) */
+function markJoin(){
+  var row = $("joinrow"); if(!row) return;
+  var n = PK && PK.tab === "videos" ? PK.videos.length : 0;
+  row.hidden = n < 2;
+  if(n < 2) return;
+  var bg = (PK.bars || "blur");
+  row.innerHTML = '<button id="joinbtn" style="flex-grow: 1; min-height: 46px; border-radius: 999px; border: 1px solid #2FB58A; background: #12201B; color: #F2F3F5; font: 800 14px Inter, sans-serif;">' + P("Join ","Unir ") + n + P(" clips into one video","clips en un video") + '</button>'
+    + '<button id="barbtn" style="min-height: 46px; border-radius: 999px; border: 1px solid #2E3438; background: transparent; color: #C9CBD1; padding: 0 14px; font: 600 13px Inter, sans-serif;">' + (bg === "black" ? P("Black bars","Barras negras") : P("Blurred","Fondo borroso")) + '</button>';
+  $("barbtn").onclick = function(){ PK.bars = PK.bars === "black" ? "blur" : "black"; markJoin(); };
+  $("joinbtn").onclick = joinClips;
+}
+function joinClips(){
+  var mine = PK; if(!mine || demo) return;
+  post("/api/timeline", {videos: PK.videos.map(function(f){ return f.path; }), bg: PK.bars || "blur"}).then(function(r){
+    if(PK !== mine) return;
+    if(!r.ok) return toast(P("Pick two or more clips first.","Elige dos o más clips primero."));
+    toast(P("Joining your clips. This can take a while.","Uniendo tus clips. Puede tardar un rato."));
+    var tick = setInterval(function(){
+      api("/api/timeline").then(function(st){
+        if(st.running) return;
+        clearInterval(tick);
+        if(st.error) return toast(P("The join didn't work: ","No se pudo unir: ") + st.error);
+        toast(P("Done. Find it in Movies. ","Listo. Búscalo en Movies. ") + (st.notes || []).join(", "));
+      }).catch(function(){ clearInterval(tick); });
+    }, 4000);
+  }).catch(function(){ toast(P("That didn't work. Try again.","No funcionó. Intenta otra vez.")); });
+}
 function markPicks(){
   if(!PK || !$("go")) return;
+  markJoin();
   var onV = PK.tab === "videos", match = PK.data ? sameTime() : null;
   [["tabv", onV], ["taba", !onV]].forEach(function(t){ $(t[0]).style.background = t[1] ? "#F2F3F5" : "#26292C"; $(t[0]).style.color = t[1] ? "#08090A" : "#E6E7EA"; });
   $("tabi").textContent = P("Inbox","Entrada") + (PK.data ? " · " + PK.data.inbox : "");

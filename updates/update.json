@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.52.0",
+ "version": "1.53.0",
  "about": {
-  "en": "Select all in the clip picker. Clips are added in the order you filmed them.",
-  "es": "Elegir todos en el selector de clips. Los clips se agregan en el orden en que los grabaste."
+  "en": "Each clip is matched to its mic recording by sound, in the background.",
+  "es": "Cada clip se empareja con su grabación de mic por sonido, en segundo plano."
  },
- "file": "pocket-editor-kit-1.52.0.tar.gz",
- "sha256": "fae5dd5016343800be07ab0803570d1dcd4e9525b1a716fa4bd6ced0ad536415",
- "size": 496407
+ "file": "pocket-editor-kit-1.53.0.tar.gz",
+ "sha256": "1d6bf49ab9bffdb9618bf62a07c658a0867c97e7f713620d0b9fd080537d1077",
+ "size": 497803
 }

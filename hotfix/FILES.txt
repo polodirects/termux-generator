@@ -19,3 +19,5 @@ installer.py setup/installer.py
 review.html review/review.html
 tags.py
 gags.py
+bootstrap.sh setup/bootstrap.sh
+open.sh setup/open.sh

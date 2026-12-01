@@ -1285,7 +1285,7 @@ function demoClips(){
 /* kept until sent or the screen is closed on purpose */
 function keepPicks(){
   if(demo || !PK.restored) return;
-  try{ sessionStorage.setItem("pd-picks", JSON.stringify({videos:PK.videos.map(function(f){ return f.path; }), mic:PK.mic && PK.mic.path, tab:PK.tab, only:PK.only, folder:PK.folder, pack:PK.pack, format:PK.format, ask:PK.ask})); }catch(e){}
+  try{ sessionStorage.setItem("pd-picks", JSON.stringify({videos:PK.videos.map(function(f){ return f.path; }), mic:PK.mic && PK.mic.path, mics:(PK.mics || []).map(function(f){ return f.path; }), tab:PK.tab, only:PK.only, folder:PK.folder, pack:PK.pack, format:PK.format, ask:PK.ask})); }catch(e){}
 }
 function dropPicks(){ try{ sessionStorage.removeItem("pd-picks"); }catch(e){} }
 function restorePicks(){
@@ -1293,7 +1293,7 @@ function restorePicks(){
   try{ k = JSON.parse(sessionStorage.getItem("pd-picks")); }catch(e){}
   if(k){
     var find = function(list, p){ return list.filter(function(f){ return f.path === p; })[0] || null; };
-    if(!PK.videos.length) PK.videos = (k.videos || []).map(function(p){ return find(PK.data.videos, p); }).filter(Boolean); PK.video = PK.videos[0] || null; PK.mic = PK.mic || find(PK.data.mics, k.mic);
+    if(!PK.videos.length) PK.videos = (k.videos || []).map(function(p){ return find(PK.data.videos, p); }).filter(Boolean); PK.video = PK.videos[0] || null; PK.mic = PK.mic || find(PK.data.mics, k.mic); PK.mics = (k.mics || []).map(function(p){ return find(PK.data.mics, p); }).filter(Boolean); if(!PK.mics.length && PK.mic) PK.mics = [PK.mic];
     PK.tab = k.tab === "mics" ? "mics" : "videos"; PK.only = !!k.only; PK.folder = typeof k.folder === "string" ? k.folder : "*";
     if(k.pack){ PK.pack = k.pack; PK.format = k.format; }
     PK.ask = PK.ask || (typeof k.ask === "string" ? k.ask : ""); if($("asktext")) $("asktext").value = PK.ask; fillPacks();
@@ -1552,16 +1552,16 @@ function markPicks(){
   $("tabi").style.border = PK.only ? "1px solid #2FB58A" : "1px solid #2E3438"; $("tabi").style.color = PK.only ? "#7AD9B6" : "#C9CBD1"; $("tabi").setAttribute("aria-pressed", PK.only);
   shownClips().forEach(function(f){
     var b = f.tile; if(!b) return;
-    var on = onV ? PK.videos.indexOf(f) >= 0 : f === PK.mic;
+    var mlist = PK.mics || []; var on = onV ? PK.videos.indexOf(f) >= 0 : mlist.indexOf(f) >= 0;
     b.style.border = on ? "2px solid #2FB58A" : "2px solid transparent"; b.setAttribute("aria-pressed", on);
     b.querySelector(".badge").style.display = on ? "flex" : "none";
-    if(on) b.querySelector(".badge").textContent = onV ? PK.videos.indexOf(f) + 1 : PK.videos.length + 1;
+    if(on) b.querySelector(".badge").textContent = onV ? PK.videos.indexOf(f) + 1 : mlist.indexOf(f) + 1;
     var meta = b.querySelector(".meta");
     if(meta) meta.textContent = f.meta || [day(f.date), f.length ? clock(f.length) : "", f === match ? P("same time as your video","a la misma hora que tu video") : ""].filter(Boolean).join(" · ");
   });
   $("syncline").hidden = !(PK.video && PK.mic);
   $("syncline").querySelector("span").textContent = PK.mic && PK.mic === match ? P("Same time, same place. I'll sync them for you.","Misma hora, mismo lugar. Yo los sincronizo.") : P("I'll sync them for you.","Yo los sincronizo.");
-  var n = PK.videos.length + (PK.mic ? 1 : 0);
+  var n = PK.videos.length + (PK.mics || []).length;
   $("go").textContent = PK.sending && !PK.opening ? (PK.restarting ? restartWords() : P("Sending…","Enviando…")) : P("Edit with AI","Editar con IA") + " (" + n + ")";
   $("go").style.opacity = n && PK.videos.length < 2 && !PK.opening ? 1 : 0.45;
   $("mine").textContent = PK.opening || P("Edit myself","Editar yo");
@@ -1649,6 +1649,12 @@ $("pick").onclick = function(e){
   if(!PK || !b) return;
   var what = b.getAttribute("data-c");
   if(what === "close"){ e.preventDefault(); if(!demo && history.state && history.state.pick) history.back(); else closePick(); }
+  else if(what === "all" && PK.tab === "mics" && !PK.sending){
+    var mv = shownClips().slice(); PK.mics = PK.mics || [];
+    var mall = mv.length && mv.every(function(f){ return PK.mics.indexOf(f) >= 0; });
+    PK.mics = mall ? [] : mv;
+    PK.mic = PK.mics[0] || null; keepPicks(); drawClips();
+  }
   else if(what === "all" && PK.tab === "videos" && !PK.sending){
     /* every video in view, in the order it was shot (oldest first); tap again to clear them */
     var vis = shownClips().slice().sort(function(x, y){ return (x.date || 0) - (y.date || 0); });
@@ -1674,7 +1680,7 @@ $("pick").onclick = function(e){
       if(at >= 0) PK.videos.splice(at, 1); else PK.videos.push(f);                  /* the order picked is the order on the timeline */
       PK.video = PK.videos[0] || null;
       if(at < 0 && !demo){ want(f, "video", true); nearMics(); }
-    } else PK.mic = PK.mic === f ? null : f;
+    } else { PK.mics = PK.mics || []; var mat = PK.mics.indexOf(f); if(mat >= 0) PK.mics.splice(mat, 1); else PK.mics.push(f); PK.mic = PK.mics[0] || null; }
     markPicks();
   }
 };

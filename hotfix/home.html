@@ -775,7 +775,7 @@ function drawSettings(){
         ["cut_fillers", P("Cut filler words","Quitar muletillas"), on(d.habits.cut_fillers)],
         ["cut_pauses", P("Cut long pauses","Quitar pausas largas"), on(d.habits.cut_pauses)],
         ["keep_laughs", P("Keep my laughs","Dejar mis risas"), on(d.habits.keep_laughs)],
-        ["captions", P("Captions","Subtítulos"), on(d.habits.captions)], ["claude_model", P("Claude model","Modelo de Claude"), modelName(d.model)]].concat(d.packs ? [["packs", P("Style packs","Paquetes de estilo"), d.packs.current]] : [], [["refs", P("Style references","Referencias de estilo"), P("View","Ver")]])],
+        ["captions", P("Captions","Subtítulos"), on(d.habits.captions)], ["claude_model", P("Claude model","Modelo de Claude"), modelName(d.model) + " · " + effortName(d.effort)]].concat(d.packs ? [["packs", P("Style packs","Paquetes de estilo"), d.packs.current]] : [], [["refs", P("Style references","Referencias de estilo"), P("View","Ver")]])],
       [P("YOUR VIDEOS","TUS VIDEOS"), [
         ["folder", P("Where finished videos go","Dónde quedan tus videos"), d.movies_folder.split(" › ").pop()],
         ["clean", P("Clean up old files","Borrar archivos viejos"), space(d.space)]]],
@@ -1047,30 +1047,44 @@ function folderSheet(){
   }).catch(function(){ toast(L().closed); });
 }
 var MODEL_OPTS = [
-  ["", P("Automatic","Automático"), P("What Claude Code picks for your account. Same as before.","Lo que Claude Code elige para tu cuenta. Igual que antes.")],
-  ["sonnet", P("Balanced","Equilibrado"), P("Good quality at a sensible usage cost.","Buena calidad con un uso razonable.")],
-  ["opus", P("Best for hard jobs","Mejor para trabajos difíciles"), P("Strongest, but uses your plan faster.","El más fuerte, pero gasta tu plan más rápido.")],
-  ["haiku", P("Quick and light","Rápido y ligero"), P("Fastest and lightest. For simple edits.","El más rápido y ligero. Para ediciones simples.")],
-  ["opusplan", P("Smart planning","Planeación inteligente"), P("Opus only while it plans the edit, Sonnet for the rest. Saves usage. Untested on your phone.","Opus solo mientras planea la edición, Sonnet para lo demás. Ahorra uso. No probado en tu teléfono.")]
+  ["", P("Automatic","Automático"), P("What Claude Code picks for your account.","Lo que Claude Code elige para tu cuenta.")],
+  ["claude-opus-5-5", "Opus 5.5", P("Strongest. Uses your plan faster.","El más fuerte. Gasta tu plan más rápido.")],
+  ["claude-sonnet-5-5", "Sonnet 5.5", P("Balanced quality and usage.","Calidad y uso equilibrados.")],
+  ["claude-haiku-5-5", "Haiku 5.5", P("Fastest and lightest. Simple edits.","Más rápido y ligero. Ediciones simples.")],
+  ["opusplan", P("Smart planning","Planeación inteligente"), P("Opus only while it plans. Sonnet for the rest. Untested on your phone.","Opus solo mientras planea. Sonnet para lo demás. No probado en tu teléfono.")]
 ];
-function modelName(v){ var o = MODEL_OPTS.filter(function(x){ return x[0] === (v || ""); })[0]; return o ? o[1] : MODEL_OPTS[0][1]; }
+var EFFORT_OPTS = [
+  ["", P("Automatic","Automático"), P("Claude Code's default for the model.","El valor por defecto de Claude Code.")],
+  ["low", P("Low","Bajo"), P("Fastest, cheapest. Simple jobs.","Más rápido y barato. Trabajos simples.")],
+  ["medium", P("Medium","Medio"), P("Everyday edits.","Ediciones diarias.")],
+  ["high", P("High","Alto"), P("Careful. More thinking.","Cuidadoso. Más razonamiento.")],
+  ["xhigh", P("Extra","Extra"), P("Very careful. Uses more usage.","Muy cuidadoso. Gasta más uso.")],
+  ["max", "Max", P("Most thinking. Slowest and costliest.","Máximo razonamiento. El más lento y caro.")]
+];
+function optName(list, v){ var o = list.filter(function(x){ return x[0] === (v || ""); })[0]; return o ? o[1] : list[0][1]; }
+function modelName(v){ return optName(MODEL_OPTS, v); }
+function effortName(v){ return optName(EFFORT_OPTS, v); }
 function modelSheet(){
   var mine = SD;
-  var rows = MODEL_OPTS.map(function(o){
-    var on = o[0] === ((SD && SD.data && SD.data.model) || "");
-    return '<button data-mdl="' + o[0] + '" aria-pressed="' + on + '" style="display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 16px; border-radius: 18px; text-align: left; border: 1px solid ' + (on ? "#2FB58A" : "#2E3438") + '; background: ' + (on ? "#12261F" : "#121416") + '; color: #F2F3F5; font: 700 15px Inter, sans-serif;"><span style="flex-grow: 1; min-width: 0;">' + esc(o[1]) + '<span style="display: block; font: 500 12px/1.4 Inter, sans-serif; color: #8E9196; margin-top: 2px;">' + esc(o[2]) + '</span></span>' + (on ? '<span style="color: #2FB58A; font-size: 20px;" aria-hidden="true">✓</span>' : '') + '</button>';
-  }).join("");
-  sheetOpen(P("Claude model","Modelo de Claude"), bubble(P("Choose how your videos are planned. It applies to the next chat start.","Elige cómo se planean tus videos. Se aplica al siguiente inicio del chat.")) + '<div style="display: flex; flex-direction: column; gap: 10px;">' + rows + '</div>');
-  document.querySelectorAll("[data-mdl]").forEach(function(b){ b.onclick = function(){
-    var v = b.getAttribute("data-mdl");
-    post("/api/model", {model: v}).then(function(r){
+  function rows(list, attr, cur){
+    return list.map(function(o){
+      var on = o[0] === (cur || "");
+      return '<button ' + attr + '="' + o[0] + '" aria-pressed="' + on + '" style="display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 16px; border-radius: 18px; text-align: left; border: 1px solid ' + (on ? "#2FB58A" : "#2E3438") + '; background: ' + (on ? "#12261F" : "#121416") + '; color: #F2F3F5; font: 700 15px Inter, sans-serif;"><span style="flex-grow: 1; min-width: 0;">' + esc(o[1]) + '<span style="display: block; font: 500 12px/1.4 Inter, sans-serif; color: #8E9196; margin-top: 2px;">' + esc(o[2]) + '</span></span>' + (on ? '<span style="color: #2FB58A; font-size: 20px;" aria-hidden="true">✓</span>' : '') + '</button>';
+    }).join("");
+  }
+  var d = (SD && SD.data) || {};
+  sheetOpen(P("Claude model","Modelo de Claude"), bubble(P("Pick the model and how hard it thinks. Applies from the next chat start.","Elige el modelo y cuánto razona. Se aplica desde el próximo inicio del chat.")) + '<div style="font: 700 12px Inter, sans-serif; letter-spacing: .6px; color: #8E9196; text-transform: uppercase;">' + P("Model","Modelo") + '</div><div style="display: flex; flex-direction: column; gap: 8px;">' + rows(MODEL_OPTS, "data-mdl", d.model) + '</div><div style="font: 700 12px Inter, sans-serif; letter-spacing: .6px; color: #8E9196; text-transform: uppercase;">' + P("Effort","Esfuerzo") + '</div><div style="display: flex; flex-direction: column; gap: 8px;">' + rows(EFFORT_OPTS, "data-eff", d.effort) + '</div>');
+  function save(body, label){
+    post("/api/model", body).then(function(r){
       if(SD !== mine) return;
       if(!r.ok) return toast(P("I couldn't save that.","No pude guardar eso."));
-      if(SD && SD.data) SD.data.model = v;
+      if(SD && SD.data){ SD.data.model = r.model; SD.data.effort = r.effort; }
       toast(P("Saved. It applies from the next chat start.","Guardado. Se aplica desde el próximo inicio del chat."));
       $("sov").hidden = true; drawSettings();
     }).catch(function(){ toast(P("I couldn't save that.","No pude guardar eso.")); });
-  }; });
+  }
+  document.querySelectorAll("[data-mdl]").forEach(function(b){ b.onclick = function(){ save({model: b.getAttribute("data-mdl")}); }; });
+  document.querySelectorAll("[data-eff]").forEach(function(b){ b.onclick = function(){ save({effort: b.getAttribute("data-eff")}); }; });
 }
 function packWarn(name){
   sheetOpen(P("This is your personal pack","Este es tu paquete personal"), bubble(P("<b>" + esc(name) + "</b> holds your own rules, notes and folder places. Anyone you send the zip to can read all of it.","<b>" + esc(name) + "</b> tiene tus reglas, notas y carpetas. Quien reciba el zip puede leer todo."), "packsay")

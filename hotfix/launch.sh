@@ -121,7 +121,8 @@ if [ "${PD_DRY:-0}" != 1 ] && [ -f "$H/updates/journal.json" ]; then timeout 900
 
 if [ -f "$H/.setup-done" ]; then
     cmd=(claude --settings "$H/setup/permissions.json")
-    mdl=$(cat "$H/.claude-model" 2>/dev/null); case "$mdl" in sonnet|opus|haiku|opusplan) cmd+=(--model "$mdl");; esac
+    mdl=$(cat "$H/.claude-model" 2>/dev/null); case "$mdl" in claude-*|opusplan) cmd+=(--model "$mdl");; esac
+    eff=$(cat "$H/.claude-effort" 2>/dev/null); case "$eff" in low|medium|high|xhigh|max) cmd+=(--effort "$eff");; esac
     resume_note=
     if [ "${PD_DRY:-0}" != 1 ]; then
         bash "$H/review/start_panel.sh" >/dev/null 2>&1
@@ -179,7 +180,8 @@ else
         ask="Read $S/setup/SETUP_PROMPT.md and follow it. Talk to me in English."
     fi
     cmd=(claude --settings "$S/setup/permissions.json")
-    mdl=$(cat "$H/.claude-model" 2>/dev/null); case "$mdl" in sonnet|opus|haiku|opusplan) cmd+=(--model "$mdl");; esac
+    mdl=$(cat "$H/.claude-model" 2>/dev/null); case "$mdl" in claude-*|opusplan) cmd+=(--model "$mdl");; esac
+    eff=$(cat "$H/.claude-effort" 2>/dev/null); case "$eff" in low|medium|high|xhigh|max) cmd+=(--effort "$eff");; esac
     ! has_chat || cmd+=(--continue)
     cmd+=("$ask")
 fi

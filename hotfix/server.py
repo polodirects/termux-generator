@@ -229,33 +229,44 @@ def job_info():
     return info
 
 
-# Which Claude model the chat starts with. "" = the Claude Code default (what the kit did before).
-MODELS = ("", "sonnet", "opus", "haiku", "opusplan")
+# Which Claude model and effort the chat starts with. "" = Claude Code's own default (what the kit did before).
+MODELS = ("", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "opusplan")
+EFFORTS = ("", "low", "medium", "high", "xhigh", "max")
 MODEL_FILE = os.path.join(config.HOME, ".claude-model")
+EFFORT_FILE = os.path.join(config.HOME, ".claude-effort")
 
 
-def model_get():
+def pick_get(path, allowed):
     try:
-        with open(MODEL_FILE, encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             v = f.read().strip()
     except OSError:
         return ""
-    return v if v in MODELS else ""
+    return v if v in allowed else ""
 
 
-def model_set(v):
-    if v not in MODELS:
-        raise ValueError("bad model")
-    tmp = MODEL_FILE + ".part"
+def pick_set(path, allowed, v):
+    if v not in allowed:
+        raise ValueError("bad choice")
+    tmp = path + ".part"
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(v)
-    os.replace(tmp, MODEL_FILE)
+    os.replace(tmp, path)
+
+
+def model_get():
+    return pick_get(MODEL_FILE, MODELS)
+
+
+def effort_get():
+    return pick_get(EFFORT_FILE, EFFORTS)
 
 
 def settings_info():
     info = firsttime.info()
     info.update(settings.overview(videos_with_paths()))
     info["model"] = model_get()
+    info["effort"] = effort_get()
     try:
         info["packs"] = packs.listing()
     except OSError:
@@ -1819,10 +1830,13 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/model":
             try:
-                model_set(str(body.get("model") or ""))
+                if "effort" in body:
+                    pick_set(EFFORT_FILE, EFFORTS, str(body.get("effort") or ""))
+                else:
+                    pick_set(MODEL_FILE, MODELS, str(body.get("model") or ""))
             except (ValueError, OSError):
                 return self.send_json({"error": "could not save"}, 400)
-            return self.send_json({"ok": True, "model": model_get()})
+            return self.send_json({"ok": True, "model": model_get(), "effort": effort_get()})
 
         if path in ("/api/setup", "/api/settings"):
             try:

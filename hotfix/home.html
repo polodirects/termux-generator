@@ -1603,10 +1603,33 @@ function sendFailed(why){
   $("pov").innerHTML = '<div style="background: #121416; border-top: 1px solid #1E5E49; border-radius: 24px 24px 0 0; padding: 20px 18px 26px; display: flex; flex-direction: column; gap: 14px;"><div id="why" style="font-size: 15px; line-height: 1.5;"></div><button data-c="again" style="height: 56px; border-radius: 999px; border: 0; background: #2FB58A; color: #04231A; font: 700 16px Inter, sans-serif;">' + P("Try again","Intentar otra vez") + '</button><button data-c="ok" style="height: 44px; border: 0; background: transparent; color: #9A9CA5; font: 600 14px Inter, sans-serif;">OK</button></div>';
   $("why").textContent = reachWords(why); $("pov").hidden = false;
 }
+/* several clips picked for the AI: join them first (shot order, the bars the user chose), then the AI edits that one video */
+function joinThenEdit(){
+  var mine = PK;
+  if(demo) return toast(L().demo);
+  PK.sending = true; markPicks();
+  post("/api/timeline", {videos: PK.videos.map(function(f){ return f.path; }), bg: PK.bars || "blur"}).then(function(r){
+    if(PK !== mine) return;
+    if(!r.ok){ PK.sending = false; markPicks(); return toast(P("I couldn't start joining your clips.","No pude empezar a unir tus clips.")); }
+    toast(P("Joining your clips first. Then the AI starts.","Primero uno tus clips. Luego empieza la IA."));
+    var tick = setInterval(function(){
+      api("/api/timeline").then(function(st){
+        if(PK !== mine){ clearInterval(tick); return; }
+        if(st.running) return;
+        clearInterval(tick);
+        if(st.error || !st.out){ PK.sending = false; markPicks(); return toast(P("The join didn't work: ","No se pudo unir: ") + (st.error || "")); }
+        var name = st.out.split("/").pop();
+        PK.videos = [{path: st.out, name: name, date: Date.now(), joined: true}];
+        PK.video = PK.videos[0]; PK.mic = null; PK.mics = []; PK.joined = true; PK.sending = false;
+        markPicks(); startEdit();
+      }).catch(function(){ clearInterval(tick); if(PK === mine){ PK.sending = false; markPicks(); } });
+    }, 4000);
+  }).catch(function(){ if(PK === mine){ PK.sending = false; markPicks(); } });
+}
 function startEdit(){
   if(PK.sending) return;
   if(!PK.video) return toast(P("Pick a video first.","Primero elige un video."));
-  if(PK.videos.length > 1) return toast(P("The AI takes one video for now. Pick just one, or tap Edit myself.","La IA toma un video por ahora. Elige solo uno, o toca Editar yo."));
+  if(PK.videos.length > 1 && !PK.joined) return joinThenEdit();
   if(demo) return toast(L().demo);
   var mine = PK, v = PK.video, PK_MIC = !!PK.mic;
   PK.sending = true; PK.restarting = false; markPicks();
@@ -1679,6 +1702,7 @@ $("pick").onclick = function(e){
       var at = PK.videos.indexOf(f);
       if(at >= 0) PK.videos.splice(at, 1); else PK.videos.push(f);                  /* the order picked is the order on the timeline */
       PK.video = PK.videos[0] || null;
+      PK.joined = false;
       if(at < 0 && !demo){ want(f, "video", true); nearMics(); }
     } else { PK.mics = PK.mics || []; var mat = PK.mics.indexOf(f); if(mat >= 0) PK.mics.splice(mat, 1); else PK.mics.push(f); PK.mic = PK.mics[0] || null; }
     markPicks();

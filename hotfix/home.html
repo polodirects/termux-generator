@@ -1344,6 +1344,7 @@ function drawPick(){
     + '<div style="font-size: 13px; color: #9A9CA5; margin: 2px 0 12px;">' + P("Pick the video (several, in order, to edit yourself). Got a separate mic recording? Pick it too.","Elige el video (varios, en orden, para editar tú). ¿Grabaste el audio aparte? Elígelo también.") + '</div>'
     + '<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;"><button id="tabv" data-c="videos" style="height: 36px; border-radius: 999px; border: 0; padding: 0 16px; font: 700 14px Inter, sans-serif;">Videos</button><button id="taba" data-c="mics" style="height: 36px; border-radius: 999px; border: 0; padding: 0 16px; font: 700 14px Inter, sans-serif;">' + P("Mic recordings","Grabaciones de voz") + '</button><button id="tabi" data-c="inbox" style="height: 36px; border-radius: 999px; padding: 0 14px; font: 600 14px Inter, sans-serif; background: transparent;"></button></div>'
     + '<div style="display: flex; gap: 8px; margin-bottom: 12px;"><select id="folders" aria-label="' + P("Folder","Carpeta") + '" style="flex-grow: 1; min-width: 0; height: 38px; border-radius: 10px; border: 1px solid #2E3438; background: #1F2224; color: #F2F3F5; padding: 0 10px; font: 600 14px Inter, sans-serif;"></select>'
+    + '<button data-c="all" style="flex-shrink: 0; height: 38px; border-radius: 999px; border: 1px solid #2E3438; background: transparent; color: #C9CBD1; padding: 0 14px; font: 600 13px Inter, sans-serif;">' + P("Select all","Elegir todos") + '</button>'
     + '<button data-c="browse" style="flex-shrink: 0; height: 38px; border-radius: 999px; border: 1px solid #2E3438; background: transparent; color: #C9CBD1; padding: 0 14px; font: 600 13px Inter, sans-serif;">' + P("Browse phone","Buscar en el teléfono") + '</button><input id="browsed" type="file" accept="video/*,audio/*" hidden></div>'
     + '<div id="clips" style="flex-grow: 1; min-height: 0; overflow-y: auto; padding-bottom: 10px;"></div></div>'
     + '<div style="flex-shrink: 0; background: #17191B; padding: 12px 14px calc(20px + env(safe-area-inset-bottom)); border-top: 1px solid #23272A; display: flex; flex-direction: column; gap: 10px;">'
@@ -1587,6 +1588,14 @@ $("pick").onclick = function(e){
   if(!PK || !b) return;
   var what = b.getAttribute("data-c");
   if(what === "close"){ e.preventDefault(); if(!demo && history.state && history.state.pick) history.back(); else closePick(); }
+  else if(what === "all" && PK.tab === "videos" && !PK.sending){
+    /* every video in view, in the order it was shot (oldest first); tap again to clear them */
+    var vis = shownClips().slice().sort(function(x, y){ return (x.date || 0) - (y.date || 0); });
+    var allOn = vis.length && vis.every(function(f){ return PK.videos.indexOf(f) >= 0; });
+    if(allOn) PK.videos = PK.videos.filter(function(f){ return vis.indexOf(f) < 0; });
+    else vis.forEach(function(f){ if(PK.videos.indexOf(f) < 0){ PK.videos.push(f); if(!demo) want(f, "video", true); } });
+    PK.video = PK.videos[0] || null; keepPicks(); drawClips();
+  }
   else if(what === "videos" || what === "mics"){ PK.tab = what; PK.folder = "*"; PK.max = PAGE_SIZE; drawClips(); }
   else if(what === "inbox"){ PK.only = !PK.only; PK.folder = "*"; PK.max = PAGE_SIZE; drawClips(); }
   else if(what === "browse"){ if(demo) return toast(L().demo); if(!PK.sending && PK.data) $("browsed").click(); }

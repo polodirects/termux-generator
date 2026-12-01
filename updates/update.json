@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.58.0",
+ "version": "1.59.0",
  "about": {
-  "en": "Three switches before Edit with AI: Keep pauses, No captions, Under 2 min.",
-  "es": "Tres interruptores antes de Editar con IA: Mantener pausas, Sin subtítulos, Menos de 2 min."
+  "en": "The mic label now shows only on clips that were checked, not on every clip.",
+  "es": "La etiqueta del mic ahora solo aparece en los clips revisados, no en todos."
  },
- "file": "pocket-editor-kit-1.58.0.tar.gz",
- "sha256": "1fdc79d065876a866dcd0f08810e47c6e9253d06de1e482ab314bafe534c4528",
- "size": 500801
+ "file": "pocket-editor-kit-1.59.0.tar.gz",
+ "sha256": "3988ab03552b22459988bb052877fe05db33bc23ff4a23c2bc6af3929b500e86",
+ "size": 500849
 }

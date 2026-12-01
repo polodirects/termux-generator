@@ -87,6 +87,37 @@ install_plugin() {
     apply_patches "plugins/$TERMUX_GENERATOR_PLUGIN/$TERMUX_APP_TYPE-patches/app-patches" termux-apps-main
 }
 
+# One source download of the bootstrap (libmd, from archive.hadrons.org) often times out on the build machine and then fails
+# the whole 1+ hour build at the very end. So check it NOW: the original site first, then other places that hold the same
+# file. A file is only used when its sha256 equals the one in the package recipe. If none works, stop here, early.
+use_working_libmd_source() {
+    local build="$1/packages/libmd/build.sh"
+    [[ -f "$build" ]] || return 0
+    local version sha tmp url
+    version=$(sed -n 's/^TERMUX_PKG_VERSION="\{0,1\}\([0-9.]*\)"\{0,1\}.*$/\1/p' "$build" | head -n 1)
+    sha=$(sed -n 's/^TERMUX_PKG_SHA256=\([0-9a-f]*\).*$/\1/p' "$build" | head -n 1)
+    if [[ -z "$version" || -z "$sha" ]]; then echo "libmd: could not read the recipe, leaving it as it is"; return 0; fi
+    tmp=$(mktemp)
+    for url in \
+        "https://archive.hadrons.org/software/libmd/libmd-$version.tar.xz" \
+        "https://libbsd.freedesktop.org/releases/libmd-$version.tar.xz" \
+        "https://web.archive.org/web/0if_/https://archive.hadrons.org/software/libmd/libmd-$version.tar.xz"; do
+        if curl -fsSL -m 120 --retry 2 --retry-delay 5 -o "$tmp" "$url" && echo "$sha  $tmp" | sha256sum -c - >/dev/null 2>&1; then
+            echo "libmd: source is available at $url"
+            if [[ "$url" != https://archive.hadrons.org/* ]]; then
+                sed -i "s|^TERMUX_PKG_SRCURL=.*|TERMUX_PKG_SRCURL=${url//$version/\${TERMUX_PKG_VERSION\}}|" "$build"
+                echo "libmd: the recipe now uses that address"
+            fi
+            rm -f "$tmp"
+            return 0
+        fi
+        echo "libmd: not usable from $url"
+    done
+    rm -f "$tmp"
+    echo "STOP: the libmd source could not be downloaded from any place (the site is down). Run the build again later."
+    return 1
+}
+
 # Funktion, um Bootstrap-Patches anzuwenden
 patch_bootstraps() {
     # The reason why it is necessary to replace the name first, then patch bootstraps, but do the reverse for apps,
@@ -104,6 +135,8 @@ patch_bootstraps() {
 	fi
 
 	echo "TERMUX_APP__USER_PATH=$TERMUX_APP__USER_PATH" >> termux-packages-main/scripts/properties.sh
+
+    use_working_libmd_source termux-packages-main || exit 1
 
     portable_sed_i -e "s|termux-package-builder|$TERMUX_GENERATOR_CONTAINER_NAME|g" termux-packages-main/scripts/run-docker.sh
 

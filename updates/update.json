@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.51.0",
+ "version": "1.52.0",
  "about": {
-  "en": "Claude model and effort settings: Opus 5.5, Sonnet 5.5, Haiku 5.5, planning, and effort from Low to Max.",
-  "es": "Ajustes de modelo y esfuerzo de Claude: Opus 5.5, Sonnet 5.5, Haiku 5.5, planeación y esfuerzo de Bajo a Max."
+  "en": "Select all in the clip picker. Clips are added in the order you filmed them.",
+  "es": "Elegir todos en el selector de clips. Los clips se agregan en el orden en que los grabaste."
  },
- "file": "pocket-editor-kit-1.51.0.tar.gz",
- "sha256": "f30b8a85d1f9441dff546a45052bdbb46538d5e0e0bde85f5fd7faaf182b3409",
- "size": 496233
+ "file": "pocket-editor-kit-1.52.0.tar.gz",
+ "sha256": "fae5dd5016343800be07ab0803570d1dcd4e9525b1a716fa4bd6ced0ad536415",
+ "size": 496407
 }

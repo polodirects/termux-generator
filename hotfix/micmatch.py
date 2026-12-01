@@ -12,6 +12,7 @@ import time
 import config
 
 WINDOW = 6 * 3600          # only mics recorded within six hours of the clip are tried
+NEAREST = 8               # at most this many mics per clip, the closest in time (keeps the phone from stalling)
 AGREE = 0.04               # the two slices must agree within this many seconds (about one frame)
 MIN_RATIO = 0.25           # sync.py's correlation strength; tuned on real clips later (UNTESTED)
 OUT = os.path.join(config.HOME, "mic-match.json")
@@ -30,9 +31,9 @@ def match_one(video, mics):
     """video, mics: dicts with path, date (seconds), length. Returns (mic path, offset, ratio) or None."""
     sync = _sync()
     best = None
-    for m in mics:
-        if abs((m.get("date") or 0) - (video.get("date") or 0)) > WINDOW:
-            continue
+    near = sorted(mics, key=lambda m: abs((m.get("date") or 0) - (video.get("date") or 0)))
+    near = [m for m in near if abs((m.get("date") or 0) - (video.get("date") or 0)) <= WINDOW][:NEAREST]
+    for m in near:
         try:
             found, _ = sync.find_offset(video["path"], m["path"])
         except SystemExit:
@@ -66,13 +67,20 @@ def load():
 def _run(videos, mics):
     results = load()
     for v in videos:
-        hit = match_one(v, mics)
+        t0 = time.time()
+        try:
+            hit = match_one(v, mics)
+        except Exception as e:                  # one bad clip never stops the rest; the panel still moves on
+            hit = None
+            with LOCK:
+                STATE["last_error"] = str(e)[:160]
         if hit:
             results[v["path"]] = {"mic": hit[0], "offset": hit[1], "ratio": hit[2], "how": "sound"}
         else:
             results[v["path"]] = {"mic": None, "how": "time"}
         with LOCK:
             STATE["done"] += 1
+            STATE["last_seconds"] = round(time.time() - t0, 1)
         _write(results)
     with LOCK:
         STATE["running"] = False

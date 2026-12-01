@@ -198,6 +198,7 @@ button:active:not(:disabled),a[data-p]:active,a[data-do]:active{transform:scale(
 
 <!-- ===================== projects (V4Library) ===================== -->
 <div id="projects" class="screen" hidden style="position: relative;"></div>
+<div id="style" class="screen" hidden style="position: relative; overflow-y: auto;"></div>
 
 <!-- ===================== pick your clips (V4Import) ===================== -->
 <div id="pick" class="screen" hidden style="position: relative;"></div>
@@ -558,7 +559,7 @@ document.addEventListener("click", function(e){
   if(what === "new") openPick(false);
   else if(what === "projects") openProjects();
   else if(what === "inbox") openPick(true);
-  else if(what === "style") openSettings(function(){ packSheet(); });
+  else if(what === "style") openStyle();
   else if(what === "soon") toast(L().soon);
 });
 $("lang").onclick = function(){
@@ -1071,6 +1072,116 @@ $("settings").onchange = function(e){
   reader.readAsDataURL(file);
 };
 $("gear").onclick = function(){ openSettings(); };
+
+
+/* ---------- My style screen: the pack in use, your styles, bring your own, pictures it remembers ---------- */
+var ST = null;
+function openStyle(){
+  ST = {packs:null, refs:null, view:"main", busy:false};
+  $("home").hidden = true; $("style").hidden = false; drawStyle();
+  if(demo) return;
+  history.pushState({style:1}, "", "#style");
+  loadStyle();
+}
+function closeStyle(){ ST = null; $("style").hidden = true; $("style").innerHTML = ""; $("home").hidden = false; drawn = ""; drawHome(); pollHome(); pollJob(); }
+function leaveStyle(){ if(history.state && history.state.style) history.back(); else closeStyle(); }
+window.addEventListener("popstate", function(){ if(ST) closeStyle(); });
+function loadStyle(){
+  var mine = ST; if(!mine) return;
+  Promise.all([api("/api/packs"), api("/api/refs").catch(function(){ return {refs:[]}; })]).then(function(r){
+    if(ST !== mine) return;
+    mine.packs = r[0]; mine.refs = r[1].refs || []; drawStyle();
+  }).catch(function(){ toast(P("I couldn't open your styles.","No pude abrir tus estilos.")); });
+}
+function stBtn(act, text, main, k){
+  return '<button data-st="' + act + '"' + (k ? ' data-k="' + esc(k) + '"' : '') + ' style="min-height: 54px; flex-shrink: 0; border-radius: 999px; border: ' + (main ? "0" : "1px solid #2E3438") + '; background: ' + (main ? "#2FB58A" : "transparent") + '; color: ' + (main ? "#04231A" : "#F2F3F5") + '; font: 700 15px Inter, sans-serif; padding: 0 18px;">' + text + '</button>';
+}
+function stHead(title, back){
+  return '<div style="display: flex; align-items: center; gap: 4px; padding: 14px 10px 0; flex-shrink: 0;"><button data-st="' + back + '" aria-label="' + P("Back","Volver") + '" style="width: 44px; height: 44px; border: 0; background: transparent; color: #F2F3F5; display: flex; align-items: center; justify-content: center;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></button><div style="font-size: 28px; font-weight: 800; letter-spacing: -0.5px;">' + title + '</div></div>';
+}
+function stSec(text){ return '<div style="padding: 22px 18px 8px; font-size: 13px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: #8E9196;">' + text + '</div>'; }
+function drawStyle(){
+  var box = $("style"), d = ST && ST.packs, h = "", n = 0;
+  var fade = function(){ return ' class="fadeup" style="animation-delay: ' + Math.min(n++, 8) * 60 + 'ms;'; };
+  if(!ST) return;
+  if(ST.view === "folders"){
+    h = stHead(P("Import from a folder","Importar desde una carpeta"), "main");
+    if(ST.folders === null) h += '<div style="padding: 24px 18px; color: #9A9CA5; font-size: 14px;">' + P("Looking for your style folders…","Buscando tus carpetas de estilo…") + '</div>';
+    else {
+      h += '<div style="padding: 14px 18px 6px; font-size: 14px; line-height: 1.5; color: #D6D8DA;">' + (ST.folders.length ? P("Tap the folder with your style notes. Only text and settings are copied, never videos or pictures.","Toca la carpeta con tus notas de estilo. Solo se copian textos y ajustes, nunca videos ni fotos.") : P("I found no style folder. Name yours with \"style\", \"import\" or \"pack\" in the name, anywhere on your phone.","No encontré carpetas de estilo. Ponle a la tuya \"style\", \"import\" o \"pack\" en el nombre, en cualquier lugar de tu teléfono.")) + '</div><div style="display: flex; flex-direction: column; gap: 10px; padding: 8px 18px 40px;">';
+      ST.folders.forEach(function(f){
+        h += '<button data-st="pickfolder" data-k="' + esc(f.path) + '"' + fade() + ' min-height: 60px; border-radius: 18px; text-align: left; padding: 10px 16px; border: 1px solid #2E3438; background: #121416; color: #F2F3F5; font: 700 15px Inter, sans-serif; overflow-wrap: anywhere;">' + esc(f.name) + '<span style="display: block; font: 500 12px Inter, sans-serif; color: #8E9196; margin-top: 2px;">' + f.n + P(" notes and settings"," notas y ajustes") + '</span></button>';
+      });
+      h += '</div>';
+    }
+    if(ST.busy) h += '<div style="position: fixed; left: 0; right: 0; bottom: 0; padding: 18px; text-align: center; background: #121416; border-top: 1px solid #1E5E49; font-weight: 700;">' + P("Importing…","Importando…") + '</div>';
+    box.innerHTML = h; return;
+  }
+  h = stHead(P("My style","Mi estilo"), "leave");
+  if(!d){ box.innerHTML = h + '<div style="padding: 24px 18px; color: #9A9CA5; font-size: 14px;">' + P("Loading…","Cargando…") + '</div>'; return; }
+  var cur = d.packs.filter(function(p){ return p.name === d.current; })[0] || d.packs[0];
+  if(cur){
+    h += '<div' + fade() + ' margin: 16px 18px 0; padding: 20px; border-radius: 24px; border: 1px solid #1E5E49; background: radial-gradient(circle at 20% 0%, #1E7A5E 0%, #0F3B2E 55%, #0B1713 100%);">'
+      + '<div style="font-size: 12px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: #9FE3C9;">' + P("Used for every video","Se usa en cada video") + '</div>'
+      + '<div style="font-size: 26px; font-weight: 800; letter-spacing: -0.4px; margin-top: 6px; overflow-wrap: anywhere;">' + esc(cur.name) + '</div>'
+      + '<div style="font-size: 14px; line-height: 1.5; color: #D6EFE6; margin-top: 6px;">' + esc(cur.description || (cur["private"] ? P("Your own rules and notes. The AI reads all of them before it plans a video.","Tus propias reglas y notas. La IA las lee todas antes de planear un video.") : "")) + '</div>'
+      + (cur.formats.length ? '<div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px;">' + cur.formats.map(function(f){ return '<span style="border-radius: 999px; background: rgba(4,35,26,.55); padding: 5px 11px; font-size: 12px; font-weight: 600;">' + esc(f.name) + '</span>'; }).join("") + '</div>' : '')
+      + '</div>';
+  }
+  h += stSec(P("Your styles","Tus estilos")) + '<div style="display: flex; flex-direction: column; gap: 10px; padding: 0 18px;">';
+  d.packs.forEach(function(p){
+    var on = p.name === d.current;
+    h += '<button data-st="use" data-k="' + esc(p.name) + '" aria-pressed="' + on + '"' + fade() + ' min-height: 64px; border-radius: 18px; text-align: left; padding: 10px 16px; border: 1px solid ' + (on ? "#2FB58A" : "#2E3438") + '; background: ' + (on ? "#12261F" : "#121416") + '; color: #F2F3F5; font: 700 15px Inter, sans-serif; display: flex; align-items: center; gap: 12px;">'
+      + '<span style="flex-grow: 1; min-width: 0; overflow-wrap: anywhere;">' + esc(p.name) + '<span style="display: block; font: 500 12px Inter, sans-serif; color: #8E9196; margin-top: 2px;">' + (p["private"] ? P("Personal","Personal") : P("Ready-made","Listo para usar")) + '</span></span>'
+      + (on ? '<span style="color: #2FB58A; font-size: 20px;" aria-hidden="true">✓</span>' : '') + '</button>';
+  });
+  h += '</div>' + stSec(P("Bring your style","Trae tu estilo")) + '<div style="display: flex; flex-direction: column; gap: 10px; padding: 0 18px;">'
+    + stBtn("folders", P("Import from a folder","Importar desde una carpeta"), true) + stBtn("zip", P("Import a zip","Importar un zip"), false)
+    + '<input id="stzip" type="file" accept=".zip,application/zip" hidden></div>';
+  h += stSec(P("Looks I remember","Looks que recuerdo"));
+  if(ST.refs && ST.refs.length) h += '<div style="display: flex; gap: 10px; overflow-x: auto; padding: 0 18px;">' + ST.refs.map(function(x){ return '<img src="' + esc(x.url) + '" alt="" style="width: 96px; height: 128px; object-fit: cover; border-radius: 14px; border: 1px solid #22272A; flex-shrink: 0;">'; }).join("") + '</div>';
+  else h += '<div style="padding: 0 18px; font-size: 14px; line-height: 1.5; color: #9A9CA5;">' + P("None yet. Attach a picture in the editor and switch on “Remember as style reference”.","Nada todavía. Adjunta una imagen en el editor y activa “Recordar como referencia de estilo”.") + '</div>';
+  h += '<div style="padding: 24px 18px calc(40px + env(safe-area-inset-bottom)); display: flex;">' + stBtn("more", P("Rename, copy or export","Renombrar, copiar o exportar"), false) + '</div>';
+  if(ST.busy) h += '<div style="position: fixed; left: 0; right: 0; bottom: 0; padding: 18px; text-align: center; background: #121416; border-top: 1px solid #1E5E49; font-weight: 700;">' + P("Working…","Trabajando…") + '</div>';
+  box.innerHTML = h;
+  var z = $("stzip");
+  if(z) z.onchange = function(){
+    var file = z.files[0]; if(!file) return;
+    if(file.size > 3000000) return toast(P("That pack is too big.","Ese paquete es demasiado grande."));
+    var rd = new FileReader();
+    rd.onload = function(){ stDo({do:"import", filename:file.name, data:String(rd.result).split(",")[1] || ""}); };
+    rd.readAsDataURL(file);
+  };
+}
+function stDo(body){
+  var mine = ST; if(!mine || mine.busy) return;
+  if(demo) return toast(L().demo);
+  mine.busy = true; drawStyle();
+  post("/api/packs", body).then(function(r){
+    if(ST !== mine) return; mine.busy = false;
+    if(!r.ok){ toast(P("That didn't work. Try again.","No funcionó. Intenta otra vez.")); return drawStyle(); }
+    if(body["do"] === "import_folder" || body["do"] === "import") toast(P("Added: ","Agregado: ") + r.name + (r.left ? P(" (videos, pictures and big files were left out)"," (se dejaron fuera videos, fotos y archivos grandes)") : ""));
+    mine.view = "main"; loadStyle();
+  }).catch(function(){ if(ST !== mine) return; mine.busy = false; toast(P("That didn't work. Try again.","No funcionó. Intenta otra vez.")); drawStyle(); });
+}
+document.addEventListener("click", function(e){
+  var a = e.target.closest("#style [data-st]");
+  if(!a || !ST) return;
+  e.preventDefault();
+  var w = a.getAttribute("data-st"), k = a.getAttribute("data-k");
+  if(w === "leave") leaveStyle();
+  else if(w === "main"){ ST.view = "main"; drawStyle(); }
+  else if(w === "use"){ if(!ST.busy && ST.packs && k !== ST.packs.current) stDo({do:"switch", name:k}); }
+  else if(w === "zip"){ var z = $("stzip"); if(z) z.click(); }
+  else if(w === "more"){ ST = null; $("style").hidden = true; $("style").innerHTML = ""; openSettings(function(){ packSheet(); }); }
+  else if(w === "folders"){
+    ST.view = "folders"; ST.folders = null; drawStyle();
+    var mine = ST;
+    post("/api/packs", {do:"folders"}).then(function(r){ if(ST !== mine) return; mine.folders = r.folders || []; drawStyle(); })
+      .catch(function(){ if(ST !== mine) return; mine.folders = []; drawStyle(); });
+  }
+  else if(w === "pickfolder") stDo({do:"import_folder", path:k});
+});
 
 /* ---------- updates: nothing is installed without a tap ---------- */
 var UPD = null, updSaid = "", updFast = 0, updHide = 0;

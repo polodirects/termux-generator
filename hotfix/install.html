@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#08090A">
+<title>{{APP}}</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<style>
+body{margin:0;background:#08090A;color:#F2F3F5;font-family:Inter,system-ui,sans-serif}
+main{max-width:480px;margin:0 auto;min-height:100vh;min-height:100dvh;box-sizing:border-box;padding:28px 20px 26px;display:flex;flex-direction:column}
+h1{margin:34px 0 0;font-size:30px;line-height:1.15;font-weight:800;letter-spacing:-.5px}
+p{margin:10px 0 0;font-size:15px;line-height:1.5;color:#9A9CA5}
+.bar{margin-top:30px;height:8px;border-radius:999px;background:#1A1D20;overflow:hidden}.bar div{height:100%;width:0;background:linear-gradient(90deg,#1E7A5E,#2FB58A);border-radius:999px;transition:width 1s}
+#pct{white-space:pre-line;margin-top:10px;font-size:14px;color:#9A9CA5}
+#steps{margin-top:22px;margin-bottom:8px;display:flex;flex-direction:column;gap:10px;font-size:15px}
+.row b{margin-left:auto;padding-left:10px;font-weight:500;font-size:13px;color:#6B6F75;white-space:nowrap}
+#later{font-size:13px}
+.row{display:flex;gap:12px;align-items:center;color:#6B6F75}.row.on,.row.ok{color:#F2F3F5}
+.mark{width:22px;height:22px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.ok .mark{border-radius:999px;background:#0F2A22;color:#2FB58A;font-size:12px;font-weight:800}
+.on .mark:after{content:"";width:14px;height:14px;border-radius:999px;border:2px solid #22272A;border-top-color:#2FB58A;animation:s 1.2s linear infinite}
+.row:not(.ok):not(.on) .mark:after{content:"";width:8px;height:8px;border-radius:999px;background:#2E3438}
+@keyframes s{to{transform:rotate(360deg)}}
+.plug{margin-top:auto;display:flex;gap:10px;align-items:center;padding:12px 14px;border-radius:14px;background:#121416;border:1px solid #22272A;font-size:13px;line-height:1.4;color:#C9CBD0}
+.opt{display:flex;align-items:center;gap:14px;min-height:60px;padding:0 16px;border-radius:16px;border:1px solid #22272A;background:#121416;color:#F2F3F5;text-align:left;font:600 16px Inter,system-ui,sans-serif;width:100%;margin:0 0 10px;height:auto}.opt.on{border:1.5px solid #2FB58A;background:#0F2A22}.opt small{display:block;font:400 13px Inter,system-ui,sans-serif;color:#9A9CA5;margin-top:2px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.grid .opt{flex-direction:column;align-items:flex-start;justify-content:space-between;min-height:76px;padding:12px 14px;margin:0}
+button{margin-top:12px;height:56px;border:0;border-radius:999px;background:#2FB58A;color:#04231A;font:700 16px Inter,system-ui,sans-serif}
+</style>
+</head>
+<body>
+<main>
+<h1 id="t">Setting up</h1>
+<p id="s">This happens once. You don't need to do anything.</p>
+<div class="bar"><div id="fill"></div></div>
+<div id="pct"></div>
+<div id="steps"></div>
+<p id="later"></p>
+<div id="trust" style="margin: 14px 0 0; font-size: 12px; line-height: 1.7; color: #6B6F75; text-align: center;"></div>
+<div class="plug"><span id="plug">Keep the phone plugged in and on Wi-Fi. If it stops, it picks up where it left off.</span></div>
+<button id="retry" hidden></button>
+</main>
+<script>
+var T={en:{t:"Setting up",s:"This happens once. You don't need to do anything.",done:"All set",doneS:"Opening the editor.",plug:"Keep the phone plugged in and on Wi-Fi. If it stops, it picks up where it left off.",
+ names:{files:"Access to your files",termux:"{{APP}} tools",ubuntu:"Ubuntu",tools:"Basic tools",claude:"Claude Code (the AI)",editor:"The editor's files",ffmpeg:"Video maker (ffmpeg)",python:"Python video packages",speech:"Speech recognition, face model, font",test:"Testing that everything works",last:"Last touches"},
+ left:function(s){return s<60?"under a minute left":"about "+Math.ceil(s/60)+" min left"},slow:"slower than usual",got:function(m,v,t){return m+" MB downloaded"+(t?" of about "+t+" MB":"")+(v>0.05?" · "+v+" MB/s":"")},trust:["Your videos stay on your phone.","Updates can only come from the real {{APP}} maker. Anything else is refused.","We never see your Claude login. You sign in directly with Claude, and only if you choose to.","No ads, no tracking, no accounts with us."],ver:"Version ",later:"The better speech model and extra tools (cut-outs, meme clips, laugh check) download afterwards, in the background.",retry:"Try again",bad:"Something stopped the setup.",
+ asleep:"Setup paused. Open the {{APP}} app once, then come back here."},
+es:{t:"Preparando todo",s:"Pasa una sola vez. No tienes que hacer nada.",done:"Todo listo",doneS:"Abriendo el editor.",plug:"Deja el teléfono conectado y con Wi-Fi. Si se detiene, sigue donde se quedó.",
+ names:{files:"Acceso a tus archivos",termux:"Herramientas de {{APP}}",ubuntu:"Ubuntu",tools:"Herramientas básicas",claude:"Claude Code (la IA)",editor:"Archivos del editor",ffmpeg:"Creador de video (ffmpeg)",python:"Paquetes de video de Python",speech:"Voz a texto, modelo de cara, fuente",test:"Probando que todo funciona",last:"Últimos detalles"},
+ left:function(s){return s<60?"falta menos de un minuto":"faltan unos "+Math.ceil(s/60)+" min"},slow:"más lento de lo normal",got:function(m,v,t){return m+" MB descargados"+(t?" de unos "+t+" MB":"")+(v>0.05?" · "+v+" MB/s":"")},trust:["Tus videos se quedan en tu teléfono.","Las actualizaciones solo pueden venir del creador real de {{APP}}. Todo lo demás se rechaza.","Nunca vemos tu acceso a Claude. Entras directo con Claude, y solo si tú quieres.","Sin anuncios, sin rastreo, sin cuentas con nosotros."],ver:"Versión ",later:"El modelo de voz mejor y las herramientas extra (recortes, clips de memes, revisión de risas) bajan después, en segundo plano.",retry:"Intentar otra vez",bad:"Algo detuvo la instalación.",
+ asleep:"La instalación se pausó. Abre la app {{APP}} una vez y regresa aquí."}};
+var lang=(navigator.language||"").indexOf("es")===0?"es":"en",fails=0;
+if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});
+function $(i){return document.getElementById(i)}
+
+var finished=false,got={},topPct=0;
+function handoff(){   /* done: wait until the editor itself answers on this address, then go there (no empty page in between) */
+ fetch("/",{cache:"no-store"}).then(function(r){return r.ok?r.text():""}).then(function(t){if(t&&t.indexOf('id="fill"')<0)location.replace("/")}).catch(function(){})}
+function tick(){
+ fetch("/api/install",{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(d){
+  fails=0; if(!d.installing)finished=true;
+  lang=d.lang==="es"?"es":"en";var L=T[lang];
+  topPct=finished?100:Math.max(topPct,d.percent);
+  $("t").textContent=finished?L.done:L.t;$("s").textContent=finished?L.doneS:d.error?L.bad+" "+d.error:L.s;$("plug").textContent=L.plug;
+  $("fill").style.width=topPct+"%";$("pct").textContent=finished?"100%":topPct+"% · "+L.left(d.seconds_left)+(d.slow?" · "+L.slow:"")+(d.mb!=null?"\n"+L.got(d.mb,d.mbps,d.mb_total&&d.mb<=d.mb_total?d.mb_total:0):"");$("later").textContent=finished?"":L.later;$("trust").innerHTML=L.trust.map(function(t){return "<div>"+t+"</div>"}).join("")+"<div>"+L.ver+(d.version||"")+"</div>";
+  $("steps").innerHTML=d.rows.map(function(r){if(r.state==="done"||finished)got[r.id]=1;var ok=!!got[r.id],on=!ok&&r.state==="on",n=r.secs||0;
+   var time=on?Math.floor(n/60)+":"+("0"+n%60).slice(-2):ok||!n?"":n<60?"~"+n+" s":"~"+Math.round(n/60)+" min";
+   return '<div class="row'+(ok?" ok":on?" on":"")+'"><span class="mark">'+(ok?"\u2713":"")+'</span>'+L.names[r.id]+'<b>'+time+'</b></div>'}).join("");
+  $("retry").hidden=finished||!d.error;$("retry").textContent=L.retry;
+  if(finished)handoff();
+ }).catch(function(){ if(finished){handoff();return} if(++fails>20){$("s").textContent=T[lang].asleep} });
+}
+$("retry").onclick=function(){fetch("/api/install/retry",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});this.hidden=true};
+tick();setInterval(tick,3000);
+</script>
+</body>
+</html>

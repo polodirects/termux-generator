@@ -14,3 +14,8 @@ engine_panel.sh review/engine_panel.sh
 backup.py
 chunks.py
 build.py
+install.html setup/install.html
+installer.py setup/installer.py
+review.html review/review.html
+tags.py
+gags.py

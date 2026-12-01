@@ -1,0 +1,54 @@
+diff --git a/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java b/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
+--- a/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
++++ b/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
+@@ -115,6 +115,42 @@
+ 
+     private WebView mWebView;
+     private final Handler mHandler = new Handler(Looper.getMainLooper());
++
++    // While the first setup runs, write how many bytes this app has received (every 2 s) to a small file. The setup page
++    // reads it to show the real "MB downloaded". Android lets an app read its own traffic; the page's Python cannot.
++    // The downloads of every tool the setup runs count, because they all run as this app.
++    private static volatile boolean sCounting = false;
++
++    private void startByteCounter() {
++        if (sCounting || new File(INSTALLED_MARKER).isFile()) return;
++        sCounting = true;
++        Thread t = new Thread(new Runnable() {
++            @Override
++            public void run() {
++                File dir = new File(HOME + "/.pocket-director");
++                File out = new File(dir, "rx-uid");
++                try {
++                    while (!new File(INSTALLED_MARKER).isFile()) {
++                        dir.mkdirs();
++                        long bytes = android.net.TrafficStats.getUidRxBytes(android.os.Process.myUid());
++                        if (bytes >= 0) {
++                            try (FileOutputStream f = new FileOutputStream(out)) {
++                                f.write(Long.toString(bytes).getBytes(StandardCharsets.UTF_8));
++                            }
++                        }
++                        Thread.sleep(2000);
++                    }
++                } catch (Exception ignored) {
++                    // the counter is only a nice-to-have: never let it hurt the setup
++                } finally {
++                    sCounting = false;
++                }
++            }
++        }, "pe-rx");
++        t.setDaemon(true);
++        t.start();
++    }
++
+     private int mTries = 0;
+     private boolean mEngineStarted = false;
+     private boolean mFirstRun = false;
+@@ -128,6 +164,7 @@
+         // Nothing installed and no start script: this is a brand new install.
+         mFirstRun = !installed && !new File(START_SCRIPT).isFile();
+         if (installed) ensureStartScript();
++        startByteCounter();
+ 
+         // The theme makes the status and navigation bars see-through and draws the app under them.
+         // Turn that off, and colour the bars like the panel, so the clock and buttons never cover it.

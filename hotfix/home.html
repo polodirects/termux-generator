@@ -144,7 +144,7 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
   <div id="saybox" hidden style="margin-top: 12px; padding: 10px 14px; border-radius: 14px; background: #1A1D20; font-size: 13px; line-height: 1.45; color: #D6D8DA; overflow-wrap: anywhere;"></div>
 
   <div style="margin-top: auto; padding-top: 6px; display: flex; flex-direction: column; gap: 10px;">
-    <div id="plug" style="display: flex; gap: 10px; align-items: center; padding: 12px 14px; border-radius: 14px; background: #121416; border: 1px solid #22272A; font-size: 13px; line-height: 1.4; color: #C9CBD0;"><span aria-hidden="true">🔌</span><span data-t="plug"></span></div>
+    <div id="plug" style="display: flex; gap: 10px; align-items: center; padding: 12px 14px; border-radius: 14px; background: #121416; border: 1px solid #22272A; font-size: 13px; line-height: 1.4; color: #C9CBD0;"><span aria-hidden="true"></span><span data-t="plug"></span></div>
     <button id="act" style="height: 56px; flex-shrink: 0; border-radius: 999px; font: 700 16px Inter, sans-serif;"></button>
     <button id="stopai" hidden style="height: 44px; flex-shrink: 0; border-radius: 999px; font: 600 15px Inter, sans-serif; background: transparent; color: #F2A5A5; border: 1px solid #5A2A2A;"></button>
   </div>
@@ -542,12 +542,12 @@ $("act").onclick = function(){
 
 /* ---------- first-time setup ---------- */
 var KINDS = ["family","church","recipes","business","vlogs","funny","teaching","trips"];
-var ICONS = ["👨‍👩‍👧","⛪","🍳","💼","🎥","😂","🎓","✈️"];
+var ICONS = ["","","","","","","",""];
 var HABITS = ["cut_fillers","cut_pauses","keep_laughs","captions"];
 var SETUP_LANGS = ["en","es","auto"];
 var PACES = ["fast","balanced","relaxed"];
 var VIBES = ["funny","energetic","calm","warm","serious"];
-var VIBE_ICONS = ["😂","⚡","🌿","🤗","🎯"];
+var VIBE_ICONS = ["","","","",""];
 var SETUP_DONE = 5;     /* steps: 0 language, 1 kinds, 2 editing, 3 pace, 4 vibe, 5 all set */
 var S = null;       /* what is picked on the setup screen, null while it is not showing */
 function openSetup(info){
@@ -839,7 +839,7 @@ function errorLogSheet(){
   }).catch(function(){ if($("errbody")) $("errbody").textContent = P("I couldn't read the log.","No pude leer el registro."); });
 }
 function vibeSheet(){
-  var list = ["funny","energetic","calm","warm","serious"], icons = ["😂","⚡","🌿","🤗","🎯"];
+  var list = ["funny","energetic","calm","warm","serious"], icons = ["","","","",""];
   sheetOpen(P("Feel","Estilo"), '<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; flex-shrink: 0;">' + list.map(function(k, i){
       var on = (SD.data.vibe || []).indexOf(k) >= 0;
       return '<button data-g="vibe" data-k="' + k + '" aria-pressed="' + on + '" style="min-height: 76px; padding: 12px 14px; border-radius: 16px; ' + sel(on) + ' color: #F2F3F5; text-align: left; display: flex; flex-direction: column; justify-content: space-between; font: 600 15px Inter, sans-serif;"><span style="font-size: 22px;" aria-hidden="true">' + icons[i] + '</span>' + vibeName(k) + '</button>';

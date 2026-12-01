@@ -1434,7 +1434,7 @@ function drawClips(){
     badge.className = "badge"; b.appendChild(badge);
     if(videos){                                                    /* what the mic matching found for this clip */
       var chip = el("span", "position: absolute; left: 6px; bottom: 6px; font: 700 10px Inter, sans-serif; border-radius: 6px; padding: 3px 6px; background: rgba(8,9,10,.78); color: #E6E7EA;", micLabel(f.path));
-      chip.className = "micst"; chip.setAttribute("data-p", f.path); b.appendChild(chip);
+      chip.className = "micst"; chip.setAttribute("data-p", f.path); chip.style.display = "none"; b.appendChild(chip);
     }
     wrap.appendChild(b);
     fill(f);
@@ -1491,11 +1491,11 @@ function sameTime(){
 }
 function micLabel(path){
   var m = PK && PK.matches && PK.matches[path];
-  if(!m) return P("Checking mic…","Revisando mic…");
+  if(!m) return "";                                   /* no label until the matching has looked at this clip */
   return m.mic ? P("Mic synced","Mic sincronizado") : P("Phone sound","Sonido del teléfono");
 }
 function paintMicChips(){
-  document.querySelectorAll(".micst").forEach(function(c){ c.textContent = micLabel(c.getAttribute("data-p")); });
+  document.querySelectorAll(".micst").forEach(function(c){ var t = micLabel(c.getAttribute("data-p")); c.textContent = t; c.style.display = t ? "" : "none"; });
 }
 /* finds the mic recording for each picked clip by sound (no talking needed); runs in the background */
 function startMicMatch(){

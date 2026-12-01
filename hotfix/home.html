@@ -1350,6 +1350,7 @@ function drawPick(){
     + '<div style="flex-shrink: 0; background: #17191B; padding: 12px 14px calc(20px + env(safe-area-inset-bottom)); border-top: 1px solid #23272A; display: flex; flex-direction: column; gap: 10px;">'
     + '<div id="syncline" hidden style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #7AD9B6;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0;"><path d="M5 12l5 5L20 7"></path></svg><span></span></div>'
     + '<div id="packrow" style="display: none; gap: 8px;"><select id="packsel" aria-label="' + P("Style pack","Paquete de estilo") + '" style="' + PICKBOX + '"></select><select id="formsel" aria-label="' + P("Format","Formato") + '" style="' + PICKBOX + '"></select></div>'
+    + '<div id="flagrow">' + flagChips() + '</div>'
     + '<textarea id="asktext" rows="2" maxlength="' + ASK_MOST + '" aria-label="' + P("Tell the AI what you want (optional)","Dile a la IA lo que quieres (opcional)") + '" placeholder="' + P("Tell the AI what you want (optional)","Dile a la IA lo que quieres (opcional)") + '" style="flex-shrink: 0; box-sizing: border-box; width: 100%; resize: none; border-radius: 12px; border: 1px solid #2E3438; background: #08090A; color: #F2F3F5; padding: 8px 12px; font: 400 14px Inter, sans-serif;"></textarea>'
     + '<div id="joinrow" hidden style="display: flex; gap: 8px;"></div>'
     + '<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;"><button id="mine" data-c="mine" style="min-height: 50px; border-radius: 999px; border: 1px solid #2FB58A; background: #12201B; color: #F2F3F5; font: 800 15px Inter, sans-serif; padding: 0 8px;"></button><button id="go" data-c="go" style="min-height: 50px; border-radius: 999px; border: 0; background: #2FB58A; color: #04231A; font: 800 15px Inter, sans-serif; padding: 0 8px;"></button></div></div>'
@@ -1626,6 +1627,27 @@ function joinThenEdit(){
     }, 4000);
   }).catch(function(){ if(PK === mine){ PK.sending = false; markPicks(); } });
 }
+/* the three switches above the text box: their words go to the AI in front of the user's own words */
+function flagWords(){
+  var f = PK.flags || {noCaptions: true, keepPauses: false, under2: false};
+  var lines = [];
+  if(f.keepPauses) lines.push("Keep the natural pauses in this video. Do not cut them.");
+  if(f.noCaptions) lines.push("No captions on this video.");
+  if(f.under2) lines.push("Make it 90 seconds to 2 minutes at most. Shorter is better.");
+  return lines.length ? lines.join(" ") + " " : "";
+}
+document.addEventListener("click", function(e){
+  var c = e.target.closest && e.target.closest("[data-flag]");
+  if(!c || !PK) return;
+  PK.flags = PK.flags || {noCaptions: true, keepPauses: false, under2: false};
+  var k = c.getAttribute("data-flag"); PK.flags[k] = !PK.flags[k];
+  $("flagrow").innerHTML = flagChips();
+});
+function flagChips(){
+  var f = PK.flags || (PK.flags = {noCaptions: true, keepPauses: false, under2: false});
+  var chip = function(key, label){ var on = !!f[key]; return '<button data-flag="' + key + '" aria-pressed="' + on + '" style="min-height: 38px; border-radius: 999px; padding: 0 14px; border: 1px solid ' + (on ? "#2FB58A" : "#2E3438") + '; background: ' + (on ? "#12261F" : "transparent") + '; color: #F2F3F5; font: 700 13px Inter, sans-serif;">' + label + '</button>'; };
+  return '<div style="display: flex; gap: 8px; flex-wrap: wrap;">' + chip("keepPauses", P("Keep pauses","Mantener pausas")) + chip("noCaptions", P("No captions","Sin subtítulos")) + chip("under2", P("Under 2 min","Menos de 2 min")) + '</div>';
+}
 function startEdit(){
   if(PK.sending) return;
   if(!PK.video) return toast(P("Pick a video first.","Primero elige un video."));
@@ -1633,7 +1655,7 @@ function startEdit(){
   if(demo) return toast(L().demo);
   var mine = PK, v = PK.video, PK_MIC = !!PK.mic;
   PK.sending = true; PK.restarting = false; markPicks();
-  deliver("/api/start-edit", {video:v.path, mic:PK.mic ? PK.mic.path : null, lang:lang, pack:PK.pack || null, format:PK.format || null, ask:PK.ask || ""}, function(){ if(PK === mine){ PK.restarting = true; markPicks(); } }).then(function(r){
+  deliver("/api/start-edit", {video:v.path, mic:PK.mic ? PK.mic.path : null, lang:lang, pack:PK.pack || null, format:PK.format || null, ask:flagWords() + (PK.ask || "")}, function(){ if(PK === mine){ PK.restarting = true; markPicks(); } }).then(function(r){
     if(PK !== mine){ if(r.ok) toast(P("Sent to {{APP}}.","Enviado a {{APP}}.")); return; }
     if(!r.ok){ PK.sending = false; markPicks(); return sendFailed(r.why); }
     dropPicks(); hidePick(); hideProjects(); history.replaceState(null, "", "/");

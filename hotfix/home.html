@@ -41,6 +41,30 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 #esaid{transition:opacity .5s}#esaid.pefade{opacity:0}
 #estage{ flex-shrink: 1 !important; min-height: 140px; } #etl{ min-height: 104px !important; }
 @media (max-height: 740px){ #estage{ height: 34vh !important; flex-shrink: 1 !important; min-height: 110px !important; } #etl{ min-height: 64px !important; } }
+@keyframes tabin{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@keyframes ovin{from{opacity:0}to{opacity:1}}
+@keyframes ovout{from{opacity:1}to{opacity:0}}
+@keyframes sheetup{from{transform:translateY(100%)}to{transform:none}}
+@keyframes sheetdown{from{transform:none}to{transform:translateY(100%)}}
+@keyframes fadeup{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes toastin{from{opacity:0;transform:translateY(20px) scale(.97)}to{opacity:1;transform:none}}
+#home:not([hidden]),#projects:not([hidden]){animation:tabin .38s cubic-bezier(.22,1,.36,1)}
+#pov{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:flex;flex-direction:column;justify-content:flex-end;animation:ovin .25s ease}
+#pov[hidden]{display:none}
+#pov.out{animation:ovout .26s ease forwards}
+.psheet{background:#121416;border-top:1px solid #1E5E49;border-radius:24px 24px 0 0;padding:18px 18px calc(26px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;max-height:88%;overflow-y:auto;animation:sheetup .42s cubic-bezier(.22,1,.36,1)}
+#pov.out .psheet{animation:sheetdown .26s ease-in forwards}
+.psheet.swap{animation:ovin .2s ease}
+.qb{min-height:56px;flex-shrink:0;border-radius:999px;border:1px solid #2E3438;background:transparent;color:#F2F3F5;font:700 16px Inter,system-ui,sans-serif}
+.qb.main{background:#2FB58A;color:#04231A;border:0}
+.qb.red{border-color:#7A3434;color:#FFB4B4}
+.qb.redfill{background:#C94A4A;color:#fff;border:0}
+.fadeup{animation:fadeup .45s cubic-bezier(.22,1,.36,1) backwards}
+#toast:not([hidden]){animation:toastin .35s cubic-bezier(.22,1,.36,1)}
+button,a[data-p],a[data-do]{transition:transform .16s ease,background-color .2s ease,opacity .2s ease}
+button:active:not(:disabled),a[data-p]:active,a[data-do]:active{transform:scale(.96)}
+.holding{transform:scale(.93)!important;transition:transform .5s ease!important}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 .upd{position:fixed;left:14px;right:14px;top:calc(env(safe-area-inset-top,0px) + 10px);margin:0 auto;max-width:520px;padding:14px 16px;border-radius:18px;border:1px solid #1E5E49;background:#0F2A22;box-shadow:0 10px 30px rgba(0,0,0,.45);z-index:50;transform:translateY(-130%);opacity:0;pointer-events:none;transition:transform .5s cubic-bezier(.22,1,.36,1),opacity .35s ease}
 .upd.show{transform:translateY(0);opacity:1;pointer-events:auto}
 .updrow{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
@@ -186,6 +210,7 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 
 <div id="card_" hidden style="position: fixed; inset: 0; z-index: 8; background: rgba(0,0,0,0.65); display: flex; align-items: flex-end; justify-content: center; font-family: Inter, system-ui, sans-serif; color: #F2F3F5;"></div>
 
+<div id="pov" hidden></div>
 <div id="toast" role="status" hidden style="position: fixed; left: 16px; right: 16px; bottom: 100px; z-index: 7; max-width: 448px; margin: 0 auto; padding: 12px 16px; border-radius: 14px; background: #121416; border: 1px solid #2FB58A; color: #F2F3F5; font: 600 14px/1.4 Inter, system-ui, sans-serif; text-align: center;"></div>
 
 <script>
@@ -260,13 +285,25 @@ function words(){
 
 /* ---------- home ---------- */
 var COLORS = ["#2E3A36", "#33302A", "#2A2E3A", "#36302E"];
-function tile(i, name, meta, badge, tap){
-  var b = el("button", "flex: 0 0 104px; height: 140px; border: 0; padding: 0; border-radius: 12px; background: linear-gradient(160deg, " + COLORS[i % 4] + ", #15181A); position: relative; color: #F2F3F5; font-family: inherit; text-align: left;");
+function tile(i, name, meta, badge, tap, hold){
+  var b = el("button", "flex: 0 0 104px; height: 140px; border: 0; padding: 0; border-radius: 12px; background: linear-gradient(160deg, " + COLORS[i % 4] + ", #15181A); position: relative; color: #F2F3F5; font-family: inherit; text-align: left; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;");
   if(badge) b.appendChild(el("span", "position: absolute; left: 6px; top: 6px; font-size: 10px; font-weight: 800; background: #2FB58A; color: #04231A; border-radius: 5px; padding: 2px 6px;", badge));
   var box = el("span", "position: absolute; left: 8px; right: 6px; bottom: 8px; display: flex; flex-direction: column; gap: 3px;");
   box.appendChild(el("span", "font-size: 12px; font-weight: 700; line-height: 1.25; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;", name));
   if(meta) box.appendChild(el("span", "font-size: 10px; font-weight: 600; color: #9A9CA5;", meta));
   b.appendChild(box); b.onclick = tap;
+  if(hold){                                   /* hold a tile for half a second: its options open (the tap does not fire after a hold) */
+    var timer = 0, sx = 0, sy = 0, fired = false;
+    var stop = function(){ clearTimeout(timer); b.classList.remove("holding"); };
+    b.addEventListener("pointerdown", function(e){
+      fired = false; sx = e.clientX; sy = e.clientY; b.classList.add("holding"); clearTimeout(timer);
+      timer = setTimeout(function(){ fired = true; b.classList.remove("holding"); try{ if(navigator.vibrate) navigator.vibrate(15); }catch(_){} hold(); }, 500);
+    });
+    ["pointerup", "pointercancel", "pointerleave"].forEach(function(ev){ b.addEventListener(ev, stop); });
+    b.addEventListener("pointermove", function(e){ if(Math.abs(e.clientX - sx) > 10 || Math.abs(e.clientY - sy) > 10) stop(); });
+    b.addEventListener("contextmenu", function(e){ e.preventDefault(); });
+    b.onclick = function(e){ if(fired){ fired = false; return; } tap(e); };
+  }
   return b;
 }
 var drawn = "";
@@ -276,13 +313,17 @@ function drawHome(){
   var live = job.state === "rendering" ? job : null;
   var sig = JSON.stringify([lang, home.recent, live && [live.video, live.percent]]);
   if(sig === drawn) return;                       // redraw only on change, so scrolling the row is not undone
+  var fresh = !drawn;                             // first draw (or back on this tab): the tiles slide in one after another
   drawn = sig;
   var row = $("recent"); row.textContent = "";
   if(live) row.appendChild(tile(1, title(live.video), "", live.percent + "%", function(){ hiddenId = null; show(true); }));
   home.recent.forEach(function(v, i){
     var date = new Date(v.date * 1000).toLocaleDateString(lang, {month:"short", day:"numeric"});
     var meta = date + (v.length === null ? "" : " · " + clock(v.length));
-    row.appendChild(tile(i, title(v.name), meta, "", function(){ play(v.url); }));
+    var t = tile(i, title(v.name), meta, "", function(){ play(v.url); }, function(){ projectMenu({video: v.name, name: v.name, url: v.url, tag: "done"}); });
+    t.setAttribute("data-v", v.name);
+    if(fresh){ t.classList.add("fadeup"); t.style.animationDelay = Math.min(i, 8) * 60 + "ms"; }
+    row.appendChild(t);
   });
   if(!live && !home.recent.length) row.appendChild(el("div", "display: flex; align-items: center; justify-content: center; width: 100%; font-size: 14px; color: #9A9CA5; text-align: center;", L().empty));
 }
@@ -1481,9 +1522,11 @@ function drawList(){
   $("pcount").textContent = d ? items.length + " " + (items.length === 1 ? P("project","proyecto") : P("projects","proyectos")) : "";
   $("pfree").textContent = d && d.free_gb != null ? P("Phone space: " + Math.round(d.free_gb) + " GB free","Espacio libre: " + Math.round(d.free_gb) + " GB") : "";
   var list = $("plist"), at = list.scrollTop; list.textContent = "";
-  items.forEach(function(p){
+  var anim = PJ.animFor !== PJ.filter; PJ.animFor = PJ.filter;     // rows slide in when the list first shows or the filter changes, not on every refresh
+  items.forEach(function(p, n){
     var b = el("button", "flex-shrink: 0; border: 0; background: transparent; color: #F2F3F5; text-align: left; font-family: inherit; display: flex; align-items: center; gap: 14px; padding: 8px; border-radius: 14px;");
     b.setAttribute("data-p", "item"); b.item = p;
+    if(anim){ b.classList.add("fadeup"); b.style.animationDelay = Math.min(n, 8) * 55 + "ms"; }
     var pic = el("span", "width: 84px; height: 96px; border-radius: 12px; overflow: hidden; background: linear-gradient(160deg," + (p.shade || "#2E3A36") + ",#121416); flex-shrink: 0; position: relative;");
     if(p.thumb){ var img = el("img", "position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;"); img.alt = ""; img.onerror = function(){ this.remove(); }; img.src = p.thumb; pic.appendChild(img); }
     pic.appendChild(el("span", "position: absolute; right: 6px; bottom: 6px; font-size: 11px; font-weight: 700; text-shadow: 0 1px 3px #000;", p.len || (p.length ? clock(p.length) : "")));
@@ -1492,7 +1535,8 @@ function drawList(){
     text.appendChild(el("span", "font-size: 13px; color: #9A9CA5;", p.when || day(p.date)));
     var label = demo && p.tag === "working" ? P("Rendering 45%","Haciendo 45%") : one[p.tag] + (p.tag === "working" && p.percent != null ? " " + p.percent + "%" : "");
     text.appendChild(el("span", "align-self: flex-start; font-size: 11px; font-weight: 800; border-radius: 6px; padding: 3px 8px; background: " + TAGS[p.tag][0] + "; color: " + TAGS[p.tag][1] + ";", label));
-    var dots = el("span", "width: 32px; flex-shrink: 0; color: #8E9196; display: flex; justify-content: center;");
+    var dots = el("span", "width: 44px; align-self: stretch; margin-right: -6px; flex-shrink: 0; color: #8E9196; display: flex; align-items: center; justify-content: center; border-radius: 12px;");
+    dots.setAttribute("data-p", "menu"); dots.setAttribute("aria-label", P("Options","Opciones")); dots.item = p;
     dots.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="19" cy="12" r="2"></circle></svg>';
     var how = el("span", "align-self: flex-start; font-size: 11px; font-weight: 700; color: #9A9CA5;", {myself:P("Mode: Edit myself","Modo: Editar yo"), both:P("Mode: Myself + AI help","Modo: Yo + ayuda de IA")}[p.mode] || P("Mode: Edit with AI","Modo: Editar con IA")); how.className = "pmode"; text.appendChild(how);
     b.appendChild(pic); b.appendChild(text); b.appendChild(dots); list.appendChild(b);
@@ -1518,6 +1562,61 @@ function openItem(p){
     hideProjects(); history.replaceState(null, "", "/"); drawn = ""; show(true);
   }).catch(function(){ toast(L().closed); });
 }
+
+/* ---------- a project's options: 3 dots in Projects, or hold a tile on Home ---------- */
+function qbtn(act, text, kind, k, n){ return '<button class="qb ' + (kind || "") + '" data-q="' + act + '"' + (k ? ' data-k="' + esc(k) + '"' : "") + (n ? ' data-n="' + esc(n) + '"' : "") + '>' + text + '</button>'; }
+function povOpen(name, body, swap){
+  var o = $("pov"); clearTimeout(povOpen.t); o.classList.remove("out");
+  o.innerHTML = '<div class="psheet' + (swap ? " swap" : "") + '"><div style="font-size: 18px; font-weight: 700; overflow-wrap: anywhere; flex-shrink: 0;">' + name + '</div>' + body + '</div>';
+  o.hidden = false;
+}
+function povClose(){
+  var o = $("pov"); if(o.hidden) return;
+  o.classList.add("out"); clearTimeout(povOpen.t);
+  povOpen.t = setTimeout(function(){ o.hidden = true; o.classList.remove("out"); }, 270);
+}
+function projectMenu(p){
+  if(demo) return toast(L().demo);
+  if(p.tag === "working") return toast(P("It's making this video right now. Wait until it's done.","Está haciendo este video ahora. Espera a que termine."));
+  var nm = title(p.name || p.video);
+  povOpen(esc(nm), (p.url && p.tag === "done" ? qbtn("play", P("Play","Ver"), "main", p.url) : "")
+    + qbtn("delask", P("Delete project","Borrar proyecto"), "red", p.video, nm) + qbtn("close", P("Cancel","Cancelar"), ""));
+}
+function delConfirm(video, nm){
+  povOpen(P("Delete this project?","¿Borrar este proyecto?"),
+    bubble(esc(P("This removes the finished video and the working files of " + nm + " from this phone. Your own recordings stay. This can't be undone.",
+                 "Esto quita de este teléfono el video terminado y los archivos de trabajo de " + nm + ". Tus grabaciones se quedan. No se puede deshacer."))),
+    true) ;
+  $("pov").firstChild.insertAdjacentHTML("beforeend", qbtn("del", P("Delete","Borrar"), "redfill", video) + qbtn("close", P("Keep it","Dejarlo"), ""));
+}
+function collapseFor(video){
+  [].forEach.call(document.querySelectorAll("#plist > button, #recent > button"), function(n){
+    if(!((n.item && n.item.video === video) || n.getAttribute("data-v") === video)) return;
+    n.style.overflow = "hidden"; n.style.minHeight = "0"; n.style.minWidth = "0";
+    n.style.transition = "opacity .3s ease, transform .4s ease, flex-basis .45s ease, max-height .45s ease, padding .45s ease";
+    if(n.parentNode.id === "plist") n.style.maxHeight = n.offsetHeight + "px";
+    void n.offsetHeight;
+    n.style.opacity = "0"; n.style.transform = "scale(.9)"; n.style.flexBasis = "0px"; n.style.maxHeight = "0px"; n.style.padding = "0";
+  });
+}
+function delRun(video){
+  povClose();
+  post("/api/projects/delete", {video: video}).then(function(r){
+    if(!r.ok) return toast(r.why === "busy" ? P("It's making this video right now. Try again when it's done.","Está haciendo este video ahora. Intenta cuando termine.") : P("That didn't delete. Try again.","No se borró. Intenta otra vez."));
+    collapseFor(video);
+    toast(P("Deleted","Borrado") + (r.freed_mb ? " · " + r.freed_mb + " MB" : ""));
+    setTimeout(function(){ drawn = ""; if(PJ){ PJ.sig = ""; loadProjects(); } else pollHome(); }, 480);
+  }).catch(function(){ toast(L().closed); });
+}
+$("pov").onclick = function(e){
+  if(e.target === this) return povClose();
+  var b = e.target.closest("[data-q]"); if(!b) return;
+  var what = b.getAttribute("data-q"), k = b.getAttribute("data-k");
+  if(what === "close") povClose();
+  else if(what === "play"){ povClose(); play(k); }
+  else if(what === "delask") delConfirm(k, b.getAttribute("data-n"));
+  else if(what === "del") delRun(k);
+};
 $("projects").onclick = function(e){
   var b = e.target.closest("[data-p]");
   if(!PJ || !b) return;
@@ -1525,6 +1624,7 @@ $("projects").onclick = function(e){
   var what = b.getAttribute("data-p");
   if(what === "filter"){ PJ.filter = b.getAttribute("data-f"); $("plist").scrollTop = 0; drawList(); }
   else if(what === "item") openItem(b.item);
+  else if(what === "menu") projectMenu(b.item);
   else if(what === "home") leaveProjects();
   else if(what === "new"){ if(demo) return toast(L().demo); $("projects").hidden = true; openPick(false); }
   else if(what === "search") toast(L().soon);

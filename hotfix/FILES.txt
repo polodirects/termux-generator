@@ -21,3 +21,4 @@ tags.py
 gags.py
 bootstrap.sh setup/bootstrap.sh
 open.sh setup/open.sh
+projects.py review/projects.py

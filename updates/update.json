@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.41.0",
+ "version": "1.42.0",
  "about": {
-  "en": "Fixes videos that have no sound failing to render.",
-  "es": "Arregla videos sin sonido que no se podían renderizar."
+  "en": "Cleaner setup screen with no flash at the end, no emojis, and a real download counter.",
+  "es": "Pantalla de instalación más limpia, sin parpadeo al final, sin emojis y con contador de descarga real."
  },
- "file": "pocket-editor-kit-1.41.0.tar.gz",
- "sha256": "4bccbdbd0b2281cdcaae8a96395d9cd532a6e8c11d744608a828ae2a8b9667fe",
- "size": 485635
+ "file": "pocket-editor-kit-1.42.0.tar.gz",
+ "sha256": "dfffd4ca9e0f75f150198403f61b4873f1534b7371f592eb0955720fa2aceeea",
+ "size": 486135
 }

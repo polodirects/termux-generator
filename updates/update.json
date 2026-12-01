@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.54.0",
+ "version": "1.55.0",
  "about": {
-  "en": "Each clip shows if its mic was synced or if it uses phone sound.",
-  "es": "Cada clip muestra si su mic se sincronizó o si usa el sonido del teléfono."
+  "en": "Join your picked clips into one video, in the order you filmed them. Choose blurred or black bars.",
+  "es": "Une los clips elegidos en un solo video, en el orden en que los grabaste. Elige fondo borroso o barras negras."
  },
- "file": "pocket-editor-kit-1.54.0.tar.gz",
- "sha256": "1ce2708964f8b81ddee07ae3949bc358f49ebbcc611c80ce9b5f61e40efa20c5",
- "size": 498014
+ "file": "pocket-editor-kit-1.55.0.tar.gz",
+ "sha256": "0bd686d64a45ed386db2fdf2ea83d0f688fafa1187cb74b464cd3ee6447c0d81",
+ "size": 500086
 }

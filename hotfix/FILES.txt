@@ -12,3 +12,5 @@ update.py
 devupdate.py
 engine_panel.sh review/engine_panel.sh
 backup.py
+chunks.py
+build.py

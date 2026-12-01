@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.57.0",
+ "version": "1.58.0",
  "about": {
-  "en": "Edit with AI now takes many clips: it joins them in order first, then the AI edits the joined video.",
-  "es": "Editar con IA ahora acepta muchos clips: primero los une en orden y luego la IA edita el video unido."
+  "en": "Three switches before Edit with AI: Keep pauses, No captions, Under 2 min.",
+  "es": "Tres interruptores antes de Editar con IA: Mantener pausas, Sin subtítulos, Menos de 2 min."
  },
- "file": "pocket-editor-kit-1.57.0.tar.gz",
- "sha256": "0b70dae10ac045823c3daaf6e52b90a7042886682a0de482296b790c0b974ef6",
- "size": 500442
+ "file": "pocket-editor-kit-1.58.0.tar.gz",
+ "sha256": "1fdc79d065876a866dcd0f08810e47c6e9253d06de1e482ab314bafe534c4528",
+ "size": 500801
 }

@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.49.0",
+ "version": "1.50.0",
  "about": {
-  "en": "New My style screen: your style in use, your styles, import from a folder or zip, and the looks it remembers.",
-  "es": "Nueva pantalla Mi estilo: tu estilo en uso, tus estilos, importar desde carpeta o zip, y los looks que recuerda."
+  "en": "New Claude model setting in Settings. Pick Automatic, Balanced, Best for hard jobs, Quick and light, or Smart planning.",
+  "es": "Nuevo ajuste de modelo de Claude en Ajustes. Elige Automático, Equilibrado, Mejor para trabajos difíciles, Rápido y ligero o Planeación inteligente."
  },
- "file": "pocket-editor-kit-1.49.0.tar.gz",
- "sha256": "9de29363f999b5e5fe106ecd97f8231b281fdb6f5cdcde4fd889d21d67b6abf1",
- "size": 494287
+ "file": "pocket-editor-kit-1.50.0.tar.gz",
+ "sha256": "5d555d95e7cfbb8eac097224ec371749fa7345dad740ff0e7f9dd9fba8578b4b",
+ "size": 495765
 }

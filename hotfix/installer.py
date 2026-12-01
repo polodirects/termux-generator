@@ -26,6 +26,7 @@ EST = {"step_storage": 5, "step_update": 10, "step_proot": 60, "step_python": 40
 # GUESSES to be replaced by the real totals the first fresh installs write to download-total.log.
 EST_MB = {"step_update": 20, "step_proot": 30, "step_python": 30, "step_ubuntu": 40, "step_tools": 60, "step_claude": 224,
           "s_apt": 250, "s_pip": 300, "s_whisper": 150}
+TOTAL_MB = 1024                  # whole setup download in MB (one measured install: 1024 MB)
 BEFORE = ["step_storage", "step_update", "step_proot", "step_python", "step_engine", "step_ubuntu", "step_tools"]
 KIT_STEPS = ["step_kit", "step_command", "s_check", "s_kit", "s_media"]
 PYTHON_LANE = ["s_venv", "s_pip", "s_whisper", "s_face", "s_font"]      # runs beside s_apt; Claude runs beside it all
@@ -135,6 +136,15 @@ def estimate(seen, now):
     return total(BEFORE) + max(left("step_claude"), editor) + left("step_firstrun"), bool(slow), speed
 
 
+def row_percent(steps, seen, now, speed):
+    """How far one row is, in percent. The phone only counts all downloaded bytes together (steps run side by side), so this is an
+    ESTIMATE from time against the usual time of the row's steps. It slows down near the end and never shows 100 before the step ends."""
+    want = sum(EST[s] for s in steps) * speed or 1
+    spent = sum((EST[s] * speed if s in seen and seen[s][1] else max(0, now - seen[s][0]) if s in seen else 0) for s in steps)
+    x = spent / want
+    return int(x * 90) if x <= 1 else min(99, int(90 + 9 * (1 - 0.5 ** (x - 1))))
+
+
 def progress():
     state = {}
     try:
@@ -161,7 +171,7 @@ def progress():
         if done or all(s in seen and seen[s][1] for s in steps):
             rows.append({"id": name, "state": "done"})
         elif any(end is None for _, end in ran):
-            rows.append({"id": name, "state": "on", "secs": int(max(0, now - min(s for s, e in ran if e is None)))})
+            rows.append({"id": name, "state": "on", "pct": row_percent(steps, seen, now, speed)})
         else:
             rows.append({"id": name, "state": "wait", "secs": int(sum(EST[s] for s in steps if not (s in seen and seen[s][1])) * speed)})
     return {"installing": not done, "percent": best[0], "seconds_left": 0 if done else int(seconds), "slow": slow, "rows": rows,
@@ -171,11 +181,12 @@ def progress():
 
 
 def measured_total():
-    """The real size of a whole setup in MB, measured on a real install and kept in the config (download.total_mb). 0 = not known."""
+    """The size of a whole setup in MB: the config value download.total_mb when set, else TOTAL_MB (measured 2026-12-01 on one fresh
+    install with a retry in the middle, so it may be a little high). Shown to the user as "about 1 GB"."""
     try:
         return int(config.get("download.total_mb"))
     except (KeyError, ValueError, TypeError):
-        return 0
+        return TOTAL_MB
 
 
 class Handler(BaseHTTPRequestHandler):

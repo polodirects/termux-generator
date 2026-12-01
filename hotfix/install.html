@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#08090A">
+<meta name="pe-setup" content="1">
 <title>{{APP}}</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <style>
@@ -49,30 +50,33 @@ button{margin-top:12px;height:56px;border:0;border-radius:999px;background:#2FB5
 <script>
 var T={en:{t:"Setting up",s:"This happens once. You don't need to do anything.",done:"All set",doneS:"Opening the editor.",plug:"Keep the phone plugged in and on Wi-Fi. If it stops, it picks up where it left off.",
  names:{files:"Access to your files",termux:"{{APP}} tools",ubuntu:"Ubuntu",tools:"Basic tools",claude:"Claude Code (the AI)",editor:"The editor's files",ffmpeg:"Video maker (ffmpeg)",python:"Python video packages",speech:"Speech recognition, face model, font",test:"Testing that everything works",last:"Last Touches"},
- left:function(s){return s<60?"under a minute left":"about "+Math.ceil(s/60)+" min left"},slow:"slower than usual",got:function(m,v,t){return m+" MB downloaded"+(t?" of about "+t+" MB":"")+(v>0.05?" · "+v+" MB/s":"")},trust:["Your videos stay on your phone.","Updates can only come from the real {{APP}} maker. Anything else is refused.","We never see your Claude login. You sign in directly with Claude, and only if you choose to.","No ads, no tracking, no accounts with us."],ver:"Version ",later:"Higher-accuracy speech models and extra editing tools (cutouts, meme clips, laugh checks) will finish downloading automatically in the background.",bgt:"Background Downloads",tt:"Trust & Security",retry:"Try again",bad:"Something stopped the setup.",
+ size:function(t){return t?"about "+sz(t)+" to download":""},got:function(m,v){return m+" MB downloaded"+(v>0.05?" · "+v+" MB/s":"")},trust:["Your videos stay on your phone.","Updates can only come from the real {{APP}} maker. Anything else is refused.","We never see your Claude login. You sign in directly with Claude, and only if you choose to.","No ads, no tracking, no accounts with us."],ver:"Version ",later:"Higher-accuracy speech models and extra editing tools will finish downloading automatically in the background.",bgt:"Background Downloads",tt:"Trust & Security",retry:"Try again",bad:"Something stopped the setup.",
  asleep:"Setup paused. Open the {{APP}} app once, then come back here."},
 es:{t:"Preparando todo",s:"Pasa una sola vez. No tienes que hacer nada.",done:"Todo listo",doneS:"Abriendo el editor.",plug:"Deja el teléfono conectado y con Wi-Fi. Si se detiene, sigue donde se quedó.",
  names:{files:"Acceso a tus archivos",termux:"Herramientas de {{APP}}",ubuntu:"Ubuntu",tools:"Herramientas básicas",claude:"Claude Code (la IA)",editor:"Archivos del editor",ffmpeg:"Creador de video (ffmpeg)",python:"Paquetes de video de Python",speech:"Voz a texto, modelo de cara, fuente",test:"Probando que todo funciona",last:"Últimos detalles"},
- left:function(s){return s<60?"falta menos de un minuto":"faltan unos "+Math.ceil(s/60)+" min"},slow:"más lento de lo normal",got:function(m,v,t){return m+" MB descargados"+(t?" de unos "+t+" MB":"")+(v>0.05?" · "+v+" MB/s":"")},trust:["Tus videos se quedan en tu teléfono.","Las actualizaciones solo pueden venir del creador real de {{APP}}. Todo lo demás se rechaza.","Nunca vemos tu acceso a Claude. Entras directo con Claude, y solo si tú quieres.","Sin anuncios, sin rastreo, sin cuentas con nosotros."],ver:"Versión ",later:"Los modelos de voz de mayor precisión y las herramientas extra de edición (recortes, clips de memes, revisión de risas) terminarán de descargarse solos en segundo plano.",bgt:"Descargas en segundo plano",tt:"Confianza y seguridad",retry:"Intentar otra vez",bad:"Algo detuvo la instalación.",
+ size:function(t){return t?"unos "+sz(t)+" por descargar":""},got:function(m,v){return m+" MB descargados"+(v>0.05?" · "+v+" MB/s":"")},trust:["Tus videos se quedan en tu teléfono.","Las actualizaciones solo pueden venir del creador real de {{APP}}. Todo lo demás se rechaza.","Nunca vemos tu acceso a Claude. Entras directo con Claude, y solo si tú quieres.","Sin anuncios, sin rastreo, sin cuentas con nosotros."],ver:"Versión ",later:"Los modelos de voz de mayor precisión y las herramientas extra de edición terminarán de descargarse solos en segundo plano.",bgt:"Descargas en segundo plano",tt:"Confianza y seguridad",retry:"Intentar otra vez",bad:"Algo detuvo la instalación.",
  asleep:"La instalación se pausó. Abre la app {{APP}} una vez y regresa aquí."}};
 var lang=(navigator.language||"").indexOf("es")===0?"es":"en",fails=0;
 if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(function(){});
 function $(i){return document.getElementById(i)}
+function sz(mb){return mb>=1000?(Math.round(mb/102.4)/10).toString().replace(/\.0$/,"")+" GB":mb+" MB"}
 
 var TI=['<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6l-7-3z"/><path d="m9 12 2.2 2.2L15 10.4"/></svg>','<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.2 2.3 2.3 4.7-4.9"/></svg>','<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="12" r="3.5"/><path d="M11.5 12H21"/><path d="M17.5 12v3"/><path d="M20 12v2"/></svg>','<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></svg>'];
 var finished=false,got={},topPct=0;
-function handoff(){   /* done: wait until the editor itself answers on this address, then go there (no empty page in between) */
- fetch("/",{cache:"no-store"}).then(function(r){return r.ok?r.text():""}).then(function(t){if(t&&t.indexOf('id="fill"')<0)location.replace("/")}).catch(function(){})}
+var tries=0;
+function handoff(){   /* done: wait until the editor itself answers on this address (this page has the pe-setup marker, the editor does not), then go there. After about 30 s go anyway: never stay on "All set". */
+ tries++;
+ fetch("/",{cache:"no-store"}).then(function(r){return r.ok?r.text():""}).then(function(t){if((t&&t.indexOf('name="pe-setup"')<0)||tries>10)location.replace("/?go="+Date.now())}).catch(function(){if(tries>10)location.replace("/?go="+Date.now())})}
 function tick(){
  fetch("/api/install",{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(d){
   fails=0; if(!d.installing)finished=true;
   lang=d.lang==="es"?"es":"en";var L=T[lang];
   topPct=finished?100:Math.max(topPct,d.percent);
   $("t").textContent=finished?L.done:L.t;$("s").textContent=finished?L.doneS:d.error?L.bad+" "+d.error:L.s;$("plug").textContent=L.plug;
-  $("fill").style.width=topPct+"%";$("pct").textContent=finished?"100%":topPct+"% · "+L.left(d.seconds_left)+(d.slow?" · "+L.slow:"")+(d.mb!=null?"\n"+L.got(d.mb,d.mbps,d.mb_total&&d.mb<=d.mb_total?d.mb_total:0):"");$("later").textContent=L.later;$("bgt").textContent=L.bgt;$("tt").textContent=L.tt;$("bgbox").hidden=finished;
+  $("fill").style.width=topPct+"%";$("pct").textContent=finished?"100%":topPct+"%"+(d.mb_total?" · "+L.size(d.mb_total):"")+(d.mb!=null?"\n"+L.got(d.mb,d.mbps):"");$("later").textContent=L.later;$("bgt").textContent=L.bgt;$("tt").textContent=L.tt;$("bgbox").hidden=finished;
   $("trust").innerHTML=L.trust.map(function(t,i){return '<div class="tl">'+TI[i]+'<span>'+t+'</span></div>'}).join("");$("ver").textContent=L.ver+(d.version||"");
-  $("steps").innerHTML=d.rows.map(function(r){if(r.state==="done"||finished)got[r.id]=1;var ok=!!got[r.id],on=!ok&&r.state==="on",n=r.secs||0;
-   var time=on?Math.floor(n/60)+":"+("0"+n%60).slice(-2):ok||!n?"":n<60?"~"+n+" s":"~"+Math.round(n/60)+" min";
+  $("steps").innerHTML=d.rows.map(function(r){if(r.state==="done"||finished)got[r.id]=1;var ok=!!got[r.id],on=!ok&&r.state==="on";
+   var time=on?(r.pct||0)+"%":"";
    return '<div class="row'+(ok?" ok":on?" on":"")+'"><span class="mark">'+(ok?"\u2713":"")+'</span>'+L.names[r.id]+'<b>'+time+'</b></div>'}).join("");
   $("retry").hidden=finished||!d.error;$("retry").textContent=L.retry;
   if(finished)handoff();

@@ -105,8 +105,19 @@ def config():
 def say(state, key=None, *args, **more):
     data = read(STATUS, {})
     data.update(more, state=state)
+    if state != "updating":
+        data.pop("percent", None)
     data["message"] = {"en": TEXT[key][0] % args, "es": TEXT[key][1] % args} if key else None
     write(STATUS, data)
+
+
+def step(percent):
+    """How far the update is, in percent (the app shows it). Only goes forward, only written when the whole number changes."""
+    data = read(STATUS, {})
+    p = int(min(99, max(0, percent)))
+    if data.get("state") == "updating" and p > int(data.get("percent") or 0):
+        data["percent"] = p
+        write(STATUS, data)
 
 
 def number(version):
@@ -176,7 +187,7 @@ def address():
     return base.rstrip("/") + "/"
 
 
-def fetch(url, most):
+def fetch(url, most, tick=None):
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "kit-updater"}), timeout=30) as r:
             if urllib.parse.urlparse(url).scheme == "https" and not r.geturl().startswith("https://"):
@@ -187,6 +198,8 @@ def fetch(url, most):
                 if not piece:
                     return out.getvalue()
                 out.write(piece)
+                if tick:
+                    tick(out.tell())
                 if out.tell() > most or time.time() > end:
                     raise Stop("bad", "too big or too slow: " + url)
     except (OSError, ValueError) as e:
@@ -471,20 +484,25 @@ def apply():
         return 1
     staging = os.path.join(UPD, "staging")
     try:
-        say("updating", None)
+        say("updating", None, percent=1)
         m, base = look()
         if m is None:
             say("idle", "none", available=None)
             return 0
         old = config()["product.version"]
         log("update %s -> %s" % (old, m["version"]))
-        raw = fetch(base + m["file"], int(m["size"]))
+        step(3)
+        raw = fetch(base + m["file"], int(m["size"]), lambda n: step(3 + 27.0 * n / max(1, int(m["size"]))))
         if len(raw) != int(m["size"]) or hashlib.sha256(raw).hexdigest() != m["sha256"]:
             raise Stop("bad", "the download is not complete (%d of %s bytes)" % (len(raw), m["size"]))
+        step(30)
         files = unpack(raw, staging)
         complete(staging, files, m["version"])
+        step(38)
         before = health(places()[2])
+        step(48)
         j = backup(files, old, m["version"])
+        step(55)
         shutil.copyfile(os.path.abspath(__file__), os.path.join(UPD, "runner.py"))    # the copy that can always roll back
         write(JOURNAL, j)
     except Stop as e:
@@ -500,21 +518,27 @@ def apply():
             if f in USER_FILES and os.path.exists(os.path.join(HOME, f)):
                 continue
             put(os.path.join(staging, f), os.path.join(HOME, f))
+        step(65)
         run([sys.executable, "-B", os.path.join(HOME, "config.py"), "render", HOME], 120, "names in notes")
         if os.path.isfile(j["launcher"]):
             run([sys.executable, "-B", os.path.join(HOME, "config.py"), "fill", os.path.join(HOME, "setup", "launch.sh"), j["launcher"]],
                 60, "launcher")
+        step(70)
         pip_install(j["venv"], j["pip"])
+        step(82)
         run([sys.executable, "-B", os.path.join(HOME, "migrate.py")], 900, "migrations")
+        step(88)
         for f in SETTINGS:                       # the user's settings and style packs end as they were
             saved, live = os.path.join(j["backup"], "home", f), os.path.join(HOME, f)
             if os.path.isfile(saved) and not (os.path.isfile(live) and filecmp.cmp(saved, live, shallow=False)):
                 put(saved, live)
         if j["packs"]:
             same_folder(os.path.join(j["backup"], "packs"), j["packs"])
+        step(93)
         new = health(j["venv"]) - before
         if new:
             raise Stop("failed", "the health check found: %s" % ", ".join(sorted(new)))
+        step(96)
         if restart_panel(m["version"]) is False:
             raise Stop("failed", "the app's screens did not come back")
     except BaseException as e:

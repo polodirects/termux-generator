@@ -41,6 +41,13 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 #esaid{transition:opacity .5s}#esaid.pefade{opacity:0}
 #estage{ flex-shrink: 1 !important; min-height: 140px; } #etl{ min-height: 104px !important; }
 @media (max-height: 740px){ #estage{ height: 34vh !important; flex-shrink: 1 !important; min-height: 110px !important; } #etl{ min-height: 64px !important; } }
+.upd{position:fixed;left:14px;right:14px;top:calc(env(safe-area-inset-top,0px) + 10px);margin:0 auto;max-width:520px;padding:14px 16px;border-radius:18px;border:1px solid #1E5E49;background:#0F2A22;box-shadow:0 10px 30px rgba(0,0,0,.45);z-index:50;transform:translateY(-130%);opacity:0;pointer-events:none;transition:transform .5s cubic-bezier(.22,1,.36,1),opacity .35s ease}
+.upd.show{transform:translateY(0);opacity:1;pointer-events:auto}
+.updrow{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.updbar{margin-top:10px;height:6px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden}
+.updbar i{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#1E7A5E,#2FB58A);transition:width .9s ease}
+.updbar.wait i{width:35%;animation:updslide 1.4s ease-in-out infinite}
+@keyframes updslide{0%{transform:translateX(-100%)}100%{transform:translateX(290%)}}
 </style>
 <script src="/live.js"></script>
 </head>
@@ -49,7 +56,7 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <!-- ===================== home (V4Home) ===================== -->
 <div id="home" class="screen" hidden>
   <div style="flex-grow: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column;">
-  <div id="updcard" hidden style="flex-shrink: 0; margin: 14px 18px 0; padding: 14px 16px; border-radius: 18px; border: 1px solid #1E5E49; background: #0F2A22; position: relative; z-index: 5;"></div>
+  <div id="updcard" class="upd" hidden></div>
   <div style="position: relative; height: 300px; overflow: hidden; flex-shrink: 0;">
     <div class="pd-glow" style="position: absolute; left: 40px; top: -40px; width: 380px; height: 320px; border-radius: 999px; background: radial-gradient(circle at 40% 40%, #1E7A5E 0%, #0F3B2E 45%, rgba(8,9,10,0) 72%);"></div>
     <div class="pd-float" style="position: absolute; left: calc(50% - 103px); top: 82px; width: 200px; height: 140px; border-radius: 18px; background: linear-gradient(160deg, #2A2F33 0%, #15181A 100%); border: 1px solid #2E3438; overflow: hidden; box-shadow: 0 20px 50px rgba(0,0,0,0.6);">
@@ -1008,15 +1015,28 @@ $("settings").onchange = function(e){
 $("gear").onclick = openSettings;
 
 /* ---------- updates: nothing is installed without a tap ---------- */
-var UPD = null, updSaid = "";
+var UPD = null, updSaid = "", updFast = 0, updHide = 0;
 function updMsg(){ return UPD && UPD.message ? UPD.message[lang === "es" ? "es" : "en"] : ""; }
 function drawUpdate(){
   var box = $("updcard"), u = UPD, h = "";
-  if(u && u.state === "updating") h = '<b style="font-size: 15px;">' + P("Updating…","Actualizando…") + '</b><div style="font-size: 13px; color: #D6D8DA; margin-top: 4px;">' + P("Keep this open. It takes a few minutes at most.","Deja esto abierto. Tarda unos minutos como mucho.") + '</div>';
+  if(u && u.state === "updating") h = '<div class="updrow"><b style="font-size: 15px;">' + P("Updating…","Actualizando…") + '</b><b id="updpct" style="font-size: 15px; color: #2FB58A;"></b></div><div id="updbar" class="updbar"><i></i></div><div style="font-size: 13px; color: #D6D8DA; margin-top: 8px;">' + P("Keep this open. It takes a few minutes at most.","Deja esto abierto. Tarda unos minutos como mucho.") + '</div>';
   else if(u && (u.state === "failed" || u.state === "done") && updMsg() && store("pd-upd-seen") !== updMsg()) h = '<div style="font-size: 14px; line-height: 1.45;">' + esc(updMsg()) + '</div><button data-u="ok" style="margin-top: 10px; height: 40px; border-radius: 999px; border: 1px solid #2E3438; background: transparent; color: #F2F3F5; padding: 0 18px; font: 700 14px Inter, sans-serif;">OK</button>';
   else if(u && u.available) h = '<b style="font-size: 15px;">' + P("Update available","Actualización disponible") + '</b><div style="font-size: 13px; line-height: 1.45; color: #D6D8DA; margin-top: 4px;">' + esc(u.available.about[lang === "es" ? "es" : "en"]) + '</div>' + (u.state === "idle" && updMsg() ? '<div style="font-size: 13px; color: #E8B06B; margin-top: 6px;">' + esc(updMsg()) + '</div>' : '') + '<button data-u="go" style="margin-top: 10px; height: 44px; border-radius: 999px; border: 0; background: #2FB58A; color: #04231A; padding: 0 22px; font: 800 14px Inter, sans-serif;">' + P("Update","Actualizar") + '</button>';
-  if(h !== updSaid){ updSaid = h; box.innerHTML = h; }
-  box.hidden = !h;
+  if(h){
+    if(h !== updSaid){ updSaid = h; box.innerHTML = h; }
+    if(u.state === "updating"){          /* the bar and the number change in place, so the bar moves smoothly */
+      var pc = typeof u.percent === "number" ? u.percent : null, bar = $("updbar");
+      $("updpct").textContent = pc === null ? "" : pc + "%";
+      bar.className = pc === null ? "updbar wait" : "updbar";
+      bar.firstChild.style.width = pc === null ? "" : pc + "%";
+      clearTimeout(updFast); updFast = setTimeout(pollUpdate, 1200);
+    }
+    box.hidden = false;
+    requestAnimationFrame(function(){ requestAnimationFrame(function(){ box.classList.add("show"); }); });
+  } else {                                /* slide back up, then hide (the old text stays while it leaves) */
+    updSaid = ""; box.classList.remove("show");
+    clearTimeout(updHide); updHide = setTimeout(function(){ if(!box.classList.contains("show")) box.hidden = true; }, 600);
+  }
 }
 function pollUpdate(){
   if(demo) return;

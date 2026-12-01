@@ -1960,7 +1960,8 @@ def update_info():
     state = data.get("state", "idle")
     if state == "updating" and not update.running():
         state = "failed" if os.path.exists(update.JOURNAL) else "idle"
-    return {"version": config.VERSION, "available": new, "state": state, "message": data.get("message")}
+    return {"version": config.VERSION, "available": new, "state": state, "message": data.get("message"),
+            "percent": data.get("percent") if state == "updating" else None}
 
 
 def start_tool(args, logfile, python=sys.executable):

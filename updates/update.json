@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.61.1",
+ "version": "1.62.0",
  "about": {
-  "en": "Edit with AI now works with several clips, and Join shows how many clips are done.",
-  "es": "Editar con IA ahora funciona con varios clips, y Unir muestra cuántos clips van listos."
+  "en": "Joining clips now has its own screen with progress, and the mic sound matching is rebuilt.",
+  "es": "Unir clips ahora tiene su propia pantalla con progreso, y la busqueda del sonido del mic fue reconstruida."
  },
- "file": "pocket-editor-kit-1.61.1.tar.gz",
- "sha256": "b0f33b4ea83c77e599ea04fb49a6542936b081e7139ef9f770969ca0385e8a16",
- "size": 501125
+ "file": "pocket-editor-kit-1.62.0.tar.gz",
+ "sha256": "c0783c0f9f5b55fdd36cf4daab2eb810fbb434b16eb88e21c3d5dfc9ae88e2b1",
+ "size": 504575
 }

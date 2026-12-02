@@ -2192,6 +2192,11 @@ def main():
     pick.refresh()                              # the list of clips is ready before it is asked for
     threading.Thread(target=watching, daemon=True).start()
     threading.Thread(target=daily_check, daemon=True).start()
+    try:
+        import devlink                          # beta only; off unless devlink.json exists
+        devlink.start()
+    except Exception as e:
+        print("devlink:", type(e).__name__, e)
     print("Review panel running. Open http://localhost:%d in Chrome" % PORT)
     print("Videos from:", MOVIES)
     try:

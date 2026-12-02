@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.9",
+ "version": "1.63.10",
  "about": {
-  "en": "Better at finding throws and reactions with no talking. Slower on long videos.",
-  "es": "Mejor para encontrar tiros y reacciones sin hablar. Más lento en videos largos."
+  "en": "Pick a clip, then drag the yellow handles at its ends to make it shorter or longer.",
+  "es": "Elige una parte y arrastra las asas amarillas de sus extremos para acortarla o alargarla."
  },
- "file": "pocket-editor-kit-1.63.9.tar.gz",
- "sha256": "814af53c2ebc4c4f2e5a39acf50852654abacd226713a2b7efb9a2a31e706c4a",
- "size": 533772
+ "file": "pocket-editor-kit-1.63.10.tar.gz",
+ "sha256": "d3c069af9b610744fff290843efceb80e99ba35328f22bdbdc18aa44f053a074",
+ "size": 535322
 }

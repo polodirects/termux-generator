@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.61.0",
+ "version": "1.61.1",
  "about": {
-  "en": "The Tell the AI box takes up to 2000 characters now.",
-  "es": "El cuadro de Dile a la IA ahora acepta hasta 2000 caracteres."
+  "en": "Edit with AI now works with several clips, and Join shows how many clips are done.",
+  "es": "Editar con IA ahora funciona con varios clips, y Unir muestra cuántos clips van listos."
  },
- "file": "pocket-editor-kit-1.61.0.tar.gz",
- "sha256": "e43e72a19f906632b13b386dd6788a074b02e2cba6133934af654a6f8c2d45e2",
- "size": 500962
+ "file": "pocket-editor-kit-1.61.1.tar.gz",
+ "sha256": "b0f33b4ea83c77e599ea04fb49a6542936b081e7139ef9f770969ca0385e8a16",
+ "size": 501125
 }

@@ -3130,7 +3130,8 @@ function eRecGo(){
       eRecStart();
     }
     r.count = setTimeout(tick, 1000);
-  }).catch(function(){ r.msg = P("I can't use the microphone. Allow it when the phone asks.","No puedo usar el micrófono. Permítelo cuando el teléfono pregunte."); r.state = "idle"; eRecDraw(); });
+  }).catch(function(e){ var why = e && e.name ? " (" + e.name + ")" : ""; try{ fetch("/api/clientlog", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({message:"mic: " + String(e && (e.name + ": " + e.message))})}); }catch(x){}
+    r.msg = P("I can't use the microphone","No puedo usar el micrófono") + why + P(". Tap the circle to try again.",". Toca el círculo para intentar otra vez."); r.state = "idle"; eRecDraw(); });
 }
 function eRecStart(){
   var r = EREC, mine = ED; if(!r) return;

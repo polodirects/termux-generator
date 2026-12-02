@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.62.8",
+ "version": "1.62.9",
  "about": {
-  "en": "A mic file with no voice matches is now still placed by its own start time.",
-  "es": "Un archivo de mic sin voz ahora tambien se coloca por su hora de inicio."
+  "en": "The join result now shows a line for each mic file so you can see it was checked.",
+  "es": "El resultado de unir ahora muestra una linea por cada archivo de mic para ver que se reviso."
  },
- "file": "pocket-editor-kit-1.62.8.tar.gz",
- "sha256": "0d97621745e2cdfcbdab7201633136418fbeb3631ce6ba65f5519eeed6e1f935",
- "size": 509489
+ "file": "pocket-editor-kit-1.62.9.tar.gz",
+ "sha256": "e900329e77bd273935c077b2d9b02836a2ba3a977db0f410d9c326d8689b46ae",
+ "size": 509970
 }

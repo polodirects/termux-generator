@@ -312,7 +312,7 @@ function drawHome(){
   if(!home) return;
   $("badge").hidden = false; $("badge").textContent = home.inbox_count;
   var live = job.state === "rendering" ? job : null;
-  var sig = JSON.stringify([lang, home.recent, live && [live.video, live.percent]]);
+  var sig = JSON.stringify([lang, ED.voSel, JSON.stringify(ED.vo || []), home.recent, live && [live.video, live.percent]]);
   if(sig === drawn) return;                       // redraw only on change, so scrolling the row is not undone
   var fresh = !drawn;                             // first draw (or back on this tab): the tiles slide in one after another
   drawn = sig;
@@ -2707,7 +2707,7 @@ function segAt(t){ var s = ED.data.edit.segments; for(var i = 0; i < s.length; i
 function videoAt(t){ var s = ED.data.edit.segments[segAt(t)]; return s[2] + Math.max(0, Math.min(1, (t - s[0]) / (s[1] - s[0] || 1))) * (s[3] - s[2]); }
 function seekTo(t){ var v = $("ev"); if(v && v.readyState) v.currentTime = edited() ? videoAt(t) : t; effects(); }
 function playing(){ var v = $("ev"); return !!(ED && (ED.run || (v && !v.paused))); }
-function pause(){ var v = $("ev"); if(!ED) return; var was = ED.run; ED.run = null; ED.stop = null; stillParts(); if(v && !v.paused) v.pause(); if(was) playIcon(false); }
+function pause(){ var v = $("ev"); if(!ED) return; if(ED.voAud) Object.keys(ED.voAud).forEach(function(k){ ED.voAud[k].pause(); }); var was = ED.run; ED.run = null; ED.stop = null; stillParts(); if(v && !v.paused) v.pause(); if(was) playIcon(false); }
 function enter(k){
   var v = $("ev"), s = ED.data.edit.segments[k], run = ED.run;
   run.k = k; run.since = performance.now() - Math.max(0, ED.t - s[0]) * 1000;
@@ -2740,7 +2740,7 @@ function follow(){
     if(run.k + 1 >= segs.length){ if(ED.stop) return endMoment(); ED.t = ED.data.edit.length; pause(); place(); effects(); return; }
     enter(run.k + 1);
   }
-  place(); effects(); requestAnimationFrame(follow);
+  place(); effects(); if(!EREC || EREC.state !== "rec") voSync(); requestAnimationFrame(follow);
 }
 /* captions, titles and the simple picture effects, drawn over the preview at the current time */
 /* the changed spot: the playhead goes there, that moment plays once, and the playhead comes back to it */
@@ -3084,6 +3084,65 @@ function micStream(){                                          /* plain first: s
 function eLoadVo(){
   var mine = ED; if(!mine || demo) return;
   api("/api/voiceover?quiet=1&video=" + encodeURIComponent(mine.video)).then(function(d){ if(ED === mine){ mine.vo = (d && d.takes) || []; mine.sig = ""; update(); } }).catch(function(){});
+}
+function voTake(){ return (ED && ED.vo || []).filter(function(t){ return t.id === ED.voSel; })[0]; }
+function voEdit(op, args, msg){
+  var mine = ED;
+  return post("/api/voiceover", {video:mine.video, op:op, args:args}).then(function(r){
+    if(!r.ok) toast(r.message || P("That didn't work.","No funcionó."));
+    else if(msg) toast(msg);
+    return eLoadVo();
+  });
+}
+function voTool(what){
+  var t = voTake(); if(!t) return;
+  pause();
+  if(what === "delete"){ var id = t.id; ED.voSel = null; return voEdit("delete", [id], P("Voice-over deleted. Undo in More.","Voz borrada. Deshacer en Más.")); }
+  if(what === "split"){
+    var into = ED.t - t.start; if(into < 0.1 || into > t.length - 0.1) return toast(P("Put the line inside the voice-over, then split.","Pon la línea dentro de la voz y divide."));
+    return voEdit("split", [t.id, t.trim_in + into]);
+  }
+  if(what === "up" || what === "down"){ var gdb = Math.max(-30, Math.min(20, (t.gain || 0) + (what === "up" ? 3 : -3))); return voEdit("gain", [t.id, gdb], P("Voice volume ","Volumen de voz ") + (gdb > 0 ? "+" : "") + gdb + " dB"); }
+  if(what === "end-" || what === "end+") return voEdit("trim", [t.id, t.trim_in, Math.max(t.trim_in + 0.1, Math.min(t.dur, t.trim_out + (what === "end+" ? 0.2 : -0.2)))]);
+  if(what === "left" || what === "right") return voEdit("move", [t.id, what === "left" ? "-0.2" : "+0.2"]);
+  if(what === "more"){ voOpen(ED.video); }
+}
+function voDrag(e, b, t, w0){                          /* yellow handles: trim; the middle: move along the timeline */
+  var edge = e.target && e.target.getAttribute && e.target.getAttribute("data-edge"), x0 = e.clientX, left0 = parseFloat(b.style.left), d = 0, moved = false;
+  e.preventDefault(); e.stopPropagation(); pause();
+  try{ b.setPointerCapture(e.pointerId); }catch(x){}
+  ED.drag = true;
+  b.onpointermove = function(ev){
+    d = (ev.clientX - x0) / PPS; if(Math.abs(ev.clientX - x0) > 4) moved = true;
+    if(!edge){ d = Math.max(-t.start, d); b.style.left = (left0 + d * PPS) + "px"; }
+    else if(edge === "end"){ d = Math.max(0.1 - t.length, Math.min(t.dur - t.trim_out, d)); b.style.width = Math.max(8, w0 + d * PPS) + "px"; }
+    else { d = Math.max(-Math.min(t.trim_in, t.start), Math.min(t.length - 0.1, d)); b.style.left = (left0 + d * PPS) + "px"; b.style.width = Math.max(8, w0 - d * PPS) + "px"; }
+  };
+  b.onpointerup = b.onpointercancel = function(){
+    b.onpointermove = b.onpointerup = b.onpointercancel = null; ED.drag = false;
+    if(!moved){ ED.sig = ""; return update(); }
+    ED.voDragged = Date.now();
+    if(!edge) return voEdit("move", [t.id, (t.start + d).toFixed(3)]);
+    if(edge === "end") return voEdit("trim", [t.id, t.trim_in, t.trim_out + d]);
+    post("/api/voiceover", {video:ED.video, op:"trim", args:[t.id, t.trim_in + d, t.trim_out]}).then(function(){ return voEdit("move", [t.id, (t.start + d).toFixed(3)]); });
+  };
+}
+/* the voice-over plays with the preview */
+function voSync(){
+  if(!ED) return;
+  var on = playing(), list = ED.vo || [];
+  ED.voAud = ED.voAud || {};
+  list.forEach(function(t){
+    var a = ED.voAud[t.id];
+    var inside = on && ED.t >= t.start && ED.t < t.start + t.length - 0.02;
+    if(!inside){ if(a && !a.paused) a.pause(); return; }
+    if(!a){ a = ED.voAud[t.id] = new Audio("/api/voiceover/audio?video=" + encodeURIComponent(ED.video) + "&take=" + t.id); a.preload = "auto"; }
+    a.volume = Math.max(0, Math.min(1, Math.pow(10, (t.gain || 0) / 20)));
+    var want = t.trim_in + (ED.t - t.start);
+    if(a.paused){ try{ a.currentTime = want; }catch(x){} var pr = a.play(); if(pr && pr.catch) pr.catch(function(){}); }
+    else if(Math.abs(a.currentTime - want) > 0.3){ try{ a.currentTime = want; }catch(x){} }
+  });
+  Object.keys(ED.voAud).forEach(function(k){ if(!list.some(function(t){ return String(t.id) === k; })){ ED.voAud[k].pause(); delete ED.voAud[k]; } });
 }
 var EREC = null;
 function eRecClose(){
@@ -3461,12 +3520,20 @@ function drawTimeline(all){
     var vic = el("span", "position: sticky; left: 0; z-index: 2; width: 46px; height: 44px; display: flex; align-items: center; justify-content: center; color: #6E7176; background: #0F1112;");
     vic.innerHTML = svg(18, '<rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path>'); vrow.appendChild(vic);
     ED.vo.forEach(function(t){
-      var w = Math.max(8, Math.round((t.length || 1) * PPS)), b = el("button", "position: absolute; top: 3px; left: " + Math.round(pad + t.start * PPS) + "px; width: " + w + "px; height: 38px; padding: 0; border: 1px solid #2FB58A; border-radius: 6px; background: #0F2A22; overflow: hidden;");
-      b.setAttribute("data-e", "votake"); b.setAttribute("aria-label", P("Voice-over","Voz en off"));
-      var cv = el("canvas", "width: 100%; height: 100%; display: block;"); cv.width = Math.min(w, 2000); cv.height = 38; var g = cv.getContext("2d"); g.fillStyle = "#4CD9AE";
-      var pk = t.peaks || [];
-      for(var x = 0; x < cv.width; x += 3){ var v = pk[Math.floor(x / cv.width * pk.length)] || 0, h = Math.max(2, v / 100 * 34); g.fillRect(x, (38 - h) / 2, 2, h); }
-      b.appendChild(cv); vrow.appendChild(b);
+      var on = ED.voSel === t.id, w = Math.max(8, Math.round((t.length || 1) * PPS)), b = el("button", "position: absolute; top: 3px; left: " + Math.round(pad + t.start * PPS) + "px; width: " + w + "px; height: 38px; padding: 0; border: " + (on ? "2px solid #F2F3F5" : "1px solid #2FB58A") + "; border-radius: 6px; background: #0F2A22; overflow: visible;" + (on ? " touch-action: none; z-index: 3;" : ""));
+      b.setAttribute("data-e", "votake"); b.setAttribute("data-id", t.id); b.setAttribute("aria-label", P("Voice-over","Voz en off"));
+      var cv = el("canvas", "width: 100%; height: 100%; display: block; border-radius: 5px;"); cv.width = Math.min(w, 2000); cv.height = 38; var g = cv.getContext("2d"); g.fillStyle = t.gain < -29 ? "#3A4A44" : "#4CD9AE";
+      var pk = t.peaks || [], f0 = t.dur ? t.trim_in / t.dur : 0, f1 = t.dur ? t.trim_out / t.dur : 1;
+      for(var x = 0; x < cv.width; x += 3){ var v = pk[Math.floor((f0 + x / cv.width * (f1 - f0)) * pk.length)] || 0, h = Math.max(2, v / 100 * 34); g.fillRect(x, (38 - h) / 2, 2, h); }
+      b.appendChild(cv);
+      if(on){
+        ["start", "end"].forEach(function(edge){
+          var hd = el("span", "position: absolute; top: -3px; " + (edge === "start" ? "left: -12px;" : "right: -12px;") + " width: 22px; height: 42px; border-radius: 5px; background: #F2C94C; touch-action: none;");
+          hd.setAttribute("data-edge", edge); b.appendChild(hd);
+        });
+        b.onpointerdown = function(e){ voDrag(e, b, t, w); };
+      }
+      vrow.appendChild(b);
     });
     s.appendChild(vrow);
   }
@@ -3551,6 +3618,13 @@ function drawTools(){
       tool("ai", P("Ask AI","Preguntar"));
     }
     else options(b).forEach(function(o){ tool(o[0], o[1], o[2]); });
+  } else if(ED.voSel != null && voTake()){
+    var kv = el("button", "flex: 0 0 40px; height: 40px; margin: 3px; padding: 0; border-radius: 999px; border: 0; background: #26292C; color: #F2F3F5; display: flex; align-items: center; justify-content: center;");
+    kv.innerHTML = svg(20, '<path d="M6 9l6 6 6-6"></path>', ' style="stroke-width:2.4"'); kv.setAttribute("data-e", "unselect"); kv.setAttribute("aria-label", L().close); nav.appendChild(kv);
+    var tk = voTake();
+    [["vt:delete", P("Delete","Borrar")], ["vt:split", P("Split","Dividir")], ["vt:up", P("Louder","Más fuerte")], ["vt:down", P("Softer","Más suave")],
+     ["vt:end-", P("End \u22120.2s","Final \u22120.2s")], ["vt:end+", P("End +0.2s","Final +0.2s")], ["vt:left", P("Earlier","Antes")], ["vt:right", P("Later","Después")],
+     ["vt:more", P("More","Más")]].forEach(function(q){ tool(q[0], q[1]); });
   } else if(edited() && ED.cap){
     var k = el("button", "flex: 0 0 40px; height: 40px; margin: 3px; padding: 0; border-radius: 999px; border: 0; background: #26292C; color: #F2F3F5; display: flex; align-items: center; justify-content: center;");
     k.innerHTML = svg(20, '<path d="M6 9l6 6 6-6"></path>', ' style="stroke-width:2.4"'); k.setAttribute("data-e", "unselect"); k.setAttribute("aria-label", L().close); nav.appendChild(k);
@@ -3974,7 +4048,7 @@ $("ed").onclick = function(e){
   else if(what === "capclip"){ var pc = ED.piece != null && ED.data.edit.pieces[ED.piece]; if(pc) barSend(pc.captions ? P("remove captions from this clip","quita los subtítulos de esta parte") : P("add captions to this clip","pon subtítulos en esta parte")); }
   else if(what === "vmute" || what === "vup" || what === "vdown"){ clipVol(what.slice(1)); }
   else if(what === "mearlier" || what === "mlater"){ if(ED.piece != null) moveClip(ED.piece, ED.piece + (what === "mearlier" ? -1 : 1)); }
-  else if(what === "piece"){ var pi = Number(t.getAttribute("data-i")); pause(); ED.piece = ED.piece === pi ? null : pi; ED.sel = ED.cap = null; pick(null); ED.moving = false; update(); }
+  else if(what === "piece"){ ED.voSel = null; var pi = Number(t.getAttribute("data-i")); pause(); ED.piece = ED.piece === pi ? null : pi; ED.sel = ED.cap = null; pick(null); ED.moving = false; update(); }
   else if(what === "orig"){ ED.piece = null; pause(); var E = ED.data.edit, at = ED.t;              /* stay on the same moment of the recording */
     if(!ED.orig) at = videoAt(ED.t); else { var real = E.segments.filter(function(g){ return g[3] > g[2]; }), hit = real.filter(function(g){ return ED.t >= g[2] && ED.t < g[3]; })[0] || real.filter(function(g){ return g[2] > ED.t; }).sort(function(a, b){ return a[2] - b[2]; })[0]; at = hit ? hit[0] + Math.max(0, ED.t - hit[2]) * (hit[1] - hit[0]) / (hit[3] - hit[2]) : E.length; }
     ED.orig = !ED.orig; ED.sel = ED.cap = ED.ref = ED.mark = null; ED.moving = false; ED.t = at; ED.sig = ""; update(); seekTo(at); }
@@ -3983,8 +4057,9 @@ $("ed").onclick = function(e){
   else if(what === "ready") readyCard();
   else if(what === "why") whySheet();
   else if(what === "vo"){ eRecPanel(); }
-  else if(what === "votake"){ pause(); voOpen(ED.video); }
-  else if(what === "unselect"){ if(ED.moving) ED.moving = false; else ED.sel = ED.ref = null; ED.piece = ED.cap = ED.mark = null; update(); }
+  else if(what === "votake"){ if(Date.now() - (ED.voDragged || 0) < 500) return; pause(); var vid = Number(t.getAttribute("data-id")); ED.voSel = ED.voSel === vid ? null : vid; ED.piece = ED.cap = ED.sel = null; update(); }
+  else if(what === "unselect"){ if(ED.moving) ED.moving = false; else ED.sel = ED.ref = null; ED.piece = ED.cap = ED.mark = null; ED.voSel = null; update(); }
+  else if(what.indexOf("vt:") === 0){ voTool(what.slice(3)); }
   else if(what === "move"){ ED.moving = true; update(); }
   else if(what === "earlier" || what === "later"){ ED.moving = false; update(); note(b, "move " + what, what); }
   else if(what === "shorter") note(b, "too long", "long");

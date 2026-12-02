@@ -2909,7 +2909,7 @@ function update(){
   drawPreview();
   ED.dur = (d.preview && d.preview.length) || ED.dur;
   ED.dur = duration();
-  var all = blocks(d), waiting = !!(d.plan && d.plan.waiting) || !!(d.manual && !d.plan);      /* their own project exports any time */
+  var all = blocks(d), waiting = !!d.plan || !!d.manual || !!d.edit;      /* Export is never greyed out while there is a project to export */
   var sig = JSON.stringify([lang, ED.orig, ED.piece, d.edit, d.plan, d.plan_id, d.calls, d.notes, d.asks, d.pauses, d.captions_on, d.ready, d.estimate, ED.sel, ED.moving, Math.round(ED.dur), !!ED.peaks, ED.cap, ED.mark, ED.why, d.manual, ED.helping]);
   $("export").style.opacity = waiting ? 1 : 0.45; $("export").setAttribute("aria-disabled", !waiting);
   if(sig !== ED.sig){
@@ -3818,7 +3818,7 @@ $("ed").onclick = function(e){
   else if(what === "shut"){ if($("etype")) stopTyping(true); else $("eov").hidden = true; }
   else if(what === "copy"){ if(navigator.clipboard) navigator.clipboard.writeText($("emsg").textContent).then(function(){ toast(P("Copied.","Copiado.")); }).catch(function(){ toast(P("Press and hold the message to copy it.","Mantén presionado el mensaje para copiarlo.")); }); }
   else if(what === "export"){
-    if(!(ED.data.plan && ED.data.plan.waiting) && !(ED.data.manual && !ED.data.plan)) return toast(P("There's no plan waiting for your OK.","No hay un plan esperando tu OK."));
+    if(!ED.data.plan && !ED.data.edit && !(ED.data.manual && !ED.data.plan)) return toast(P("Ask the AI for an edit first, then Export.","Pídele una edición a la IA primero, luego Exportar."));
     var need = blocks(ED.data).filter(function(x){ return x.needs; }).length, again = !demo && alreadySent();
     if(!need && !again) return sendExport();
     esheet(ehead(P("Export","Exportar")) + '<div style="' + SAY + '">' + (again ? P("You already sent your OK for this plan. Send it again?","Ya mandaste tu OK para este plan. ¿Mandarlo otra vez?") : P(need + (need === 1 ? " thing still needs you. Start the render anyway?" : " things still need you. Start the render anyway?"), need + (need === 1 ? " cosa todavía te espera. ¿Empezar de todos modos?" : " cosas todavía te esperan. ¿Empezar de todos modos?"))) + '</div><button data-e="anyway" style="margin-top: auto; height: 56px; flex-shrink: 0; border-radius: 999px; border: 0; background: #2FB58A; color: #04231A; font: 700 16px Inter, sans-serif;">' + (again ? P("Send again","Enviar otra vez") : P("Start anyway","Empezar")) + '</button><button data-e="shut" style="height: 44px; flex-shrink: 0; border: 0; background: transparent; color: #9A9CA5; font: 600 14px Inter, sans-serif;">' + P("Not yet","Todavía no") + '</button>');

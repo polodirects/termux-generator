@@ -996,6 +996,14 @@ def export(body):
             return {"ok": False, "why": "no_start", "message": ""}
         task.clear()
         return {"ok": True, "direct": True, "old_job": seen.get("id")}
+    if not (plan and plan.get("waiting")) and SAFE_NAME.match(video) and work and os.path.isfile(os.path.join(work, "keep.json")) and not livejob.live_job():
+        with LOCK:                                           # exported before: Export still works, it renders the cut as it is now
+            fresh = read_json(PLAN, {})
+            if fresh.get("video") == video:
+                fresh["waiting"], fresh["app_cuts"] = True, True
+                write_json(PLAN, fresh)
+        plan_hand_cuts(video, work)
+        plan = editor.plan_for(video)
     if manual.read(work):
         after_ai(video)
         plan = editor.plan_for(video)

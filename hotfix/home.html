@@ -3079,11 +3079,12 @@ function handEdit(what, a, b, goto_, done, more){
   var here = goto_ != null ? goto_ : edited() ? videoAt(mine.t) : mine.t;
   post("/api/hand", Object.assign({video:mine.video, do:what, a:a, b:b}, more || {})).then(function(r){
     if(r.ok === false){ mine.saving = false; return toast({rendering:P("Wait until the video is made.","Espera a que termine el video."), "nothing to split here":P("Move the line inside a piece, then split.","Pon la línea dentro de una parte y divide."),
-      "nothing to cut here":P("There's nothing to cut there.","No hay nada que cortar ahí."), "nothing would be left":P("That would cut the whole video.","Eso cortaría todo el video."), "it is already there":P("It is already there.","Ya está ahí.")}[r.why] || P("That didn't work. Try again.","No funcionó. Intenta otra vez.")); }
+      "nothing to cut here":P("There's nothing to cut there.","No hay nada que cortar ahí."), "nothing would be left":P("That would cut the whole video.","Eso cortaría todo el video."), "it is already there":P("It is already there.","Ya está ahí."), "no room":P("There is no more video there.","No hay más video ahí."), "too short":P("That would make the clip too short.","Eso dejaría la parte muy corta.")}[r.why] || P("That didn't work. Try again.","No funcionó. Intenta otra vez.")); }
     return api("/api/editor?video=" + encodeURIComponent(mine.video)).then(function(d){
       mine.saving = false; if(ED !== mine) return;
       mine.data = d; mine.sel = null; mine.piece = null; mine.moving = false;
       if(d.edit) mine.t = mine.orig ? here : finalAt(here);
+      if(what === "trim" && d.edit) d.edit.pieces.forEach(function(p, i){ var m = more || {}; if(m.edge === "end" ? Math.abs(p.src[0] - a) < 0.02 : Math.abs(p.src[1] - b) < 0.02){ mine.piece = i; mine.t = p.start; } });   /* the trimmed clip stays picked, so it can be adjusted again */
       if(what === "move" && d.edit) d.edit.pieces.forEach(function(p, i){ if(Math.abs(p.src[0] - a) < 0.01){ mine.piece = i; mine.t = p.start; } });   /* the moved clip stays picked */
       mine.why = what === "cut" || what === "restore" ? Date.now() : 0; mine.sig = ""; update(); seekTo(mine.t); toast(done);
     });
@@ -3114,6 +3115,37 @@ function moveClip(from, to){
   var p = ED.data.edit.pieces[from];
   if(!p || to === from || to < 0 || to >= ED.data.edit.pieces.length) return;
   handEdit("move", p.src[0], p.src[1], p.src[0], P("Moved. Undo puts it back.","Movido. Deshacer lo regresa."), {to:to});
+}
+/* one change to the length of a clip: dt in seconds of the finished video (+ = the edge moves right), 0.1 s steps */
+function trimPiece(edge, dt){
+  var p = ED.piece != null && ED.data.edit && ED.data.edit.pieces[ED.piece];
+  if(!p) return;
+  var factor = (p.src[1] - p.src[0]) / ((p.end - p.start) || 1), delta = Math.round(dt * 10) / 10 * factor;
+  handEdit("trim", p.src[0], p.src[1], p.src[0], edge === "end" ? (dt > 0 ? P("Longer. Undo brings it back.","Más largo. Deshacer lo regresa.") : P("Shorter. Undo brings it back.","Más corto. Deshacer lo regresa.")) : (dt < 0 ? P("Starts earlier. Undo brings it back.","Empieza antes. Deshacer lo regresa.") : P("Starts later. Undo brings it back.","Empieza después. Deshacer lo regresa.")), {edge: edge, delta: delta});
+}
+function dragEdge(hd, p, edge, e){
+  var mine = ED, id = e.pointerId, x0 = e.clientX, dt = 0, len = p.end - p.start;
+  if(e.button > 0 || mine.saving || mine.drag) return;
+  e.preventDefault(); e.stopPropagation(); pause();
+  try{ hd.setPointerCapture(id); }catch(_){}
+  var tip = el("span", "position: absolute; top: -30px; left: " + hd.offsetLeft + "px; background: #FFD400; color: #1A1500; padding: 3px 9px; border-radius: 9px; font: 800 13px Inter, sans-serif; z-index: 7; pointer-events: none; white-space: nowrap;", "0.0 s");
+  hd.parentNode.appendChild(tip);
+  hd.onpointermove = function(ev){
+    if(ev.pointerId !== id) return;
+    dt = Math.round((ev.clientX - x0) / PPS * 10) / 10;
+    if(edge === "end") dt = Math.max(dt, -(len - 0.3)); else dt = Math.min(dt, len - 0.3);
+    hd.style.transform = "translateX(" + dt * PPS + "px)";
+    tip.style.left = (hd.offsetLeft + dt * PPS) + "px";
+    tip.textContent = (dt > 0 ? "+" : dt < 0 ? "\u2212" : "") + Math.abs(dt).toFixed(1) + " s";
+  };
+  function done(ev){
+    if(ev.pointerId !== id) return;
+    hd.onpointermove = hd.onpointerup = hd.onpointercancel = null;
+    try{ hd.releasePointerCapture(id); }catch(_){}
+    tip.remove(); hd.style.transform = "";
+    if(ev.type !== "pointercancel" && Math.abs(dt) >= 0.1) trimPiece(edge, dt);
+  }
+  hd.onpointerup = hd.onpointercancel = done;
 }
 function holdClip(button, i, e){
   var mine = ED, s = $("tline"), x = e.clientX, y = e.clientY, id = e.pointerId, d = null;
@@ -3236,6 +3268,12 @@ function drawTimeline(all){
       pb.setAttribute("data-e", "piece"); pb.setAttribute("data-ref", p.ref || ""); pb.setAttribute("data-i", i); pb.setAttribute("aria-pressed", on); pb.setAttribute("aria-label", P("Piece ","Parte ") + (i + 1)); row.appendChild(pb);
       pb.style.userSelect = pb.style.webkitUserSelect = "none"; pb.style.webkitTouchCallout = "none";
       pb.onpointerdown = function(e){ holdClip(pb, i, e); }; pb.oncontextmenu = function(e){ e.preventDefault(); };
+      if(on && !ED.orig) [["start", p.start, -2], ["end", p.end, -24]].forEach(function(h){      /* handles: drag an end to make the clip shorter or longer */
+        var hd = el("span", "position: absolute; top: 0; height: 58px; width: 26px; box-sizing: border-box; left: " + (pad + h[1] * PPS + h[2]) + "px; background: #FFD400; border-radius: 8px; z-index: 4; touch-action: none; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px #08090A;");
+        hd.innerHTML = '<span style="width: 6px; height: 24px; border-left: 2px solid #3A3000; border-right: 2px solid #3A3000; box-sizing: border-box;"></span>';
+        hd.className = "handle"; hd.setAttribute("aria-label", h[0] === "start" ? P("Drag the start of this clip","Arrastra el inicio de esta parte") : P("Drag the end of this clip","Arrastra el final de esta parte"));
+        hd.onpointerdown = function(e){ dragEdge(hd, p, h[0], e); }; row.appendChild(hd);
+      });
     });
     mine.forEach(function(b){
       var on = ED.sel === b.id, c = LOOK[b.layer] || LOOK.cut;
@@ -3347,7 +3385,8 @@ function drawTools(){
   } else if(edited() && ED.piece != null){
     var u = el("button", "flex: 0 0 40px; height: 40px; margin: 3px; padding: 0; border-radius: 999px; border: 0; background: #26292C; color: #F2F3F5; display: flex; align-items: center; justify-content: center;");
     u.innerHTML = svg(20, '<path d="M6 9l6 6 6-6"></path>', ' style="stroke-width:2.4"'); u.setAttribute("data-e", "unselect"); u.setAttribute("aria-label", L().close); nav.appendChild(u);
-    tool("delete", P("Delete","Borrar")); tool("x:shorter", P("Shorter","Más corto")); tool("x:longer", P("Longer","Más largo"));
+    tool("delete", P("Delete","Borrar"));
+    [["trim:end:-0.2", P("End \u22120.2s","Final \u22120.2s")], ["trim:end:0.2", P("End +0.2s","Final +0.2s")], ["trim:start:-0.2", P("Start \u22120.2s","Inicio \u22120.2s")], ["trim:start:0.2", P("Start +0.2s","Inicio +0.2s")]].forEach(function(q){ tool(q[0], q[1]); });
     var last = ED.data.edit.pieces.length - 1;
     tool("mearlier", P("Move earlier","Mover antes"), ED.piece > 0 ? "" : P("This is already the first clip.","Ya es la primera parte."));
     tool("mlater", P("Move later","Mover después"), ED.piece < last ? "" : P("This is already the last clip.","Ya es la última parte."));
@@ -3756,6 +3795,7 @@ $("ed").onclick = function(e){
   else if(what === "block"){ ED.piece = ED.cap = null; ED.sel = t.getAttribute("data-id"); pick(null); ED.ref = refOf(selected()); ED.moving = false; var s = selected(); pause(); ED.t = s.start; seekTo(s.start); update(); place(); if(s.needs || s.kind === "removed" || s.kind === "restored") answerCard(s); }
   else if(["split","undo","redo","delete","starthere","endhere"].indexOf(what) >= 0) handTap(what);
   else if(what.indexOf("x:") === 0){ var on_ = aboutNow(); if(on_) instant(what.slice(2), on_.ref); }
+  else if(what.indexOf("trim:") === 0){ var tp = what.split(":"); trimPiece(tp[1], parseFloat(tp[2])); }
   else if(what === "capclip"){ var pc = ED.piece != null && ED.data.edit.pieces[ED.piece]; if(pc) barSend(pc.captions ? P("remove captions from this clip","quita los subtítulos de esta parte") : P("add captions to this clip","pon subtítulos en esta parte")); }
   else if(what === "mearlier" || what === "mlater"){ if(ED.piece != null) moveClip(ED.piece, ED.piece + (what === "mearlier" ? -1 : 1)); }
   else if(what === "piece"){ var pi = Number(t.getAttribute("data-i")); pause(); ED.piece = ED.piece === pi ? null : pi; ED.sel = ED.cap = null; pick(null); ED.moving = false; update(); }

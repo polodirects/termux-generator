@@ -1820,6 +1820,40 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/hand":                             # hand edits: cut, restore, split, undo, redo
             video, do = str(body.get("video") or ""), body.get("do")
             work = editor.workdir(video) if SAFE_NAME.match(video) else None
+            if work and os.path.isdir(work) and do == "trim" and not livejob.live_job():
+                # the handles at the ends of a clip: edge "start"|"end", delta in recording seconds. Positive moves the edge
+                # the way it was dragged: end later = longer, start later = shorter. Longer brings back recording that was
+                # cut, only as far as the next kept part; shorter cuts the end (or the start) off.
+                try:
+                    with LOCK:
+                        length = float(read_json(os.path.join(work, "cuts.json"), {}).get("duration") or 0)
+                        keep = editor.edit.kept(work, length) if length else []
+                        s0, e0, d = float(body["a"]), float(body["b"]), float(body["delta"])
+                        if body.get("edge") == "end":
+                            if d < 0:
+                                if e0 + d < s0 + 0.3:
+                                    return self.send_json({"ok": False, "why": "too short"})
+                                do, body = "cut", dict(body, a=e0 + d, b=e0)
+                            else:
+                                room = min([x for x, y in keep if x >= e0 - 0.001] + [length]) - e0
+                                if min(d, room) < 0.05:
+                                    return self.send_json({"ok": False, "why": "no room"})
+                                do, body = "restore", dict(body, a=e0, b=e0 + min(d, room))
+                        elif body.get("edge") == "start":
+                            if d > 0:
+                                if s0 + d > e0 - 0.3:
+                                    return self.send_json({"ok": False, "why": "too short"})
+                                do, body = "cut", dict(body, a=s0, b=s0 + d)
+                            else:
+                                room = s0 - max([y for x, y in keep if y <= s0 + 0.001] + [0.0])
+                                if min(-d, room) < 0.05:
+                                    return self.send_json({"ok": False, "why": "no room"})
+                                do, body = "restore", dict(body, a=s0 - min(-d, room), b=s0)
+                        else:
+                            return self.send_json({"ok": False, "why": "not found"})
+                except (ValueError, TypeError, KeyError, OSError) as e:
+                    return self.send_json({"ok": False, "why": str(e)})
+            work = editor.workdir(video) if SAFE_NAME.match(video) else None
             if not work or not os.path.isdir(work) or do not in ("cut", "restore", "split", "move", "undo", "redo"):
                 return self.send_json({"error": "not found"}, 404)
             if livejob.live_job():

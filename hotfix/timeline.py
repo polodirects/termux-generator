@@ -96,7 +96,7 @@ def render(work, clips, out, bg="blur", progress=None):
 _LOCK = threading.Lock()
 STATE = {"running": False, "error": None, "out": None, "total": 0.0, "notes": [], "at": None,
          "done": 0, "count": 0, "phase": None, "started": None, "join_started": None, "cancel": False,
-         "mics": 0, "matched": 0}
+         "mics": 0, "matched": 0, "diag": None}
 
 
 def cancelled():
@@ -117,7 +117,7 @@ def start(paths, bg, out_dir, work_dir, matcher=None):
             return False
         STATE.update(running=True, error=None, out=None, total=0.0, notes=[], at=None, done=0, count=len(paths),
                      phase="match" if matcher else "join", started=time.time(), join_started=None, cancel=False,
-                     mics=0, matched=0)
+                     mics=0, matched=0, diag=None)
     threading.Thread(target=_job, args=(paths, bg, out_dir, work_dir, matcher), daemon=True).start()
     return True
 
@@ -141,7 +141,7 @@ def _job(paths, bg, out_dir, work_dir, matcher):
             if STATE["cancel"]:
                 raise Cancelled()
         with _LOCK:
-            STATE.update(phase="join", done=0, count=len(paths), join_started=time.time(),
+            STATE.update(phase="join", done=0, count=len(paths), join_started=time.time(), diag=known.get("_diag"),
                          matched=sum(1 for p in paths if (known.get(p) or {}).get("mic")))
         clips = [{"path": p, "mic": (known.get(p) or {}).get("mic"), "offset": (known.get(p) or {}).get("offset")} for p in paths]
         out = os.path.join(out_dir, "Timeline %s.mp4" % time.strftime("%Y-%m-%d %H%M%S"))

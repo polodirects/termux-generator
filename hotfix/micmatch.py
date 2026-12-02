@@ -47,26 +47,30 @@ def _shape(sync, np, x):
 
 
 def compare(sync, np, v, vshape, m, mshape):
-    """v, m: normalised 8 kHz samples; vshape, mshape: their loudness shapes. Returns (offset seconds, score) or None."""
+    """v, m: normalised 8 kHz samples; vshape, mshape: their loudness shapes.
+    Returns ((offset seconds, score) or None, info) where info = how close a rejected guess was (for tuning)."""
     SR = sync.SR
     vdur, mdur = len(v) / SR, len(m) / SR
     lag, rratio = sync.correlate(vshape, mshape, min(sync.MIN_OVERLAP, vdur) * RATE)
+    info = {"rough": round(float(rratio), 2), "slice": 0.0}
     if rratio < ROUGH_MIN:
-        return None
+        return None, info
     rough = lag / RATE
     first, last = max(0.0, -rough), min(vdur, mdur - rough)
     span = last - first
     if span < min(MIN_CLIP_SECONDS, vdur * 0.8):
-        return None
+        return None, info
     if span < 12.0:                              # short: one slice over all of the overlap
         o, r = sync.slice_offset(v, m, first, rough, span)
-        return (o, r) if r >= MIN_RATIO_ONE else None
+        info["slice"] = round(float(r), 2)
+        return ((o, r) if r >= MIN_RATIO_ONE else None), info
     length = min(sync.SLICE, span / 2) if span < 2 * sync.SLICE else sync.SLICE
     (o1, r1) = sync.slice_offset(v, m, first, rough, length)
     (o2, r2) = sync.slice_offset(v, m, max(first, last - length), rough, length)
+    info["slice"] = round(float(min(r1, r2)), 2)
     if abs(o1 - o2) > AGREE or min(r1, r2) < MIN_RATIO_TWO:
-        return None
-    return (o1 + o2) / 2, min(r1, r2)
+        return None, info
+    return ((o1 + o2) / 2, min(r1, r2)), info
 
 
 def _write(results):
@@ -105,7 +109,7 @@ def run(videos, mics, progress=None, cancelled=None, picked=False):
         if x is not None and len(x) / sync.SR >= MIN_CLIP_SECONDS:
             clips[v["path"]] = x
             shapes[v["path"]] = _shape(sync, np, x)
-    best = {}
+    best, closest = {}, {}
     for k, m in enumerate(mics):
         if cancelled and cancelled():
             break
@@ -121,7 +125,9 @@ def run(videos, mics, progress=None, cancelled=None, picked=False):
                 if cancelled and cancelled():
                     break
                 try:
-                    hit = compare(sync, np, clips[p], shapes[p], mx, ms)
+                    hit, info = compare(sync, np, clips[p], shapes[p], mx, ms)
+                    if info["rough"] > closest.get(p, {"rough": -1})["rough"]:
+                        closest[p] = info
                 except Exception as e:           # one bad pair never stops the rest
                     hit = None
                     with LOCK:
@@ -135,6 +141,10 @@ def run(videos, mics, progress=None, cancelled=None, picked=False):
             STATE["done"] = k + 1
         if progress:
             progress(k + 1, len(mics))
+    results["_diag"] = {"clips": len(videos), "with_sound": len(clips), "mics": len(mics),
+                       "matched": sum(1 for p in paths if (results.get(p) or {}).get("mic")),
+                       "best_rough": max([c["rough"] for c in closest.values()] or [0]),
+                       "best_slice": max([c["slice"] for c in closest.values()] or [0])}
     _write(results)
     return results
 

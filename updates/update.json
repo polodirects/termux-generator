@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.0",
+ "version": "1.63.1",
  "about": {
-  "en": "Voice-over: add a recording, cut, trim, move, louder or softer, mute or lower the video sound, undo.",
-  "es": "Voz en off: agrega una grabación, corta, mueve, sube o baja el volumen, silencia o baja el sonido del video, deshaz."
+  "en": "Voice-over screen: record your voice, cut, move, louder or softer, mute or lower the video sound.",
+  "es": "Pantalla de voz en off: graba tu voz, corta, mueve, sube o baja el volumen, silencia o baja el sonido del video."
  },
- "file": "pocket-editor-kit-1.63.0.tar.gz",
- "sha256": "041c30700f7b2c813c67b5811cadb523316c015e901fc0734c34b88406aa0d4b",
- "size": 515865
+ "file": "pocket-editor-kit-1.63.1.tar.gz",
+ "sha256": "fffb1dce6d0da56369bc14f90afa3177bd3bdfaf2dfc2d323e1e03c223545798",
+ "size": 524805
 }

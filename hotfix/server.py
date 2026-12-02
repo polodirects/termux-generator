@@ -1847,10 +1847,8 @@ class Handler(BaseHTTPRequestHandler):
             vids = [{"path": p_, "date": meta.get(p_, 0)} for p_ in paths]
             mics = [{"path": str(m.get("path") or ""), "date": float(m.get("date") or 0), "length": float(m.get("length") or 0)}
                     for m in (body.get("mics") or [])[:400] if isinstance(m, dict) and m.get("path")]
-            picked = bool(body.get("picked"))
-            matcher = (lambda _p, cb: micmatch.run(vids, mics, cb, timeline.cancelled, picked)) if mics else None
             bg = "black" if body.get("bg") == "black" else "blur"
-            if not timeline.start(paths, bg, config.MOVIES, os.path.join(config.HOME, "timeline-work"), matcher):
+            if not timeline.start(paths, bg, config.MOVIES, os.path.join(config.HOME, "timeline-work"), vids, mics, bool(body.get("picked"))):
                 return self.send_json({"error": "busy"}, 409)
             return self.send_json({"ok": True})
 

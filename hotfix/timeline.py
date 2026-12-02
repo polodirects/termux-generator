@@ -7,8 +7,17 @@ Sandbox-tested; not run on the phone yet (UNTESTED there)."""
 import json
 import os
 import subprocess
+import sys
 import threading
 import time
+
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.dirname(HERE)]
+import config  # noqa: E402
+
+# the matching and the sound alignment need numpy: they run in a child on the Python that has it (the panel's own has none)
+TOOLPY = config.VPY if os.path.exists(config.VPY) else sys.executable
 
 W, H, FPS = 720, 1280, 30            # the joined timeline is a working copy: 720x1280 joins 2x faster than 1080x1920
 
@@ -93,6 +102,46 @@ def render(work, clips, out, bg="blur", progress=None):
     return out, total, notes
 
 
+def _put(path, state):
+    tmp = path + ".part"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(state, f)
+    os.replace(tmp, path)
+
+
+def child(jobfile):
+    """Runs in its own process on TOOLPY: finds the mics (when asked), then joins. Progress goes to jobfile + .state."""
+    spec = json.load(open(jobfile, encoding="utf-8"))
+    sf = jobfile + ".state"
+    paths = spec["paths"]
+    state = {"phase": "join", "done": 0, "count": len(paths), "notes": [], "error": None,
+             "out": None, "total": 0.0, "matched": 0, "diag": None, "join_started": None, "finished": False}
+    known = {}
+    try:
+        if spec.get("mics"):
+            state.update(phase="match", count=0)
+            _put(sf, state)
+            try:
+                import micmatch
+                known = micmatch.run(spec["vids"], spec["mics"], lambda d, n: (state.update(done=d, count=n), _put(sf, state)),
+                                     None, bool(spec.get("picked"))) or {}
+            except Exception as e:                   # matching broke: say why on the screen, join with the phone sound
+                known = {"_diag": {"error": ("%s: %s" % (type(e).__name__, e))[:160]}}
+        state.update(phase="join", done=0, count=len(paths), join_started=time.time(), diag=known.get("_diag"),
+                     matched=sum(1 for p in paths if (known.get(p) or {}).get("mic")))
+        _put(sf, state)
+        clips = [{"path": p, "mic": (known.get(p) or {}).get("mic"), "offset": (known.get(p) or {}).get("offset")} for p in paths]
+        os.makedirs(spec["out_dir"], exist_ok=True)
+        out = os.path.join(spec["out_dir"], "Timeline %s.mp4" % time.strftime("%Y-%m-%d %H%M%S"))
+        _, total, notes = render(spec["work_dir"], clips, out, bg=spec.get("bg", "blur"),
+                                 progress=lambda n: (state.update(done=n), _put(sf, state)))
+        state.update(out=out, total=round(total, 1), notes=notes)
+    except Exception as e:
+        state["error"] = (str(e) or e.__class__.__name__)[:200]
+    state["finished"] = True
+    _put(sf, state)
+
+
 _LOCK = threading.Lock()
 STATE = {"running": False, "error": None, "out": None, "total": 0.0, "notes": [], "at": None,
          "done": 0, "count": 0, "phase": None, "started": None, "join_started": None, "cancel": False,
@@ -110,54 +159,72 @@ def cancel():
         return STATE["running"]
 
 
-def start(paths, bg, out_dir, work_dir, matcher=None):
-    """matcher(paths, progress(done, total)) -> {path: {"mic", "offset"}} runs first when given (finds the mics)."""
+def start(paths, bg, out_dir, work_dir, vids=None, mics=None, picked=False):
+    """vids [{path,date}] and mics [{path,date,length}] (optional): the mics are matched by sound before the join."""
     with _LOCK:
         if STATE["running"]:
             return False
         STATE.update(running=True, error=None, out=None, total=0.0, notes=[], at=None, done=0, count=len(paths),
-                     phase="match" if matcher else "join", started=time.time(), join_started=None, cancel=False,
-                     mics=0, matched=0, diag=None)
-    threading.Thread(target=_job, args=(paths, bg, out_dir, work_dir, matcher), daemon=True).start()
+                     phase="match" if mics else "join", started=time.time(), join_started=None, cancel=False,
+                     mics=len(mics or []), matched=0, diag=None)
+    spec = {"paths": paths, "bg": bg, "out_dir": out_dir, "work_dir": work_dir, "vids": vids or [], "mics": mics or [], "picked": picked}
+    threading.Thread(target=_job, args=(spec,), daemon=True).start()
     return True
 
 
-def _job(paths, bg, out_dir, work_dir, matcher):
-    try:
-        os.makedirs(out_dir, exist_ok=True)
-        known = {}
-        if matcher:
-            def _m(done, total):
-                with _LOCK:
-                    STATE.update(done=done, count=total)
-                if STATE["cancel"]:
-                    raise Cancelled()
-            try:
-                known = matcher(paths, _m) or {}
-            except Cancelled:
-                raise
-            except Exception:                        # matching broke: join with the phone sound, never stop
-                known = {}
-            if STATE["cancel"]:
-                raise Cancelled()
-        with _LOCK:
-            STATE.update(phase="join", done=0, count=len(paths), join_started=time.time(), diag=known.get("_diag"),
-                         matched=sum(1 for p in paths if (known.get(p) or {}).get("mic")))
-        clips = [{"path": p, "mic": (known.get(p) or {}).get("mic"), "offset": (known.get(p) or {}).get("offset")} for p in paths]
-        out = os.path.join(out_dir, "Timeline %s.mp4" % time.strftime("%Y-%m-%d %H%M%S"))
+_KEYS = ("phase", "done", "count", "notes", "error", "out", "total", "matched", "diag", "join_started")
 
-        def _tick(n):
+
+def _mirror(sf):
+    try:
+        with open(sf, encoding="utf-8") as f:
+            s = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    with _LOCK:
+        STATE.update({k: s[k] for k in _KEYS if k in s})
+    return s
+
+
+def _job(spec):
+    p = None
+    try:
+        os.makedirs(spec["work_dir"], exist_ok=True)
+        jobfile = os.path.join(spec["work_dir"], "job.json")
+        sf = jobfile + ".state"
+        for stale in (sf, jobfile):
+            try:
+                os.remove(stale)
+            except OSError:
+                pass
+        with open(jobfile, "w", encoding="utf-8") as f:
+            json.dump(spec, f)
+        log_path = os.path.join(spec["work_dir"], "job.log")
+        with open(log_path, "w") as log:
+            p = subprocess.Popen([TOOLPY, "-B", os.path.abspath(__file__), "job", jobfile], stdin=subprocess.DEVNULL,
+                                 stdout=log, stderr=log, start_new_session=True)
+            while p.poll() is None:
+                if STATE["cancel"]:
+                    p.terminate()
+                    try:
+                        p.wait(5)
+                    except subprocess.TimeoutExpired:
+                        p.kill()
+                    raise Cancelled()
+                _mirror(sf)
+                time.sleep(0.6)
+        s = _mirror(sf)
+        if not s.get("finished"):                      # the child died before it could say why: the log's last line
+            try:
+                last = [l for l in open(log_path, encoding="utf-8", errors="replace").read().splitlines() if l.strip()][-1]
+            except (OSError, IndexError):
+                last = "the join stopped"
             with _LOCK:
-                STATE["done"] = n
-            if STATE["cancel"]:
-                raise Cancelled()
-        _, total, notes = render(work_dir, clips, out, bg=bg, progress=_tick)
-        with _LOCK:
-            STATE.update(out=out, total=round(total, 1), notes=notes)
+                STATE["error"] = last[:200]
     except Cancelled:
         with _LOCK:
             STATE["error"] = "stopped"
-    except Exception as e:                           # the panel shows a plain line, the log keeps the rest
+    except Exception as e:
         with _LOCK:
             STATE["error"] = (str(e) or e.__class__.__name__)[:200]
     finally:
@@ -173,3 +240,10 @@ def status():
     s["elapsed"] = round(end - s["started"], 1) if s["started"] else 0
     s["join_elapsed"] = round(end - s["join_started"], 1) if s["join_started"] else 0
     return s
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "job":
+        child(sys.argv[2])
+    else:
+        sys.exit("timeline.py job <jobfile>")

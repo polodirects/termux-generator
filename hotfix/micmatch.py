@@ -1,8 +1,9 @@
-"""Finds, for each video clip, the mic recording that sounds like the same moment (sound only, no talking needed).
-A clip with no confident match keeps its own phone audio and is marked "time" so the app can warn.
-Results go to HOME/mic-match.json. Runs in a background thread; the panel polls status().
+"""Finds, for each video clip, the mic recording that sounds like the same moment (sound only, no talking needed, dates
+do not matter). Each mic file is decoded ONCE and compared with every clip; a clip with no confident match keeps its own
+phone audio. Results go to HOME/mic-match2.json. run() is called by the join (timeline.py) and by the panel's old
+background route; status() is what the panel polls.
 
-Uses sync.py's offset finder (the camera's audio only sets the offset, the mic is used after that)."""
+Uses sync.py's loudness shape and slice correlation. The thresholds below are guesses (UNTESTED on real clips)."""
 import json
 import os
 import sys
@@ -11,13 +12,15 @@ import time
 
 import config
 
-WINDOW = 6 * 3600          # only mics recorded within six hours of the clip are tried
-NEAREST = 8               # at most this many mics per clip, the closest in time (keeps the phone from stalling)
-AGREE = 0.04               # the two slices must agree within this many seconds (about one frame)
-MIN_RATIO = 0.25           # sync.py's correlation strength; tuned on real clips later (UNTESTED)
-OUT = os.path.join(config.HOME, "mic-match.json")
+MAX_MICS = 40              # the mics closest in time to the clips; a phone has no time for hundreds
+MIN_MIC_SECONDS = 10.0     # shorter files are sound effects, not a recording of the shoot
+MIN_CLIP_SECONDS = 2.0     # a clip with less sound than this cannot be matched by sound
+AGREE = 0.04               # the two slices of a clip must agree within this many seconds (about one frame)
+MIN_RATIO_TWO = 1.5        # peak vs next peak, when two slices agree (GUESS)
+MIN_RATIO_ONE = 3.0        # short clips get one slice: stronger peak needed (GUESS)
+OUT = os.path.join(config.HOME, "mic-match2.json")
 LOCK = threading.Lock()
-STATE = {"running": False, "done": 0, "total": 0, "finished_at": None}
+STATE = {"running": False, "done": 0, "total": 0, "finished_at": None, "note": None, "last_error": None}
 
 sys.path.insert(0, config.KIT)
 
@@ -27,26 +30,38 @@ def _sync():
     return sync
 
 
-def match_one(video, mics):
-    """video, mics: dicts with path, date (seconds), length. Returns (mic path, offset, ratio) or None."""
-    sync = _sync()
-    best = None
-    near = sorted(mics, key=lambda m: abs((m.get("date") or 0) - (video.get("date") or 0)))
-    near = [m for m in near if abs((m.get("date") or 0) - (video.get("date") or 0)) <= WINDOW][:NEAREST]
-    for m in near:
-        try:
-            found, _ = sync.find_offset(video["path"], m["path"])
-        except SystemExit:
-            continue
-        except Exception:
-            continue
-        (s1, o1, r1), (s2, o2, r2) = found[0], found[-1]
-        if abs(o1 - o2) > AGREE or min(r1, r2) < MIN_RATIO:
-            continue
-        score = min(r1, r2)
-        if best is None or score > best[2]:
-            best = (m["path"], round((o1 + o2) / 2, 3), round(score, 3))
-    return best
+def _quiet_load(sync, path):
+    try:
+        return sync.load(path)
+    except (SystemExit, Exception):             # no usable sound in this file: skip it, never stop
+        return None
+
+
+def _shape(sync, np, x):
+    hop = sync.SR // 100
+    e = np.log(np.abs(x[:len(x) // hop * hop]).reshape(-1, hop).mean(1) + 1e-4)
+    return e - e.mean()
+
+
+def compare(sync, np, v, m):
+    """v, m: normalised 8 kHz samples. Returns (offset seconds, score) or None."""
+    SR = sync.SR
+    vdur, mdur = len(v) / SR, len(m) / SR
+    lag, _ = sync.correlate(_shape(sync, np, v), _shape(sync, np, m), min(sync.MIN_OVERLAP, vdur) * 100)
+    rough = lag / 100
+    first, last = max(0.0, -rough), min(vdur, mdur - rough)
+    span = last - first
+    if span < min(MIN_CLIP_SECONDS, vdur * 0.8):
+        return None
+    if span < 12.0:                              # short: one slice over all of the overlap
+        o, r = sync.slice_offset(v, m, first, rough, span)
+        return (o, r) if r >= MIN_RATIO_ONE else None
+    length = min(sync.SLICE, span / 2) if span < 2 * sync.SLICE else sync.SLICE
+    (o1, r1) = sync.slice_offset(v, m, first, rough, length)
+    (o2, r2) = sync.slice_offset(v, m, max(first, last - length), rough, length)
+    if abs(o1 - o2) > AGREE or min(r1, r2) < MIN_RATIO_TWO:
+        return None
+    return (o1 + o2) / 2, min(r1, r2)
 
 
 def _write(results):
@@ -64,35 +79,69 @@ def load():
         return {}
 
 
-def _run(videos, mics):
+def run(videos, mics, progress=None, cancelled=None):
+    """videos [{path,date}], mics [{path,date,length}]. Returns {video path: {mic, offset, ratio, how}}."""
+    import numpy as np
+    sync = _sync()
     results = load()
-    for v in videos:
-        t0 = time.time()
-        try:
-            hit = match_one(v, mics)
-        except Exception as e:                  # one bad clip never stops the rest; the panel still moves on
-            hit = None
-            with LOCK:
-                STATE["last_error"] = str(e)[:160]
-        if hit:
-            results[v["path"]] = {"mic": hit[0], "offset": hit[1], "ratio": hit[2], "how": "sound"}
-        else:
-            results[v["path"]] = {"mic": None, "how": "time"}
-        with LOCK:
-            STATE["done"] += 1
-            STATE["last_seconds"] = round(time.time() - t0, 1)
-        _write(results)
+    paths = [v["path"] for v in videos]
+    for p in paths:
+        results[p] = {"mic": None, "how": "time"}
+    mid = sorted(v.get("date") or 0 for v in videos)[len(videos) // 2] if videos else 0
+    mics = [m for m in mics if not m.get("length") or m["length"] >= MIN_MIC_SECONDS]
+    mics = sorted(mics, key=lambda m: abs((m.get("date") or 0) - mid))[:MAX_MICS]
     with LOCK:
-        STATE["running"] = False
-        STATE["finished_at"] = time.time()
+        STATE.update(total=len(mics), done=0, note=None if mics else "no mics")
+    clips = {}
+    for v in videos:
+        x = _quiet_load(sync, v["path"])
+        if x is not None and len(x) / sync.SR >= MIN_CLIP_SECONDS:
+            clips[v["path"]] = x
+    best = {}
+    for k, m in enumerate(mics):
+        if cancelled and cancelled():
+            break
+        mx = _quiet_load(sync, m["path"])
+        if mx is not None and len(mx) / sync.SR >= MIN_MIC_SECONDS:
+            for p, vx in clips.items():
+                if cancelled and cancelled():
+                    break
+                try:
+                    hit = compare(sync, np, vx, mx)
+                except Exception as e:           # one bad pair never stops the rest
+                    hit = None
+                    with LOCK:
+                        STATE["last_error"] = str(e)[:160]
+                if hit and (p not in best or hit[1] > best[p][2]):
+                    best[p] = (m["path"], round(hit[0], 3), round(hit[1], 3))
+                    results[p] = {"mic": m["path"], "offset": round(hit[0], 3), "ratio": round(hit[1], 3), "how": "sound"}
+        del mx
+        _write(results)
+        with LOCK:
+            STATE["done"] = k + 1
+        if progress:
+            progress(k + 1, len(mics))
+    _write(results)
+    return results
+
+
+def _bg(videos, mics):
+    try:
+        run(videos, mics)
+    except Exception as e:
+        with LOCK:
+            STATE["last_error"] = str(e)[:160]
+    finally:
+        with LOCK:
+            STATE.update(running=False, finished_at=time.time())
 
 
 def start(videos, mics):
     with LOCK:
         if STATE["running"]:
             return False
-        STATE.update(running=True, done=0, total=len(videos), finished_at=None)
-    threading.Thread(target=_run, args=(videos, mics), daemon=True).start()
+        STATE.update(running=True, done=0, total=0, finished_at=None, last_error=None)
+    threading.Thread(target=_bg, args=(videos, mics), daemon=True).start()
     return True
 
 

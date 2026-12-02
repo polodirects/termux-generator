@@ -1838,13 +1838,18 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(result)
 
         if path == "/api/timeline":
+            if body.get("cancel"):
+                return self.send_json({"ok": True, "was_running": timeline.cancel()})
             paths = [str(x) for x in (body.get("videos") or [])[:200] if isinstance(x, str) and x]
             if len(paths) < 2:
                 return self.send_json({"error": "pick two or more clips"}, 400)
-            known = micmatch.load()
-            clips = [{"path": p_, "mic": (known.get(p_) or {}).get("mic"), "offset": (known.get(p_) or {}).get("offset")} for p_ in paths]
+            meta = {str(c.get("path") or ""): float(c.get("date") or 0) for c in (body.get("clips") or [])[:200] if isinstance(c, dict)}
+            vids = [{"path": p_, "date": meta.get(p_, 0)} for p_ in paths]
+            mics = [{"path": str(m.get("path") or ""), "date": float(m.get("date") or 0), "length": float(m.get("length") or 0)}
+                    for m in (body.get("mics") or [])[:400] if isinstance(m, dict) and m.get("path")]
+            matcher = (lambda _p, cb: micmatch.run(vids, mics, cb, timeline.cancelled)) if mics else None
             bg = "black" if body.get("bg") == "black" else "blur"
-            if not timeline.start(clips, bg, config.MOVIES, os.path.join(config.HOME, "timeline-work")):
+            if not timeline.start(paths, bg, config.MOVIES, os.path.join(config.HOME, "timeline-work"), matcher):
                 return self.send_json({"error": "busy"}, 409)
             return self.send_json({"ok": True})
 

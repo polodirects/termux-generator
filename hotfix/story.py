@@ -7,6 +7,8 @@
                        <hook> <point> <ending>: line numbers from "read", like 3 or 5,6 or 8-10, from anywhere in the
                        recording: the video plays the hook, the main point, the extra lines, then the ending
                        <extra>: other lines that serve the story, MOST important first (they are dropped from the end)
+                       --moments 1,4,7: moments WITHOUT words (a throw, a hit, a reaction) from the "Moments" list of "read", M-numbers
+                       as listed, most important first: the cut keeps each one with a little before and after
   story.py cut  "<video>"                       after their yes: makes the cut from the card
   story.py why  "<video>" "<their reason>"      when they say why they changed a cut
 """
@@ -145,11 +147,19 @@ def material(video):
     return server, work, words, sentences(words)
 
 
+def moment_source(video, words):
+    """(recording, words, duration) for the moments scan."""
+    import editor
+    work = editor.workdir(video)
+    info = jobs.read(os.path.join(work, "cuts.json"), {}) or {}
+    return editor.source_of(video), words, float(info.get("duration") or words[-1]["end"] + 0.5)
+
+
 def spanish():
     return ((jobs.read(os.path.join(jobs.KIT, "style.json"), {}) or {}).get("language")) in ("es", "Spanish", "Español", 2)
 
 
-def make_card(video, args, most):
+def make_card(video, args, most, moments=None):
     server, work, words, rows = material(video)
     if len(args) not in (6, 7):
         print(__doc__)
@@ -171,8 +181,16 @@ def make_card(video, args, most):
     if most and need > most:
         raise No("hook, point and ending alone take %.1f s, over %g s: use fewer lines" % (need, most))
     old = load(video)
+    chosen = []
+    if moments:
+        import moments as MOM
+        found = {m["n"]: m for m in MOM.get(work, *moment_source(video, words))}
+        chosen = [found[n] for n in moments if n in found]
+        if len(chosen) != len(moments):
+            raise No("moments are numbered as listed by read (M1, M2 ...): there is no M%s" % ", M".join(str(n) for n in moments if n not in found))
     store(video, {"state": "waiting", "at": time.time(), "about": about, "for": who, "takeaway": take, "max": most,
                   "lines": {k: p for (k, _, _), p in zip(PARTS, picked)}, "extra": extra, "questions": old.get("questions", 0),
+                  "moments": [{k: m[k] for k in ("n", "t", "a", "b", "kind")} for m in chosen],
                   "shape": {k: [rows[n - 1]["text"] for n in p] for (k, _, _), p in zip(PARTS, picked)}})
     es = spanish()
     answer = ("Tu tarjeta de historia está lista. Toca Sí, es eso, o Arreglarla." if es
@@ -219,6 +237,14 @@ def make_cut(video, app=False):
         raise No("nothing would be left")
     if most and HAND.length(new) > most + 0.05:
         raise No("the cut is %.1f s, over %g s (parts they brought back count too)" % (HAND.length(new), most))
+    kept_moments = []
+    for m in card.get("moments") or []:                     # throws, hits, reactions: no words, so no line to ride on
+        try_ = new
+        for x, y in HAND.minus([[m["a"], m["b"]]], mine["cuts"]):
+            try_ = HAND.add(try_, x, y)
+        if not most or HAND.length(try_) + held <= most + 0.05:
+            new = try_
+            kept_moments.append(m)
 
     def apply():
         if old:
@@ -250,6 +276,8 @@ def make_cut(video, app=False):
                                     if es else "Done: the cut is %d seconds and %s. Your effects moved with their clips.")
                    % (round(view["length"]), how) + (" " + ("%d líneas no cupieron." if spanish() else "%d extra lines did not fit.") % left if left else "")])
     over = [n for n in extra if n not in used]
+    for m in kept_moments:
+        print("  kept  moment M%d at %s (%s, no words)" % (m["n"], "%d:%02d" % (m["t"] // 60, m["t"] % 60), m["kind"]))
     print("DONE: %.1f s (%s). The app shows it; Undo there takes it back." % (view["length"], "limit %g s" % most if most else "no limit"))
     if mine["order"]:
         print("  THEIR HAND ORDER was kept (it wins over the story order): say so, do not try to change it")
@@ -272,6 +300,14 @@ def main(argv):
         except (ValueError, IndexError):
             print(__doc__)
             return 2
+    moments = None
+    if "--moments" in argv:
+        i = argv.index("--moments")
+        try:
+            moments, argv = numbers(argv[i + 1], 999), argv[:i] + argv[i + 2:]
+        except (No, IndexError):
+            print(__doc__)
+            return 2
     if len(argv) < 2 or argv[0] not in ("read", "ask", "card", "cut", "why"):
         print(__doc__)
         return 2
@@ -291,6 +327,12 @@ def main(argv):
             print("Transcript, %d lines (number, start, seconds, words):" % len(rows))
             for n, r in enumerate(rows, 1):
                 print("%3d %6.1f %4.1fs %s%s" % (n, r["a"], r["b"] - r["a"], "[THEY CUT THIS, do not use] " if hand_cut(r, mine["cuts"]) else "", r["text"]))
+            try:
+                import moments as MOM
+                print()
+                print("\n".join(MOM.lines(MOM.get(work, *moment_source(video, words)))))
+            except Exception as e:                           # the transcript alone still works
+                print("(moments without words could not be found: %s)" % type(e).__name__)
         elif do == "ask":
             if len(args) < 3:
                 raise No("a question needs at least two choices")
@@ -303,7 +345,7 @@ def main(argv):
             store(video, dict(card, state="asking", questions=asked + 1, at=time.time()))
             print("STOP and wait for the answer.")
         elif do == "card":
-            make_card(video, args, most)
+            make_card(video, args, most, moments)
         elif do == "cut":
             make_cut(video, app)
         else:

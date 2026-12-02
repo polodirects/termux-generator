@@ -26,3 +26,4 @@ packs.py
 launch.sh setup/launch.sh
 micmatch.py
 timeline.py
+voiceover.py

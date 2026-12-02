@@ -30,3 +30,4 @@ voiceover.py
 transcribe.py
 runner.py review/runner.py
 devlink.py
+story.py review/story.py

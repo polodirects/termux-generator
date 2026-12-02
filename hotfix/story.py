@@ -1,0 +1,320 @@
+#!/usr/bin/env python3
+"""The story card: what the video is about, agreed with the user BEFORE the cuts are planned.
+
+  story.py read "<video>"                       first: their request, what they changed before, the whole transcript
+  story.py ask  "<video>" "<question>" "<choice>" "<choice>" ["<choice>"]     only if the intent is unclear (2 at most)
+  story.py card "<video>" "<about, 1 line>" "<who it's for>" "<the one takeaway>" <hook> <point> <ending> [<extra>] [--max <seconds>]
+                       <hook> <point> <ending>: line numbers from "read", like 3 or 5,6 or 8-10, from anywhere in the
+                       recording: the video plays the hook, the main point, the extra lines, then the ending
+                       <extra>: other lines that serve the story, MOST important first (they are dropped from the end)
+  story.py cut  "<video>"                       after their yes: makes the cut from the card
+  story.py why  "<video>" "<their reason>"      when they say why they changed a cut
+"""
+import glob
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.dirname(HERE)]
+import askchat  # noqa: E402
+import edit  # noqa: E402
+import learn  # noqa: E402
+import talk  # noqa: E402
+from livejob import jobs  # noqa: E402
+
+HAND = edit.HAND
+DATA = os.path.join(HERE, "data")
+PARTS = (("hook", "Hook", "Gancho"), ("point", "Main point", "Idea principal"), ("ending", "Ending", "Final"))
+FILLERS = {"um", "umm", "uh", "uhh", "eh", "mm", "mmm"}
+
+
+class No(Exception):
+    pass
+
+
+def path(video):
+    return os.path.join(DATA, video, "story.json")
+
+
+def load(video):
+    return jobs.read(path(video), {}) or {}
+
+
+def store(video, data):
+    os.makedirs(os.path.dirname(path(video)), exist_ok=True)
+    HAND.write(path(video), data)
+
+
+def waiting():
+    """The newest card still waiting for the user's yes: (video, data), or None."""
+    found = []
+    for p in glob.glob(os.path.join(DATA, "*", "story.json")):
+        d = jobs.read(p, {}) or {}
+        if d.get("state") == "waiting":
+            found.append((d.get("at", 0), os.path.basename(os.path.dirname(p)), d))
+    return max(found)[1:] if found else None
+
+
+def sentences(words):
+    """The transcript as lines: a new line after . ? ! or a pause; a long run-on line also ends at a comma."""
+    out, now = [], []
+    for i, w in enumerate(words):
+        now.append(i)
+        long = w["end"] - words[now[0]]["start"]
+        end = (i + 1 == len(words) or re.search(r"[.?!]\s*$", str(w["word"])) or words[i + 1]["start"] - w["end"] > 0.55
+               or (long > 4.5 and re.search(r"[,;:]\s*$", str(w["word"]))) or long > 9)
+        if end:
+            out.append({"words": now, "a": float(words[now[0]]["start"]), "b": float(words[now[-1]]["end"]),
+                        "text": " ".join(str(words[j]["word"]).strip() for j in now)})
+            now = []
+    return out
+
+
+def numbers(text, most):
+    out = []
+    for part in str(text).replace(" ", "").split(","):
+        if not part or part in ("-", "none"):
+            continue
+        m = re.match(r"^(\d+)(?:-(\d+))?$", part)
+        if not m:
+            raise No("write line numbers like 3 or 5,6 or 8-10")
+        out += range(int(m.group(1)), int(m.group(2) or m.group(1)) + 1)
+    if any(not 1 <= n <= most for n in out):
+        raise No("there are %d lines" % most)
+    return out
+
+
+def hand_cut(line, cuts):
+    return sum(y - x for x, y in HAND.overlap(cuts, line["a"], line["b"])) > 0.5 * (line["b"] - line["a"])
+
+
+# How much quiet around each spoken line stays in (seconds before, seconds after). Quiet is where the throws and the
+# reactions are: stopping at the last word cut them. The padding never reaches into a neighbouring word.
+PADS = ((0.12, 0.25), (0.5, 2.0), (0.8, 3.5), (1.0, 5.0))
+
+
+def ranges(words, rows, chosen, mine, fillers=True, pad=PADS[0]):
+    """The kept stretches of the recording for these lines: pauses and sure fillers out, the user's own cuts out and the
+    parts they brought back in."""
+    spans = []
+    runs = []                              # lines that follow each other in the recording stay one stretch
+    for n in chosen:
+        if runs and n == runs[-1][-1] + 1:
+            runs[-1].append(n)
+        else:
+            runs.append([n])
+    for run in runs:
+        group = []
+        for i in [i for n in run for i in rows[n - 1]["words"]] + [None]:
+            w = None if i is None else words[i]
+            skip = w is not None and fillers and re.sub(r"\W", "", str(w["word"]).lower()) in FILLERS and w.get("p", 1) >= 0.3
+            if group and (w is None or skip or w["start"] - words[group[-1]]["end"] >= 0.45):
+                first, last = group[0], group[-1]
+                low = words[first - 1]["end"] if first else 0.0
+                high = words[last + 1]["start"] if last + 1 < len(words) else words[last]["end"] + 0.25
+                a, b = words[first]["start"], words[last]["end"]
+                for part in HAND.minus([[round(max(a - pad[0], min(low, a)), 3), round(min(b + pad[1], max(high, b)), 3)]], spans):
+                    spans.append(part)
+                group = []
+            if w is not None and not skip:
+                group.append(i)
+    for x, y in mine["restored"]:
+        spans = HAND.add(spans, x, y)
+    spans = HAND.minus(spans, mine["cuts"]) if mine["cuts"] else spans
+    return HAND.arrange(spans, mine.get("order"))
+
+
+def playing(lines, used):
+    """The lines in the order they play: the hook, then the main point, then any other kept line (as recorded), then the
+    ending, wherever each was recorded."""
+    core = [n for k, _, _ in PARTS for n in lines[k]]
+    return lines["hook"] + lines["point"] + sorted(n for n in used if n not in core) + lines["ending"]
+
+
+def material(video):
+    import server                                            # here: the panel imports this file too
+    work = server.editor.workdir(video) if server.SAFE_NAME.match(video) else None
+    words = jobs.read(os.path.join(work, "words.json")) if work else None
+    if not words:
+        raise No("there is no transcript yet: sync and transcribe first")
+    return server, work, words, sentences(words)
+
+
+def spanish():
+    return ((jobs.read(os.path.join(jobs.KIT, "style.json"), {}) or {}).get("language")) in ("es", "Spanish", "Español", 2)
+
+
+def make_card(video, args, most):
+    server, work, words, rows = material(video)
+    if len(args) not in (6, 7):
+        print(__doc__)
+        raise No("a card needs: about, who it's for, takeaway, hook, point, ending (and extra lines)")
+    about, who, take = (" ".join(a.split())[:160] for a in args[:3])
+    picked = [numbers(a, len(rows)) for a in args[3:6]]
+    extra = numbers(args[6], len(rows)) if len(args) == 7 else []
+    if not (about and who and take and all(picked)):
+        raise No("hook, point and ending each need at least one line")
+    core = [n for p in picked for n in p]
+    if len(set(core + extra)) != len(core + extra):
+        raise No("a line is listed twice")
+    mine = HAND.hand(work)
+    gone = [n for n in core + extra if hand_cut(rows[n - 1], mine["cuts"])]
+    if gone:
+        raise No("the user cut line(s) %s by hand: leave them out" % ", ".join(map(str, gone)))
+    hook, point, ending = picked
+    need = HAND.length(ranges(words, rows, core, mine))
+    if most and need > most:
+        raise No("hook, point and ending alone take %.1f s, over %g s: use fewer lines" % (need, most))
+    old = load(video)
+    store(video, {"state": "waiting", "at": time.time(), "about": about, "for": who, "takeaway": take, "max": most,
+                  "lines": {k: p for (k, _, _), p in zip(PARTS, picked)}, "extra": extra, "questions": old.get("questions", 0),
+                  "shape": {k: [rows[n - 1]["text"] for n in p] for (k, _, _), p in zip(PARTS, picked)}})
+    es = spanish()
+    answer = ("Tu tarjeta de historia está lista. Toca Sí, es eso, o Arreglarla." if es
+              else "Your story card is ready. Tap Yes, that's it, or Fix it.")
+    talk.main(["reply" if askchat.waiting(video) else "say", video, answer])     # the app shows the card at once
+    print("ok: the card is in the app and they have been told. Core length %.1f s. END YOUR TURN now: no other command, "
+          "no summary. Wait for \"Story card for %s: ...\"." % (need, video))
+
+
+def make_cut(video, app=False):
+    server, work, words, rows = material(video)
+    card = load(video)
+    if card.get("state") not in ("yes", "done"):
+        raise No("the user has not said yes to the story card yet")
+    if server.livejob.live_job():
+        raise No("the video is being made right now")
+    mine = HAND.hand(work)
+    cuts_file = os.path.join(work, "cuts.json")
+    info = jobs.read(cuts_file, {}) or {}
+    duration = float(info.get("duration") or words[-1]["end"] + 0.5)
+    old = edit.kept(work, duration)
+    style = jobs.read(os.path.join(jobs.KIT, "style.json"), {}) or {}
+    fillers = (style.get("cut") or {}).get("cut_fillers", True)
+    core = [n for k, _, _ in PARTS for n in card["lines"][k]]
+    most, used = card.get("max"), list(core)
+    extra = [n for n in card.get("extra", []) if not hand_cut(rows[n - 1], mine["cuts"])]
+    held = 0.0                                              # freeze frames add time in the finished video
+    fx = HAND.read(HAND.files(work).get("fx")) or {}
+    held = sum(x[1] for x in fx.get("freezes") or []) / edit.FPS
+    for n in extra:                                         # most important first, while there is room
+        if not most or HAND.length(ranges(words, rows, playing(card["lines"], used + [n]), mine, fillers)) + held <= most:
+            used.append(n)
+    order = playing(card["lines"], used)
+    new = ranges(words, rows, order, mine, fillers)
+    if most:                                                # the limit is a target: keep the quiet around each line (throws, reactions) while it fits
+        for pad in reversed(PADS[1:]):
+            wide = ranges(words, rows, order, mine, fillers, pad)
+            if HAND.length(wide) + held <= most * 0.97:
+                new = wide
+                break
+    else:
+        new = ranges(words, rows, order, mine, fillers, PADS[1])
+    if not new:
+        raise No("nothing would be left")
+    if most and HAND.length(new) > most + 0.05:
+        raise No("the cut is %.1f s, over %g s (parts they brought back count too)" % (HAND.length(new), most))
+
+    def apply():
+        if old:
+            HAND.retime_files(work, old, new, HAND.files(work))
+        HAND.write(HAND.files(work)["keep"], new)
+        HAND.write(cuts_file, dict(info, duration=duration, keep=new, new_duration=round(HAND.length(new), 3),
+                                   cuts=HAND.gaps(new)))
+    count = lambda: len((edit.view(work, duration, {"waiting": False}, False) or {}).get("blocks") or []) if old else 0
+    before = count()
+    HAND.record(work, apply)
+    view = edit.view(work, duration, {"waiting": False}, False)
+    clock = lambda t: "%d:%02d" % (t // 60, t % 60)
+    part = {n: name for k, name, _ in PARTS for n in card["lines"][k]}
+    steps = [{"time": "%s-%s" % (clock(rows[n - 1]["a"]), clock(rows[n - 1]["b"] + 0.99)), "layer": "cut",
+              "text": "%s: %s" % (part.get(n, "Also kept"), rows[n - 1]["text"])} for n in order]
+    plan = server.read_json(server.PLAN, {})
+    if plan.get("video") == video or not plan.get("waiting"):
+        server.write_json(server.PLAN, {"video": video, "title": card["about"], "summary": "Cut to your story: %s" % card["takeaway"],
+                                        "steps": steps, "waiting": True, "app_cuts": True, "hand_cuts": mine["cuts"],
+                                        "user_edits": time.strftime("%Y-%m-%dT%H:%M:%S")})
+    store(video, dict(card, state="done", used=sorted(used)))
+    if app:                                                 # the user's tap made it: they hear it at once, the editor later
+        HAND.tag(work, "tapped Yes on the story card, and the app made that cut (%.1f s)" % view["length"])
+        left = len([n for n in card.get("extra", []) if n not in used])
+        es = spanish()
+        how = ("mantiene tu orden de las partes" if es else "keeps your clip order") if mine["order"] else \
+              ("empieza con tu gancho" if es else "opens on your hook")
+        talk.main(["reply", video, ("Listo: el corte dura %d s y %s. Los efectos se movieron con sus partes."
+                                    if es else "Done: the cut is %d seconds and %s. Your effects moved with their clips.")
+                   % (round(view["length"]), how) + (" " + ("%d líneas no cupieron." if spanish() else "%d extra lines did not fit.") % left if left else "")])
+    over = [n for n in extra if n not in used]
+    print("DONE: %.1f s (%s). The app shows it; Undo there takes it back." % (view["length"], "limit %g s" % most if most else "no limit"))
+    if mine["order"]:
+        print("  THEIR HAND ORDER was kept (it wins over the story order): say so, do not try to change it")
+    else:
+        print("  plays in this order (opens on the hook):")
+    for n in sorted(used, key=lambda n: edit.HAND.to_base(new, rows[n - 1]["a"] + 0.05)):
+        print("  kept  %2d %s: %s" % (n, part.get(n, "extra"), rows[n - 1]["text"]))
+    print("  left out to fit: %s" % (", ".join(map(str, over)) or "none"))
+    print("  left out as off the story: %s" % (", ".join(str(n) for n in range(1, len(rows) + 1) if n not in used and n not in over) or "none"))
+    if old:
+        print("  effects and sounds: %d before, %d on the new cut (those on removed parts are gone)" % (before, len(view.get("blocks") or [])))
+
+
+def main(argv):
+    most = None
+    if "--max" in argv:
+        i = argv.index("--max")
+        try:
+            most, argv = float(argv[i + 1]), argv[:i] + argv[i + 2:]
+        except (ValueError, IndexError):
+            print(__doc__)
+            return 2
+    if len(argv) < 2 or argv[0] not in ("read", "ask", "card", "cut", "why"):
+        print(__doc__)
+        return 2
+    do, video, args = argv[0], argv[1], argv[2:]
+    app = "--app" in args
+    args = [a for a in args if a != "--app"]
+    try:
+        if do == "read":
+            server, work, words, rows = material(video)
+            mine = HAND.hand(work)
+            asked = ((learn.packs.choices().get("videos") or {}).get(video) or {}).get("ask")
+            print("Asked when the video was started: %s" % (asked or "nothing"))
+            if mine["order"]:
+                print("They arranged the clips by hand: their order stays.")
+            print("What they changed before (their style pack's notes; follow them):")
+            print("\n".join(learn.for_video(video)) or "- nothing yet")
+            print("Transcript, %d lines (number, start, seconds, words):" % len(rows))
+            for n, r in enumerate(rows, 1):
+                print("%3d %6.1f %4.1fs %s%s" % (n, r["a"], r["b"] - r["a"], "[THEY CUT THIS, do not use] " if hand_cut(r, mine["cuts"]) else "", r["text"]))
+        elif do == "ask":
+            if len(args) < 3:
+                raise No("a question needs at least two choices")
+            card = load(video)
+            asked = 0 if card.get("state") in ("done",) else card.get("questions", 0)
+            if asked >= 2:
+                raise No("2 questions already: make your best guess and write the card")
+            if talk.main(["ask", video, args[0]] + ["%s=%s" % (c, c) for c in args[1:4]]):
+                raise No("the question did not go through")
+            store(video, dict(card, state="asking", questions=asked + 1, at=time.time()))
+            print("STOP and wait for the answer.")
+        elif do == "card":
+            make_card(video, args, most)
+        elif do == "cut":
+            make_cut(video, app)
+        else:
+            if not args or not learn.why(video, args[0]):
+                raise No("there is no change of theirs to add a reason to")
+            print("ok")
+    except (No, ValueError, OSError, KeyError, IndexError, TypeError) as e:
+        print("NOT DONE: %s" % e)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

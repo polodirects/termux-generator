@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.16",
+ "version": "1.63.17",
  "about": {
-  "en": "Story card Yes now makes the cut instantly without the AI. Picked clips have Mute, Louder and Softer buttons.",
-  "es": "El Sí de la tarjeta de historia hace el corte al instante sin la IA. Las partes elegidas tienen Silenciar, Más fuerte y Más suave."
+  "en": "Voice-over now works right on your project, no export needed first. It makes a quick cut to record over, then makes the finished video.",
+  "es": "La voz en off ahora funciona directo en tu proyecto, sin exportar antes. Hace un corte rápido para grabar encima y luego crea el video final."
  },
- "file": "pocket-editor-kit-1.63.16.tar.gz",
- "sha256": "3b8eb5daf0850241f5b3739ed7feffd45229afc319052c1e0627b8b405100100",
- "size": 537928
+ "file": "pocket-editor-kit-1.63.17.tar.gz",
+ "sha256": "346bd6c4a2b0c75a2cc0911fe348e8a4a2530e77abdf7eb2a2ea05b5a890e03c",
+ "size": 538810
 }

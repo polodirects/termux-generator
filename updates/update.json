@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.62.7",
+ "version": "1.62.8",
  "about": {
-  "en": "Unpaused mic files now cover every clip inside them, and the join result says how many clips had a mic on.",
-  "es": "Los archivos de mic sin pausas ahora cubren todos los clips dentro, y el resultado dice cuantos clips tenian mic."
+  "en": "A mic file with no voice matches is now still placed by its own start time.",
+  "es": "Un archivo de mic sin voz ahora tambien se coloca por su hora de inicio."
  },
- "file": "pocket-editor-kit-1.62.7.tar.gz",
- "sha256": "c584a520d965c32ef3a3322b55ad0a3964ef3efe565a9009c8f082d513feb1af",
- "size": 509381
+ "file": "pocket-editor-kit-1.62.8.tar.gz",
+ "sha256": "0d97621745e2cdfcbdab7201633136418fbeb3631ce6ba65f5519eeed6e1f935",
+ "size": 509489
 }

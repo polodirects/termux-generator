@@ -782,6 +782,7 @@ function drawSettings(){
       [P("APP","APP"), [
         ["sounds", P("Free sounds and music","Sonidos y música gratis"), P("Open","Abrir")],
         ["backup", P("Save a copy of my work","Guardar copia de mi trabajo"), P("Open","Abrir")],
+        ["devlink", P("Developer link (beta)","Enlace de desarrollador (beta)"), P("Open","Abrir")],
         ["update", P("Check for updates","Buscar actualizaciones"), UPD ? "v" + UPD.version : ""]]],
       [P("ACCOUNT","CUENTA"), [
         ["plan", P("Claude plan","Plan de Claude"), "Pro"],
@@ -846,6 +847,31 @@ function soundsSheet(){
     bubble(P("Download a file there, then tell the editor which one to use. Each site has its own rules: use the sounds in your videos, and don't hand them out to other people.",
       "Descarga un archivo allí y dile al editor cuál usar. Cada sitio tiene sus reglas: usa los sonidos en tus videos y no los repartas a otras personas."))
     + links.map(function(l){ return '<a href="' + l[1] + '" target="_blank" rel="noopener" style="min-height: 56px; flex-shrink: 0; border-radius: 999px; border: 1px solid #2E3438; color: #F2F3F5; font: 700 16px Inter, sans-serif; display: flex; align-items: center; justify-content: center; text-decoration: none;">' + l[0] + '</a>'; }).join(""));
+}
+function devlinkSheet(){
+  var BTN = 'min-height: 56px; flex-shrink: 0; border-radius: 999px; font: 700 16px Inter, sans-serif; cursor: pointer; ';
+  var FLD = 'min-height: 52px; flex-shrink: 0; border-radius: 14px; border: 1px solid #2E3438; background: #121416; color: #F2F3F5; padding: 0 14px; font: 500 16px Inter, sans-serif; ';
+  sheetOpen(P("Developer link (beta)","Enlace de desarrollador (beta)"),
+    bubble(P("Loading…","Cargando…"), "dlmsg")
+    + '<input id="dlrepo" placeholder="owner/repo" autocapitalize="off" autocomplete="off" style="' + FLD + '">'
+    + '<input id="dltok" type="password" placeholder="token" autocapitalize="off" autocomplete="off" style="' + FLD + '">'
+    + '<button id="dlsave" style="' + BTN + 'border: 0; background: #2FB58A; color: #06140F;">' + P("Save and turn on","Guardar y encender") + '</button>'
+    + '<button id="dloff" hidden style="' + BTN + 'border: 1px solid #2E3438; background: transparent; color: #F2F3F5;">' + P("Turn off","Apagar") + '</button>');
+  function show(d){
+    $("dlmsg").textContent = d && d.on ? P("On. Sending to ","Encendido. Enviando a ") + d.repo : P("Off. Only for the developer during the beta.","Apagado. Solo para el desarrollador durante la beta.");
+    $("dloff").hidden = !(d && d.on);
+    if(d && d.on){ $("dltok").value = ""; $("dlrepo").value = d.repo; }
+  }
+  function post(b){
+    return fetch("/api/devlink", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(b)}).then(function(r){ return r.json(); });
+  }
+  fetch("/api/devlink").then(function(r){ return r.json(); }).then(show).catch(function(){ $("dlmsg").textContent = P("Could not load.","No se pudo cargar."); });
+  $("dlsave").onclick = function(){
+    $("dlmsg").textContent = P("Checking…","Revisando…");
+    post({repo: $("dlrepo").value, token: $("dltok").value}).then(function(d){ if(d.ok) show(d); else $("dlmsg").textContent = d.message || P("Did not work.","No funcionó."); })
+      .catch(function(){ $("dlmsg").textContent = P("Did not work.","No funcionó."); });
+  };
+  $("dloff").onclick = function(){ post({remove: true}).then(show); };
 }
 function backupSheet(){
   var BTN = 'min-height: 56px; flex-shrink: 0; border-radius: 999px; font: 700 16px Inter, sans-serif; cursor: pointer; ';
@@ -987,6 +1013,7 @@ $("settings").onclick = function(e){
     else if(k === "phone") phoneSheet();
     else if(k === "errlog") errorLogSheet();
     else if(k === "sounds") soundsSheet();
+    else if(k === "devlink") devlinkSheet();
     else if(k === "backup") backupSheet();
   }
   else if(what === "kind" || what === "anykind"){

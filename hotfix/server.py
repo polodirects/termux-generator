@@ -1350,6 +1350,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/home":
             return self.send_json(home_info())
 
+        if path == "/api/devlink":
+            try:
+                import devlink
+                return self.send_json(devlink.info())
+            except ImportError:
+                return self.send_json({"on": False, "repo": "", "log": "", "missing": True})
         if path == "/api/update":
             return self.send_json(update_info())
         if path == "/api/job":
@@ -1647,7 +1653,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.unlocked():
             return self.locked_out()
 
-        if path in ("/api/setup", "/api/settings", "/api/help", "/api/start-edit", "/api/pick/find", "/api/chat", "/api/say", "/api/request/undo", "/api/request/cancel", "/api/effects/use", "/api/check", "/api/manual", "/api/manual/help", "/api/refs/delete", "/api/projects/delete", "/api/export", "/api/answer", "/api/story", "/api/learn", "/api/gap", "/api/hand", "/api/happy", "/api/retry", "/api/task/cancel", "/api/box", "/api/open-video", "/api/video-path", "/api/clientlog", "/api/plan/rule", "/api/packs", "/api/model", "/api/mic-match", "/api/timeline", "/api/voiceover", "/api/login/start", "/api/login/code", "/api/onboard/done", "/api/onboard/open", "/api/update/check", "/api/update/apply", "/api/backup", "/api/words/redo") or path.startswith("/api/clean/"):
+        if path in ("/api/setup", "/api/settings", "/api/help", "/api/start-edit", "/api/pick/find", "/api/chat", "/api/say", "/api/request/undo", "/api/request/cancel", "/api/effects/use", "/api/check", "/api/manual", "/api/manual/help", "/api/refs/delete", "/api/projects/delete", "/api/export", "/api/answer", "/api/story", "/api/learn", "/api/gap", "/api/hand", "/api/happy", "/api/retry", "/api/task/cancel", "/api/box", "/api/open-video", "/api/video-path", "/api/clientlog", "/api/plan/rule", "/api/packs", "/api/model", "/api/mic-match", "/api/timeline", "/api/voiceover", "/api/devlink", "/api/login/start", "/api/login/code", "/api/onboard/done", "/api/onboard/open", "/api/update/check", "/api/update/apply", "/api/backup", "/api/words/redo") or path.startswith("/api/clean/"):
             if not self.from_the_panel() or not isinstance(body, dict):
                 return self.send_json({"error": "not allowed"}, 403)
 
@@ -1938,6 +1944,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"error": "busy"}, 409)
             return self.send_json({"ok": True})
 
+        if path == "/api/devlink":                          # beta only: save or remove the dev link's repo and token
+            try:
+                import devlink
+            except ImportError:
+                return self.send_json({"ok": False, "message": "Not in this version."})
+            if body.get("remove"):
+                return self.send_json(devlink.remove())
+            return self.send_json(devlink.save(body.get("repo") or "", body.get("token") or ""))
         if path == "/api/voiceover":                        # one voice-over edit, or "make the video"
             video, op = str(body.get("video") or ""), str(body.get("op") or "")
             args = body.get("args") if isinstance(body.get("args"), list) else []

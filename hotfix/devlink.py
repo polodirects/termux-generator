@@ -164,8 +164,50 @@ def loop():
         time.sleep(EVERY)
 
 
+_running = []
+
+
 def start():
-    if _cfg() is None:
+    if _cfg() is None or _running:
         return False
+    _running.append(1)
     threading.Thread(target=loop, daemon=True).start()
     return True
+
+
+def info():
+    c = _cfg()
+    return {"on": bool(c), "repo": c["repo"] if c else "", "log": _tail(LOG, 800)}
+
+
+def save(repo, token):
+    """Check the repo and token really work, then keep them and start."""
+    repo, token = str(repo).strip(), str(token).strip()
+    if not repo or "/" not in repo or not token or any(ch.isspace() for ch in repo + token):
+        return {"ok": False, "message": "Repo name or token looks wrong."}
+    c = {"repo": repo, "token": token}
+    try:
+        _put(c, "status/hello.json", json.dumps({"time": time.strftime("%F %T"), "version": config.VERSION}), "hello")
+    except urllib.error.HTTPError as e:
+        return {"ok": False, "message": "GitHub said no (%s). Check the token has Contents: Read and write for this repo." % e.code}
+    except Exception as e:
+        return {"ok": False, "message": "Could not reach GitHub: %s" % type(e).__name__}
+    os.makedirs(os.path.dirname(CFG), exist_ok=True)
+    with open(CFG, "w") as f:
+        json.dump(c, f)
+    try:
+        os.chmod(CFG, 0o600)
+    except OSError:
+        pass
+    _log("saved from the app")
+    start()
+    return dict(info(), ok=True)
+
+
+def remove():
+    try:
+        os.remove(CFG)
+    except OSError:
+        pass
+    _log("removed from the app")
+    return dict(info(), ok=True)

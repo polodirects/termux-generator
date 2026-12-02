@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.14",
+ "version": "1.63.15",
  "about": {
-  "en": "Export always works now, even after your video was made.",
-  "es": "Exportar siempre funciona ahora, incluso después de hacer tu video."
+  "en": "Export now renders your edits right away without using the AI, so it is faster and uses far fewer tokens.",
+  "es": "Exportar ahora renderiza tus cambios al instante sin usar la IA: es más rápido y gasta muchos menos tokens."
  },
- "file": "pocket-editor-kit-1.63.14.tar.gz",
- "sha256": "320a01cade076ef87be44b80bdad34d8829b0088458217a615b24554767c61df",
- "size": 535765
+ "file": "pocket-editor-kit-1.63.15.tar.gz",
+ "sha256": "60eb8a3684660a416030d52734a45e00d3ce828d62eec422c76ec1e133937011",
+ "size": 536811
 }

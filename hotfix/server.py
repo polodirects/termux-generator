@@ -43,6 +43,7 @@ import userfonts  # noqa: E402
 import box  # noqa: E402
 import micmatch  # noqa: E402
 import timeline  # noqa: E402
+import voiceover  # noqa: E402
 
 import chat  # noqa: E402
 import runner  # noqa: E402
@@ -190,6 +191,30 @@ def videos_with_paths():
     for v in out:
         v["path"] = os.path.join(FINALS if v["folder"] == "final" else MOVIES, v["file"])
     return out
+
+
+VOMIX = {}                      # video key -> how the voice-over mix is going
+
+
+def vo_base(key):
+    """The newest finished video of this name that is not itself a voice-over mix."""
+    for v in videos_with_paths():
+        if v["key"] == key and os.path.isfile(v["path"]):
+            return {"file": v["file"], "path": v["path"], "url": v["url"]}
+    return None
+
+
+def vo_mix(key):
+    try:
+        base = vo_base(key)
+        out = os.path.join(config.MOVIES, os.path.splitext(os.path.basename(base["path"]))[0] + " voice-over.mp4")
+        out = voiceover.cmd_mix(key, out)
+        VOMIX[key] = {"running": False, "file": os.path.basename(out), "url": "/video/" + urllib.parse.quote(os.path.basename(out)),
+                      "key": os.path.splitext(os.path.basename(out))[0]}
+    except voiceover.Fail as e:
+        VOMIX[key] = {"running": False, "error": str(e).split("\n")[0]}
+    except Exception:
+        VOMIX[key] = {"running": False, "error": "I couldn't put the voice-over on the video."}
 
 
 def inbox_files():
@@ -1529,6 +1554,29 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_file(p)
             return self.send_text("not found")
 
+        if path == "/api/voiceover":                         # the Voice-over screen: takes, waveforms, how the original sound is
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            video = (q.get("video") or [""])[0]
+            if not SAFE_NAME.match(video):
+                return self.send_json({"error": "bad video"}, 400)
+            try:
+                d = voiceover.ui_state(video)
+            except Exception:
+                return self.send_json({"ok": False, "message": "I couldn't open the voice-over."})
+            d["ok"] = True
+            d["base"] = vo_base(video)
+            d["mix"] = VOMIX.get(video) or {}
+            return self.send_json(d)
+
+        if path == "/api/voiceover/audio":                   # one recording, so the screen can play it (only a file a take uses)
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            video, take = (q.get("video") or [""])[0], (q.get("take") or [""])[0]
+            if SAFE_NAME.match(video):
+                for t in voiceover.load(video)["takes"]:
+                    if str(t["id"]) == take and os.path.isfile(t["file"]):
+                        return self.send_file(t["file"])
+            return self.send_text("not found")
+
         if path.startswith("/video/"):
             p = safe_join(MOVIES, path[len("/video/"):])
             if p and os.path.isfile(p):
@@ -1552,7 +1600,41 @@ class Handler(BaseHTTPRequestHandler):
         return (host in local and (not origin or urllib.parse.urlparse(origin).hostname in local)
                 and (self.headers.get("Content-Type") or "").startswith("application/json"))
 
+    def voiceover_upload(self):
+        """The recorder in the panel sends the sound as it was recorded; it is kept next to the video's work files."""
+        if not self.unlocked():
+            return self.locked_out()
+        local = ("localhost", "127.0.0.1")
+        host = urllib.parse.urlparse("//" + (self.headers.get("Host") or "")).hostname
+        origin = self.headers.get("Origin")
+        if not (host in local and (not origin or urllib.parse.urlparse(origin).hostname in local) and self.headers.get("X-PE-Upload")):
+            return self.send_json({"error": "not allowed"}, 403)           # the custom header cannot be sent by another web page
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        video = (q.get("video") or [""])[0]
+        n = int(self.headers.get("Content-Length") or 0)
+        if not video or not SAFE_NAME.match(video) or n <= 0 or n > 300 * 1024 * 1024:
+            return self.send_json({"ok": False, "why": "bad", "message": "I couldn't save that recording."}, 400)
+        ctype = (self.headers.get("Content-Type") or "").lower()
+        ext = ".m4a" if "mp4" in ctype else ".ogg" if "ogg" in ctype else ".webm"
+        folder = os.path.join(config.HOME, "work", video, "voiceover")
+        os.makedirs(folder, exist_ok=True)
+        dest = os.path.join(folder, "take-%d%s" % (int(time.time()), ext))
+        left = n
+        with open(dest, "wb") as f:
+            while left > 0:
+                chunk = self.rfile.read(min(1 << 20, left))
+                if not chunk:
+                    break
+                f.write(chunk)
+                left -= len(chunk)
+        if left:
+            os.remove(dest)
+            return self.send_json({"ok": False, "why": "cut", "message": "The recording was cut off. Try again."}, 400)
+        self.send_json({"ok": True, "file": dest})
+
     def do_POST(self):
+        if urllib.parse.urlparse(self.path).path == "/api/voiceover/upload":      # a recording from the panel: raw sound, not JSON
+            return self.voiceover_upload()
         try:
             n = int(self.headers.get("Content-Length") or 0)
             if n > refs.MOST * refs.BIGGEST * 2:
@@ -1565,7 +1647,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.unlocked():
             return self.locked_out()
 
-        if path in ("/api/setup", "/api/settings", "/api/help", "/api/start-edit", "/api/pick/find", "/api/chat", "/api/say", "/api/request/undo", "/api/request/cancel", "/api/effects/use", "/api/check", "/api/manual", "/api/manual/help", "/api/refs/delete", "/api/projects/delete", "/api/export", "/api/answer", "/api/story", "/api/learn", "/api/gap", "/api/hand", "/api/happy", "/api/retry", "/api/task/cancel", "/api/box", "/api/open-video", "/api/video-path", "/api/clientlog", "/api/plan/rule", "/api/packs", "/api/model", "/api/mic-match", "/api/timeline", "/api/login/start", "/api/login/code", "/api/onboard/done", "/api/onboard/open", "/api/update/check", "/api/update/apply", "/api/backup", "/api/words/redo") or path.startswith("/api/clean/"):
+        if path in ("/api/setup", "/api/settings", "/api/help", "/api/start-edit", "/api/pick/find", "/api/chat", "/api/say", "/api/request/undo", "/api/request/cancel", "/api/effects/use", "/api/check", "/api/manual", "/api/manual/help", "/api/refs/delete", "/api/projects/delete", "/api/export", "/api/answer", "/api/story", "/api/learn", "/api/gap", "/api/hand", "/api/happy", "/api/retry", "/api/task/cancel", "/api/box", "/api/open-video", "/api/video-path", "/api/clientlog", "/api/plan/rule", "/api/packs", "/api/model", "/api/mic-match", "/api/timeline", "/api/voiceover", "/api/login/start", "/api/login/code", "/api/onboard/done", "/api/onboard/open", "/api/update/check", "/api/update/apply", "/api/backup", "/api/words/redo") or path.startswith("/api/clean/"):
             if not self.from_the_panel() or not isinstance(body, dict):
                 return self.send_json({"error": "not allowed"}, 403)
 
@@ -1851,6 +1933,36 @@ class Handler(BaseHTTPRequestHandler):
             if not timeline.start(paths, bg, config.MOVIES, os.path.join(config.HOME, "timeline-work"), vids, mics, bool(body.get("picked"))):
                 return self.send_json({"error": "busy"}, 409)
             return self.send_json({"ok": True})
+
+        if path == "/api/voiceover":                        # one voice-over edit, or "make the video"
+            video, op = str(body.get("video") or ""), str(body.get("op") or "")
+            args = body.get("args") if isinstance(body.get("args"), list) else []
+            if not SAFE_NAME.match(video):
+                return self.send_json({"ok": False, "message": "I couldn't open this video."}, 400)
+            if op == "mix":
+                base = vo_base(video)
+                if not base:
+                    return self.send_json({"ok": False, "message": "I can't find the video."})
+                if (VOMIX.get(video) or {}).get("running"):
+                    return self.send_json({"ok": False, "message": "Already making it."})
+                VOMIX[video] = {"running": True}
+                threading.Thread(target=vo_mix, args=(video,), daemon=True).start()
+                return self.send_json({"ok": True, "message": "Making your video."})
+            try:
+                if op == "add":
+                    base = vo_base(video)
+                    f = str(args[0]) if args else ""
+                    folder = os.path.realpath(os.path.join(config.HOME, "work", video, "voiceover"))
+                    if not base or not os.path.realpath(f).startswith(folder + os.sep):
+                        return self.send_json({"ok": False, "message": "I can't use that file."})
+                    name = str(args[1]) if len(args) > 1 and args[1] else None
+                    args = [base["path"], f, name, float(args[2]) if len(args) > 2 and args[2] else 0.0]
+                msg = voiceover.run_op(video, op, args)
+            except voiceover.Fail as e:
+                return self.send_json({"ok": False, "message": str(e)})
+            except (IndexError, ValueError, TypeError):
+                return self.send_json({"ok": False, "message": "That didn't work. Try again."})
+            return self.send_json({"ok": True, "message": msg})
 
         if path == "/api/mic-match":
             vids = [{"path": str(v.get("path") or ""), "date": float(v.get("date") or 0)} for v in (body.get("videos") or [])[:200] if isinstance(v, dict)]

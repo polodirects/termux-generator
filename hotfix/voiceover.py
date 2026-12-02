@@ -445,6 +445,67 @@ def cmd_mix(project, out=None):
     return out
 
 
+# ---------------------------------------------------------------- what the panel shows
+
+def peaks(path, n=180):
+    """n loudness bars (0-100) across a recording; the panel draws them as the waveform."""
+    from array import array
+    r = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vn", "-ac", "1", "-ar", "4000", "-f", "s16le", "-"],
+                       capture_output=True)
+    a = array("h")
+    a.frombytes(r.stdout[:len(r.stdout) // 2 * 2])
+    if not a:
+        return [0] * n
+    step = max(1, len(a) // n)
+    bars = [max(abs(x) for x in a[i:i + step]) for i in range(0, step * n, step) if a[i:i + step]]
+    top = max(bars) or 1
+    return [round(100 * b / top) for b in bars]
+
+
+def _peaks_cached(project, t):
+    f = os.path.join(work_dir(project), "vo-peaks.json")
+    try:
+        with open(f) as fh:
+            cache = json.load(fh)
+    except (OSError, ValueError):
+        cache = {}
+    try:
+        stamp = "%s|%d" % (t["file"], os.path.getmtime(t["file"]))
+    except OSError:
+        return []
+    if stamp not in cache:
+        cache = {stamp: peaks(t["file"])}
+        with open(f, "w") as fh:
+            json.dump(cache, fh)
+    return cache[stamp]
+
+
+def ui_state(project):
+    """Everything the Voice-over screen draws, for one video."""
+    st = load(project)
+    takes = []
+    for t in st["takes"]:
+        a, b = interval(t)
+        takes.append({"id": t["id"], "name": t["name"], "dur": t["dur"], "start": t["start"], "end": b, "length": length(t),
+                      "trim_in": t["trim_in"], "trim_out": t["trim_out"], "cuts": t["cuts"], "gain": t["gain"],
+                      "fade": t["fade"], "clean": t["clean"], "missing": not os.path.exists(t["file"]),
+                      "peaks": _peaks_cached(project, t)})
+    return {"video": st["video"], "vdur": st["vdur"], "takes": takes, "original": st["original"],
+            "can_undo": bool(st["undo"]), "can_redo": bool(st["redo"])}
+
+
+def run_op(project, op, a):
+    """One edit from the panel. Returns the sentence to show."""
+    ops = {"cut": cmd_cut, "trim": cmd_trim, "autotrim": cmd_autotrim, "split": cmd_split, "move": cmd_move,
+           "gain": cmd_gain, "fade": cmd_fade, "clean": cmd_clean, "delete": cmd_delete, "rename": cmd_rename,
+           "original": cmd_original, "duck": cmd_duck, "undo": cmd_undo, "redo": cmd_redo}
+    if op == "add":
+        return cmd_add(project, *a)
+    if op not in ops:
+        raise Fail("I don't know that edit.")
+    return ops[op](project, *a)
+
+
 def main(argv):
     if len(argv) < 3:
         print(__doc__)

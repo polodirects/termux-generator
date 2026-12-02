@@ -1,0 +1,72 @@
+--- a/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
++++ b/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
+@@ -190,6 +190,12 @@
+         mWebView.addJavascriptInterface(new Bridge(), "PocketEditor");
+         // Without this, every "choose a file" button in the page (add pictures, browse for a video) does nothing in a WebView.
+         mWebView.setWebChromeClient(new WebChromeClient() {
++            // The voice-over recorder in the panel asks for the microphone: only the panel on this phone may have it.
++            @Override
++            public void onPermissionRequest(final android.webkit.PermissionRequest request) {
++                runOnUiThread(() -> askMic(request));
++            }
++
+             @Override
+             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                 if (mFileCallback != null) mFileCallback.onReceiveValue(null);
+@@ -503,9 +509,46 @@
+         }
+     }
+ 
++    /** The microphone for the panel's voice-over recorder. Android's own permission box shows the first time. */
++    private android.webkit.PermissionRequest mMicRequest;
++    private static final int REQ_MIC = 4713;
++
++    private void askMic(android.webkit.PermissionRequest request) {
++        String host = request.getOrigin() == null ? "" : request.getOrigin().getHost();
++        boolean local = "localhost".equals(host) || "127.0.0.1".equals(host);
++        boolean wantsMic = false;
++        for (String r : request.getResources()) {
++            if (android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) wantsMic = true;
++        }
++        if (!local || !wantsMic) {
++            request.deny();
++            return;
++        }
++        if (Build.VERSION.SDK_INT < 23 || checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
++                == android.content.pm.PackageManager.PERMISSION_GRANTED) {
++            request.grant(new String[]{android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE});
++            return;
++        }
++        if (mMicRequest != null) mMicRequest.deny();
++        mMicRequest = request;
++        requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, REQ_MIC);
++    }
++
+     @Override
+     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
++        if (requestCode == REQ_MIC) {
++            android.webkit.PermissionRequest pending = mMicRequest;
++            mMicRequest = null;
++            if (pending != null) {
++                if (grantResults.length > 0 && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
++                    pending.grant(new String[]{android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE});
++                } else {
++                    pending.deny();
++                }
++            }
++            return;
++        }
+         if (requestCode == PermissionUtils.REQUEST_GRANT_STORAGE_PERMISSION) {
+             requestStorageThenSetup(true);
+         }
+--- a/termux-app/app/src/main/AndroidManifest.xml
++++ b/termux-app/app/src/main/AndroidManifest.xml
+@@ -36,6 +36,7 @@
+     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+     <uses-permission android:name="android.permission.REORDER_TASKS" />
++    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+ 
+     <application

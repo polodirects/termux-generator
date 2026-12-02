@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.62.3",
+ "version": "1.62.4",
  "about": {
-  "en": "The mic match result now shows as soon as matching ends, while joining.",
-  "es": "El resultado del mic ahora aparece en cuanto termina de buscar, mientras une."
+  "en": "Found why the mic never matched: it ran without its tools. Fixed, and errors now show on screen.",
+  "es": "Se encontro por que el mic nunca coincidia: corria sin sus herramientas. Arreglado, y los errores ahora se ven."
  },
- "file": "pocket-editor-kit-1.62.3.tar.gz",
- "sha256": "8017ce111f04c029ddfdfef1939a42d4c851be443fb1d21f320d9bc45207828a",
- "size": 505466
+ "file": "pocket-editor-kit-1.62.4.tar.gz",
+ "sha256": "b81f8a7b868310acd4e912548933c7cc5f551b9b329ec300bb1f131060132835",
+ "size": 506391
 }

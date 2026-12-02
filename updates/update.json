@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.19",
+ "version": "1.63.20",
  "about": {
-  "en": "The voice-over recorder now tells you exactly why the microphone did not work.",
-  "es": "La grabadora de voz en off ahora dice exactamente por qué no funcionó el micrófono."
+  "en": "The recorder now opens the microphone the simple way first, which fixes it on phones that refuse the extra options.",
+  "es": "La grabadora ahora abre el micrófono de la forma simple primero, lo que lo arregla en teléfonos que rechazan las opciones extra."
  },
- "file": "pocket-editor-kit-1.63.19.tar.gz",
- "sha256": "fd7036105944501143289f2e291f6370f8c631d7a792411c9f9c1bfd57ae9282",
- "size": 541627
+ "file": "pocket-editor-kit-1.63.20.tar.gz",
+ "sha256": "223081e89b6834a9a1ffa7db3fb70ba93efbf63d6ecf1cbdc815c6786df1633a",
+ "size": 541758
 }

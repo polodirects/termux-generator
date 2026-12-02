@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.62.6",
+ "version": "1.62.7",
  "about": {
-  "en": "The mic now follows its own clock across pauses, so many more clips get the right mic sound.",
-  "es": "El mic ahora sigue su propio reloj a traves de las pausas, asi muchos mas clips toman el sonido correcto."
+  "en": "Unpaused mic files now cover every clip inside them, and the join result says how many clips had a mic on.",
+  "es": "Los archivos de mic sin pausas ahora cubren todos los clips dentro, y el resultado dice cuantos clips tenian mic."
  },
- "file": "pocket-editor-kit-1.62.6.tar.gz",
- "sha256": "d178d1864cfa3ada11f0f67acbb3baab382061e18d61f0aef2aa42396a9632b6",
- "size": 508988
+ "file": "pocket-editor-kit-1.62.7.tar.gz",
+ "sha256": "c584a520d965c32ef3a3322b55ad0a3964ef3efe565a9009c8f082d513feb1af",
+ "size": 509381
 }

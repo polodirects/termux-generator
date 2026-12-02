@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.7",
+ "version": "1.63.8",
  "about": {
-  "en": "Cuts now keep the throws and reactions around spoken lines, and fill the time you ask for.",
-  "es": "Los cortes ahora conservan los tiros y reacciones alrededor de lo que se dice, y usan el tiempo que pides."
+  "en": "The editor now finds throws, hits and reactions with no talking and keeps them in your cut.",
+  "es": "El editor ahora encuentra tiros, golpes y reacciones sin hablar y los conserva en tu corte."
  },
- "file": "pocket-editor-kit-1.63.7.tar.gz",
- "sha256": "543d750efb079ff453ff7680019a06ecc810d724428fe94e22b91d0d52027eb1",
- "size": 529340
+ "file": "pocket-editor-kit-1.63.8.tar.gz",
+ "sha256": "552f9ad65227f430cac290f454afa4ec5b7b55bd99d628947760e6b871176497",
+ "size": 533010
 }

@@ -1,5 +1,5 @@
 """Joins picked clips into one video, in the order given (shot order). No reframing: each clip is fitted
-inside a 1080x1920 frame, with a blurred copy of itself behind it ("blur") or black bars ("black").
+inside a 720x1280 frame, with a blurred copy of itself behind it ("blur") or black bars ("black").
 Before joining, the job can find each clip's mic by sound (micmatch.py). Each clip's sound comes from its matched mic
 or else its own phone audio. A clip that will not take its mic falls back to its own sound; a clip that will not
 encode at all is skipped and noted, so one bad file never ruins the join. Cancel stops it between clips.
@@ -10,7 +10,7 @@ import subprocess
 import threading
 import time
 
-W, H, FPS = 1080, 1920, 30
+W, H, FPS = 720, 1280, 30            # the joined timeline is a working copy: 720x1280 joins 2x faster than 1080x1920
 
 
 class Cancelled(Exception):
@@ -29,9 +29,9 @@ def _fit(bg):
     if bg == "black":
         return ("[0:v]scale={w}:{h}:force_original_aspect_ratio=decrease,setsar=1,"
                 "pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:black,fps={f},format=yuv420p[v]").format(w=W, h=H, f=FPS)
-    # the blurred copy is made small and scaled up: looks the same, costs a fraction on a phone
+    # the blurred copy is made tiny and scaled up: looks the same, costs a fraction on a phone
     return ("[0:v]split[a][b];"
-            "[a]scale=108:192:force_original_aspect_ratio=increase,crop=108:192,boxblur=4:2,scale={w}:{h},setsar=1[bg];"
+            "[a]scale=72:128:force_original_aspect_ratio=increase,crop=72:128,boxblur=3:2,scale={w}:{h},setsar=1[bg];"
             "[b]scale={w}:{h}:force_original_aspect_ratio=decrease,setsar=1[fg];"
             "[bg][fg]overlay=(W-w)/2:(H-h)/2,fps={f},format=yuv420p[v]").format(w=W, h=H, f=FPS)
 

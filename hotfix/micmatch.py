@@ -12,7 +12,10 @@ import time
 
 import config
 
-MAX_MICS = 40              # the mics closest in time to the clips; a phone has no time for hundreds
+MAX_MICS = 12              # the mics closest in time to the clips (when none were picked); a phone has no time for hundreds
+RATE = 20                  # loudness-shape values per second for the rough pass (sync.py uses 100; 20 is 5x cheaper)
+ROUGH_MIN = 1.25           # the rough pass must stand this far above the next best guess to be checked closely (GUESS)
+STRONG = 8.0               # a match this strong ends the search for that clip: no more mics are tried for it
 MIN_MIC_SECONDS = 10.0     # shorter files are sound effects, not a recording of the shoot
 MIN_CLIP_SECONDS = 2.0     # a clip with less sound than this cannot be matched by sound
 AGREE = 0.04               # the two slices of a clip must agree within this many seconds (about one frame)
@@ -38,17 +41,19 @@ def _quiet_load(sync, path):
 
 
 def _shape(sync, np, x):
-    hop = sync.SR // 100
+    hop = sync.SR // RATE
     e = np.log(np.abs(x[:len(x) // hop * hop]).reshape(-1, hop).mean(1) + 1e-4)
     return e - e.mean()
 
 
-def compare(sync, np, v, m):
-    """v, m: normalised 8 kHz samples. Returns (offset seconds, score) or None."""
+def compare(sync, np, v, vshape, m, mshape):
+    """v, m: normalised 8 kHz samples; vshape, mshape: their loudness shapes. Returns (offset seconds, score) or None."""
     SR = sync.SR
     vdur, mdur = len(v) / SR, len(m) / SR
-    lag, _ = sync.correlate(_shape(sync, np, v), _shape(sync, np, m), min(sync.MIN_OVERLAP, vdur) * 100)
-    rough = lag / 100
+    lag, rratio = sync.correlate(vshape, mshape, min(sync.MIN_OVERLAP, vdur) * RATE)
+    if rratio < ROUGH_MIN:
+        return None
+    rough = lag / RATE
     first, last = max(0.0, -rough), min(vdur, mdur - rough)
     span = last - first
     if span < min(MIN_CLIP_SECONDS, vdur * 0.8):
@@ -79,8 +84,8 @@ def load():
         return {}
 
 
-def run(videos, mics, progress=None, cancelled=None):
-    """videos [{path,date}], mics [{path,date,length}]. Returns {video path: {mic, offset, ratio, how}}."""
+def run(videos, mics, progress=None, cancelled=None, picked=False):
+    """videos [{path,date}], mics [{path,date,length}]; picked=True: the user chose these mics, try them all. Returns {video path: {mic, offset, ratio, how}}."""
     import numpy as np
     sync = _sync()
     results = load()
@@ -89,25 +94,34 @@ def run(videos, mics, progress=None, cancelled=None):
         results[p] = {"mic": None, "how": "time"}
     mid = sorted(v.get("date") or 0 for v in videos)[len(videos) // 2] if videos else 0
     mics = [m for m in mics if not m.get("length") or m["length"] >= MIN_MIC_SECONDS]
-    mics = sorted(mics, key=lambda m: abs((m.get("date") or 0) - mid))[:MAX_MICS]
+    mics = sorted(mics, key=lambda m: abs((m.get("date") or 0) - mid))
+    if not picked:
+        mics = mics[:MAX_MICS]
     with LOCK:
         STATE.update(total=len(mics), done=0, note=None if mics else "no mics")
-    clips = {}
+    clips, shapes = {}, {}
     for v in videos:
         x = _quiet_load(sync, v["path"])
         if x is not None and len(x) / sync.SR >= MIN_CLIP_SECONDS:
             clips[v["path"]] = x
+            shapes[v["path"]] = _shape(sync, np, x)
     best = {}
     for k, m in enumerate(mics):
         if cancelled and cancelled():
             break
+        todo = [p for p in clips if best.get(p, (0, 0, 0))[2] < STRONG]
+        if not todo:                              # every clip has a strong match: the other mics are not needed
+            if progress:
+                progress(len(mics), len(mics))
+            break
         mx = _quiet_load(sync, m["path"])
         if mx is not None and len(mx) / sync.SR >= MIN_MIC_SECONDS:
-            for p, vx in clips.items():
+            ms = _shape(sync, np, mx)
+            for p in todo:
                 if cancelled and cancelled():
                     break
                 try:
-                    hit = compare(sync, np, vx, mx)
+                    hit = compare(sync, np, clips[p], shapes[p], mx, ms)
                 except Exception as e:           # one bad pair never stops the rest
                     hit = None
                     with LOCK:

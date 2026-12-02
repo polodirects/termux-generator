@@ -1533,7 +1533,7 @@ function joinBody(){
   return {videos: PK.videos.map(function(f){ return f.path; }),
     clips: PK.videos.map(function(f){ return {path: f.path, date: f.date || 0}; }),
     mics: pool.map(function(m){ return {path: m.path, date: m.date || 0, length: m.length || 0}; }),
-    bg: PK.bars || "blur"};
+    picked: !!(PK.mics && PK.mics.length), bg: PK.bars || "blur"};
 }
 function joinClips(){ runJoin(null); }
 /* the full-screen "working" view for the join: matching the mics, then joining; plain words, a Stop, and a retry */
@@ -1563,13 +1563,13 @@ function joinDraw(st, ctx){
     : done ? P("Your clips are joined", "Tus clips están unidos") : match ? P("Matching your mic sound", "Buscando tu sonido de mic") : P("Joining your clips", "Uniendo tus clips");
   var sub = clock(st.elapsed || 0) + P(" so far", " hasta ahora");
   if(running && !match && st.done > 0 && st.join_elapsed){ var left = Math.max(1, Math.round(st.join_elapsed / st.done * (st.count - st.done) / 60)); sub += P(" · about " + left + " min left", " · unos " + left + " min restantes"); }
-  if(running && st.count) sub += " · " + st.done + " / " + st.count + (match ? P(" mics", " mics") : P(" clips", " clips"));
+  if(running && st.count) sub += " · " + st.done + " / " + st.count + (match ? P(" mics checked", " mics revisados") : P(" clips", " clips"));
   if(failed) sub = st.error === "stopped" ? P("Nothing was saved.", "No se guardó nada.") : P("I couldn't finish joining. Tap Try again.", "No pude terminar de unir. Toca Intentar otra vez.") + " (" + st.error + ")";
   if(done) sub = P("Saved in Movies · ", "Guardado en Movies · ") + clock(st.total || 0) + (st.matched ? P(" · mic synced on " + st.matched + " clips", " · mic sincronizado en " + st.matched + " clips") : "");
   $("jsub").textContent = sub;
   $("jstay").hidden = !running; $("jstay").textContent = P("Stay on this screen until it's done. If you leave, come back and it will continue.", "Quédate en esta pantalla hasta que termine. Si sales, regresa y seguirá.");
   var names = hasMatch ? [P("Matching mic sound", "Buscando el sonido del mic"), P("Joining clips", "Uniendo clips")] : [P("Joining clips", "Uniendo clips")];
-  var at = done || failed ? names.length : (hasMatch && match ? 0 : names.length - 1);
+  var at = done ? names.length : failed ? -1 : (hasMatch && match ? 0 : names.length - 1);
   var frac = !st.count ? 0 : st.done / st.count;
   var pct = done ? 100 : failed ? 0 : hasMatch ? (match ? 25 * frac : 25 + 75 * frac) : 100 * frac;
   $("jfill").style.width = Math.max(3, Math.round(pct)) + "%";
@@ -1736,6 +1736,11 @@ function startMine(){
   if(PK.sending) return;
   if(!PK.videos.length) return toast(P("Pick a video first.","Primero elige un video."));
   if(demo) return toast(L().demo);
+  if(PK.videos.length > 1 && !PK.joined) return runJoin(function(st){
+    PK.videos = [{path: st.out, name: st.out.split("/").pop(), date: Date.now(), joined: true}];
+    PK.video = PK.videos[0]; PK.mic = null; PK.mics = []; PK.joined = true;
+    markPicks(); startMine();
+  });
   var mine = PK, name = null, lost = 0;
   function failed(why){ if(PK !== mine) return; mine.sending = false; mine.opening = null; markPicks();
     $("pov").innerHTML = '<div style="background: #121416; border-top: 1px solid #1E5E49; border-radius: 24px 24px 0 0; padding: 20px 18px 26px; display: flex; flex-direction: column; gap: 14px;"><div id="why" style="font-size: 15px; line-height: 1.5; overflow-wrap: anywhere;"></div><button data-c="ok" style="height: 56px; border-radius: 999px; border: 0; background: #2FB58A; color: #04231A; font: 700 16px Inter, sans-serif;">OK</button></div>';

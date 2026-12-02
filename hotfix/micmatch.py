@@ -126,16 +126,19 @@ def pause_free(path, date, length):
     return bool(tag and date and length and abs((float(date) - tag) - float(length)) <= 4.0)
 
 
-def place_by_clock(sync, np, mx, mpath, clips, vt, best, results, no_pauses=False):
+def place_by_clock(sync, np, mx, mpath, clips, vt, best, results, no_pauses=False, meta_start=None):
     """The sound matches on this mic say where its clock sits (clip time - offset). A pause in the recording shows as a
     jump in that gap (a file that was never paused has none). Clips with no voice get the offset of the stretch they fall in: by a small sound search when there
     is something to hear, by time alone when the same stretch lies on both sides (or very near). Returns (n placed
     with sound, n by time only, number of pauses seen, the clips that lie inside this mic's recording time)."""
     mdur = len(mx) / sync.SR
     anchors = sorted((vt[p], best[p][1], p) for p in best if best[p][0] == mpath and best[p][2] > 0 and p in vt)
-    if not anchors:
+    if not anchors and meta_start is None:
         return 0, 0, 0, set()
-    segs, seg_of = [], {}                         # stretches: [start time, end time, delta]
+    segs, seg_of = [], {}
+    if not anchors:                                # no voice to fix the clock, but the file was never paused and its own
+        segs.append([meta_start, meta_start, meta_start])      # start time is known: use it (the sound search still refines)
+        no_pauses = True                         # stretches: [start time, end time, delta]
     for t, off, p in anchors:
         delta = t - off
         if segs and abs(delta - segs[-1][2]) <= CLOCK_TOL:
@@ -287,8 +290,10 @@ def run(videos, mics, progress=None, cancelled=None, picked=False):
                     tried_g.append(found)
                     if found >= 3:
                         break
+                meta_g = clip_time(m["path"], 0) or None
                 ns, nt, pauses, inside = place_by_clock(sync, np, mx, m["path"], clips, vt, best, results,
-                                                        pause_free(m["path"], m.get("date"), len(mx) / sync.SR))
+                                                        pause_free(m["path"], m.get("date"), len(mx) / sync.SR),
+                                                        meta_g if pause_free(m["path"], m.get("date"), len(mx) / sync.SR) else None)
                 in_range |= inside
                 n_window += ns
                 n_clock += nt

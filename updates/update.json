@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.4",
+ "version": "1.63.5",
  "about": {
-  "en": "No more false error right after stopping a video and starting it again.",
-  "es": "Se acabó el error falso al detener un video y empezarlo otra vez."
+  "en": "Internal beta tools for the developer. Nothing changes for you.",
+  "es": "Herramientas internas de prueba para el desarrollador. Nada cambia para ti."
  },
- "file": "pocket-editor-kit-1.63.4.tar.gz",
- "sha256": "daec2289903085924d9c951f259018b418d31726b9e691c9698e93fd36c5dfbc",
- "size": 526211
+ "file": "pocket-editor-kit-1.63.5.tar.gz",
+ "sha256": "0420003ede04862495282331e34b7e53c2d5bc287db62d6e2450f8ca1bc1caaf",
+ "size": 527899
 }

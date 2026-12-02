@@ -1924,6 +1924,10 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/task/cancel":                 # "Stop" on the working screen: the AI is interrupted (Esc), the task is forgotten
             try:
+                runner.stop()                               # the program-run AI request (runner.py): without this it kept going after Stop
+            except Exception:
+                pass
+            try:
                 chat.interrupt()
             except chat.Problem:
                 pass

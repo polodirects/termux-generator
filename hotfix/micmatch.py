@@ -242,20 +242,28 @@ def run(videos, mics, progress=None, cancelled=None, picked=False):
     vt = {v["path"]: clip_time(v["path"], v.get("date")) for v in videos}
     n_window = n_clock = n_pauses = 0
     in_range = set()
+    mic_info = []
     for k, m in enumerate(mics):
         if cancelled and cancelled():
             break
+        t_mic = time.time()
         todo = [p for p in clips if best.get(p, (0, 0, 0))[2] < STRONG]
         if not todo:                              # every clip has a strong match: the other mics are not needed
             if progress:
                 progress(len(mics), len(mics))
             break
         mx = _quiet_load(sync, m["path"])
+        mi = {"path": m["path"], "name": os.path.splitext(os.path.basename(m["path"]))[0][:18], "len": 0, "read": mx is not None,
+              "tried": 0, "inside": 0, "paused": 0}
+        mic_info.append(mi)
+        if mx is not None:
+            mi["len"] = round(len(mx) / sync.SR)
         if mx is not None and len(mx) / sync.SR >= MIN_MIC_SECONDS:
             ms = _shape(sync, np, mx)
             for p in todo:
                 if cancelled and cancelled():
                     break
+                mi["tried"] += 1
                 try:
                     hit, info = compare(sync, np, clips[p], shapes[p], mx, ms)
                     if info["rough"] > closest.get(p, {"rough": -1})["rough"]:
@@ -295,6 +303,7 @@ def run(videos, mics, progress=None, cancelled=None, picked=False):
                                                         pause_free(m["path"], m.get("date"), len(mx) / sync.SR),
                                                         meta_g if pause_free(m["path"], m.get("date"), len(mx) / sync.SR) else None)
                 in_range |= inside
+                mi["inside"], mi["paused"] = len(inside), pauses
                 n_window += ns
                 n_clock += nt
                 n_pauses += pauses
@@ -307,13 +316,18 @@ def run(videos, mics, progress=None, cancelled=None, picked=False):
             STATE["done"] = k + 1
         if progress:
             progress(k + 1, len(mics))
+    for mi in mic_info:
+        mine = [(results.get(p) or {}) for p in paths]
+        mi["sound"] = sum(1 for r in mine if r.get("mic") == mi["path"] and r.get("how") != "clock")
+        mi["time"] = sum(1 for r in mine if r.get("mic") == mi["path"] and r.get("how") == "clock")
+        del mi["path"]
     results["_diag"] = {"clips": len(videos), "with_sound": len(clips), "mics": len(mics),
                        "matched": sum(1 for p in paths if (results.get(p) or {}).get("mic")),
                        "best_rough": max([c["rough"] for c in closest.values()] or [0]),
                        "best_slice": max([c["slice"] for c in closest.values()] or [0]),
                        "pauses": n_pauses, "in_range": len(in_range) if in_range else None, "outside": (len(clips) - len(in_range)) if in_range else None, "note": ("the mic was paused about %d times" % n_pauses) if n_pauses else None,
                        "sound": sum(1 for p in paths if (results.get(p) or {}).get("mic") and (results.get(p) or {}).get("how") != "clock"),
-                       "time": n_clock}
+                       "time": n_clock, "mics_info": mic_info}
     _write(results)
     return results
 

@@ -1565,7 +1565,7 @@ function joinDraw(st, ctx){
   if(running && !match && st.done > 0 && st.join_elapsed){ var left = Math.max(1, Math.round(st.join_elapsed / st.done * (st.count - st.done) / 60)); sub += P(" · about " + left + " min left", " · unos " + left + " min restantes"); }
   if(running && st.count) sub += " · " + st.done + " / " + st.count + (match ? P(" mics checked", " mics revisados") : P(" clips", " clips"));
   if(running && !match && ctx.hasMatch && st.diag && st.diag.error) sub += "\n" + P("Mic matching failed, so phone sound is used: ", "Falló buscar el mic, se usa el sonido del teléfono: ") + st.diag.error;
-  else if(running && !match && ctx.hasMatch && st.diag) sub += "\n" + P("Mic found for " + st.matched + " of " + st.diag.clips + " clips (" + (st.diag.sound || 0) + " by sound, " + (st.diag.time || 0) + " by recording time)" + (st.diag.note ? " · " + st.diag.note : "") + (st.diag.outside != null ? " · " + st.diag.in_range + " clips were recorded while a mic was on, " + st.diag.outside + " were not" : ""), "Mic encontrado en " + st.matched + " de " + st.diag.clips + " clips (" + (st.diag.sound || 0) + " por sonido, " + (st.diag.time || 0) + " por hora de grabación)" + (st.diag.note ? " · " + st.diag.note : "") + (st.diag.outside != null ? " · " + st.diag.in_range + " clips con mic encendido, " + st.diag.outside + " sin mic" : ""));
+  else if(running && !match && ctx.hasMatch && st.diag) sub += "\n" + P("Mic found for " + st.matched + " of " + st.diag.clips + " clips (" + (st.diag.sound || 0) + " by sound, " + (st.diag.time || 0) + " by recording time)" + (st.diag.note ? " · " + st.diag.note : "") + (st.diag.outside != null ? " · " + st.diag.in_range + " clips were recorded while a mic was on, " + st.diag.outside + " were not" : "") + micLines(st.diag), "Mic encontrado en " + st.matched + " de " + st.diag.clips + " clips (" + (st.diag.sound || 0) + " por sonido, " + (st.diag.time || 0) + " por hora de grabación)" + (st.diag.note ? " · " + st.diag.note : "") + (st.diag.outside != null ? " · " + st.diag.in_range + " clips con mic encendido, " + st.diag.outside + " sin mic" : "") + micLines(st.diag));
   if(failed) sub = st.error === "stopped" ? P("Nothing was saved.", "No se guardó nada.") : P("I couldn't finish joining. Tap Try again.", "No pude terminar de unir. Toca Intentar otra vez.") + " (" + st.error + ")";
   if(done) sub = P("Saved in Movies · ", "Guardado en Movies · ") + clock(st.total || 0) + (ctx.hasMatch ? P(" · mic synced on " + st.matched + " of " + st.count + " clips", " · mic sincronizado en " + st.matched + " de " + st.count + " clips") : "");
   if(done && ctx.hasMatch && st.diag && st.diag.error) sub += "\n" + P("Mic matching failed: ", "Falló buscar el mic: ") + st.diag.error;
@@ -1593,6 +1593,14 @@ function joinDraw(st, ctx){
   var ok = $("jok"); ok.hidden = running;
   ok.textContent = failed ? P("Try again", "Intentar otra vez") : P("OK", "OK");
   ok.style.background = failed ? "#2FB58A" : "transparent"; ok.style.color = failed ? "#04231A" : "#F2F3F5"; ok.style.border = failed ? "0" : "1px solid #2E3438";
+}
+/* one plain line per mic file, so it is clear each one was really checked */
+function micLines(d){
+  if(!d || !d.mics_info || !d.mics_info.length) return "";
+  var mm = function(s){ return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2); };
+  return d.mics_info.map(function(i){
+    return "\n" + i.name + " (" + mm(i.len) + "): " + (i.read ? P(i.sound + " by sound, " + i.time + " by time, " + i.tried + " clips tried, " + i.inside + " in its time range", i.sound + " por sonido, " + i.time + " por hora, " + i.tried + " clips probados, " + i.inside + " en su rango de tiempo") : P("couldn't read this file", "no pude leer este archivo"));
+  }).join("");
 }
 function joinClose(){ var d = $("jscreen"); if(d) d.remove(); }
 /* start (or pick up) the join and show it; after(st) runs when it finishes well (the AI edit uses it) */

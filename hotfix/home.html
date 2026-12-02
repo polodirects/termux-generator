@@ -415,7 +415,7 @@ function drawWork(){
   var said = $("saybox"), last = !failed && job.messages && job.messages.length ? job.messages[job.messages.length - 1] : "";
   said.hidden = !last; said.textContent = last;
   $("plug").hidden = failed; $("playbtn").hidden = true;
-  $("stopai").hidden = failed || stuck || job.state !== "working";
+  $("stopai").hidden = failed || job.state === "done";
   $("stopai").textContent = P("Stop","Detener");
   var b = $("act");
   if(stuck) failed = true;
@@ -2199,8 +2199,9 @@ function povClose(){
 }
 function projectMenu(p){
   if(demo) return toast(L().demo);
-  if(p.tag === "working") return toast(P("It's making this video right now. Wait until it's done.","Está haciendo este video ahora. Espera a que termine."));
   var nm = title(p.name || p.video);
+  if(p.tag === "working") return povOpen(esc(nm), bubble(esc(P("It's still working on this video. You can stop it now.","Todavía está trabajando en este video. Puedes detenerlo ahora.")))
+    + qbtn("stopdel", P("Stop and delete project","Detener y borrar proyecto"), "red", p.video) + qbtn("stopit", P("Stop only","Solo detener"), "main", p.video) + qbtn("close", P("Keep working","Seguir"), ""));
   povOpen(esc(nm), (p.url && p.tag === "done" ? qbtn("play", P("Play","Ver"), "main", p.url) : "")
     + qbtn("delask", P("Delete project","Borrar proyecto"), "red", p.video, nm) + qbtn("close", P("Cancel","Cancelar"), ""));
 }
@@ -2238,6 +2239,15 @@ $("pov").onclick = function(e){
   else if(what === "play"){ povClose(); play(k); }
   else if(what === "delask") delConfirm(k, b.getAttribute("data-n"));
   else if(what === "del") delRun(k);
+  else if(what === "stopit" || what === "stopdel"){
+    povClose();
+    post("/api/task/cancel", {}).then(function(r){
+      if(r && r.ok === false) return toast(P("I couldn't stop it. Try again.","No pude detenerlo. Intenta otra vez."));
+      toast(P("Stopped.","Detenido."));
+      if(what === "stopdel") setTimeout(function(){ delRun(k); }, 1200);
+      else setTimeout(function(){ drawn = ""; if(PJ){ PJ.sig = ""; loadProjects(); } else pollHome(); }, 800);
+    }).catch(function(){ toast(L().closed); });
+  }
 };
 $("projects").onclick = function(e){
   var b = e.target.closest("[data-p]");

@@ -1863,6 +1863,10 @@ class Handler(BaseHTTPRequestHandler):
                 chat.interrupt()
             except chat.Problem:
                 pass
+            try:
+                livejob.jobs.cancel()                       # also the render or speech job, so the project is no longer "working"
+            except Exception:
+                pass
             with LOCK:
                 task.clear()
             return self.send_json({"ok": True})

@@ -1564,6 +1564,7 @@ function joinDraw(st, ctx){
   var sub = clock(st.elapsed || 0) + P(" so far", " hasta ahora");
   if(running && !match && st.done > 0 && st.join_elapsed){ var left = Math.max(1, Math.round(st.join_elapsed / st.done * (st.count - st.done) / 60)); sub += P(" · about " + left + " min left", " · unos " + left + " min restantes"); }
   if(running && st.count) sub += " · " + st.done + " / " + st.count + (match ? P(" mics checked", " mics revisados") : P(" clips", " clips"));
+  if(running && !match && ctx.hasMatch && st.diag) sub += "\n" + P("Mic found for " + st.matched + " of " + st.diag.clips + " clips · closest match " + st.diag.best_rough + " / " + st.diag.best_slice, "Mic encontrado en " + st.matched + " de " + st.diag.clips + " clips · coincidencia más cercana " + st.diag.best_rough + " / " + st.diag.best_slice);
   if(failed) sub = st.error === "stopped" ? P("Nothing was saved.", "No se guardó nada.") : P("I couldn't finish joining. Tap Try again.", "No pude terminar de unir. Toca Intentar otra vez.") + " (" + st.error + ")";
   if(done) sub = P("Saved in Movies · ", "Guardado en Movies · ") + clock(st.total || 0) + (ctx.hasMatch ? P(" · mic synced on " + st.matched + " of " + st.count + " clips", " · mic sincronizado en " + st.matched + " de " + st.count + " clips") : "");
   if(done && ctx.hasMatch && st.diag && st.matched < st.count) sub += "\n" + P("Closest sound match: ", "Coincidencia más cercana: ") + st.diag.best_rough + " / " + st.diag.best_slice + " · " + st.diag.with_sound + " clips with sound, " + st.diag.mics + " mics";

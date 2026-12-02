@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.8",
+ "version": "1.63.9",
  "about": {
-  "en": "The editor now finds throws, hits and reactions with no talking and keeps them in your cut.",
-  "es": "El editor ahora encuentra tiros, golpes y reacciones sin hablar y los conserva en tu corte."
+  "en": "Better at finding throws and reactions with no talking. Slower on long videos.",
+  "es": "Mejor para encontrar tiros y reacciones sin hablar. Más lento en videos largos."
  },
- "file": "pocket-editor-kit-1.63.8.tar.gz",
- "sha256": "552f9ad65227f430cac290f454afa4ec5b7b55bd99d628947760e6b871176497",
- "size": 533010
+ "file": "pocket-editor-kit-1.63.9.tar.gz",
+ "sha256": "814af53c2ebc4c4f2e5a39acf50852654abacd226713a2b7efb9a2a31e706c4a",
+ "size": 533772
 }

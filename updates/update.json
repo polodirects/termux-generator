@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.62.1",
+ "version": "1.62.2",
  "about": {
-  "en": "Edit myself now works with many clips, and joining and mic matching are much faster.",
-  "es": "Editar yo ahora funciona con muchos clips, y unir y buscar el mic es mucho mas rapido."
+  "en": "The join result now says how many clips got the mic and how close the matches were.",
+  "es": "El resultado de unir ahora dice cuantos clips tomaron el mic y que tan cerca estuvo."
  },
- "file": "pocket-editor-kit-1.62.1.tar.gz",
- "sha256": "3188eec467da9e62dcba7d7915355835b03871a1edd23417395fc75406ad6d33",
- "size": 505022
+ "file": "pocket-editor-kit-1.62.2.tar.gz",
+ "sha256": "75aa4e2813ee8065d279580f85ddab5a3c449207d653ac8dda84012a9a9f3311",
+ "size": 505414
 }

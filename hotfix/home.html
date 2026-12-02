@@ -1516,6 +1516,12 @@ function startMicMatch(){
     }, 3000);
   }).catch(function(){});
 }
+/* shows the join count on the join button while it runs (done / total clips) */
+function paintJoin(st){
+  var b = $("joinbtn"); if(!b || !st) return;
+  b.textContent = st.running ? P("Joining ","Uniendo ") + (st.done || 0) + " / " + (st.count || 0) : P("Join ","Unir ") + (PK.videos.length) + P(" clips into one video","clips en un video");
+  b.disabled = !!st.running; b.style.opacity = st.running ? 0.7 : 1;
+}
 /* join the picked clips into one video, in the order picked (shot order) */
 function markJoin(){
   var row = $("joinrow"); if(!row) return;
@@ -1536,6 +1542,7 @@ function joinClips(){
     toast(P("Joining your clips. This can take a while.","Uniendo tus clips. Puede tardar un rato."));
     var tick = setInterval(function(){
       api("/api/timeline").then(function(st){
+        paintJoin(st);
         if(st.running) return;
         clearInterval(tick);
         if(st.error) return toast(P("The join didn't work: ","No se pudo unir: ") + st.error);
@@ -1564,7 +1571,7 @@ function markPicks(){
   $("syncline").querySelector("span").textContent = PK.mic && PK.mic === match ? P("Same time, same place. I'll sync them for you.","Misma hora, mismo lugar. Yo los sincronizo.") : P("I'll sync them for you.","Yo los sincronizo.");
   var n = PK.videos.length + (PK.mics || []).length;
   $("go").textContent = PK.sending && !PK.opening ? (PK.restarting ? restartWords() : P("Sending…","Enviando…")) : P("Edit with AI","Editar con IA") + " (" + n + ")";
-  $("go").style.opacity = n && PK.videos.length < 2 && !PK.opening ? 1 : 0.45;
+  $("go").style.opacity = n && !PK.opening ? 1 : 0.45;
   $("mine").textContent = PK.opening || P("Edit myself","Editar yo");
   $("mine").style.opacity = PK.videos.length && (!PK.sending || PK.opening) ? 1 : 0.45;
   keepPicks();
@@ -1616,6 +1623,7 @@ function joinThenEdit(){
     var tick = setInterval(function(){
       api("/api/timeline").then(function(st){
         if(PK !== mine){ clearInterval(tick); return; }
+        paintJoin(st);
         if(st.running) return;
         clearInterval(tick);
         if(st.error || !st.out){ PK.sending = false; markPicks(); return toast(P("The join didn't work: ","No se pudo unir: ") + (st.error || "")); }

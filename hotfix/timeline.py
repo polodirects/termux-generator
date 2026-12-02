@@ -27,7 +27,7 @@ def _fit(bg):
             "[bg][fg]overlay=(W-w)/2:(H-h)/2,fps={f},format=yuv420p[v]").format(w=W, h=H, f=FPS)
 
 
-def render(work, clips, out, bg="blur"):
+def render(work, clips, out, bg="blur", progress=None):
     """clips: [{"path", "mic", "offset"}] in shot order. Returns (out, total seconds, notes)."""
     os.makedirs(work, exist_ok=True)
     parts, notes, total = [], [], 0.0
@@ -53,6 +53,8 @@ def render(work, clips, out, bg="blur"):
                 "-c:a", "aac", "-ar", "48000", "-ac", "2", seg]
         subprocess.run(cmd, check=True)
         parts.append(seg)
+        if progress:
+            progress(i + 1)
     listing = os.path.join(work, "list.txt")
     with open(listing, "w", encoding="utf-8") as f:
         for p in parts:
@@ -66,7 +68,7 @@ import threading
 import time
 
 _LOCK = threading.Lock()
-STATE = {"running": False, "error": None, "out": None, "total": 0.0, "notes": [], "at": None}
+STATE = {"running": False, "error": None, "out": None, "total": 0.0, "notes": [], "at": None, "done": 0, "count": 0}
 WORK = None
 
 
@@ -74,7 +76,7 @@ def start(clips, bg, out_dir, work_dir):
     with _LOCK:
         if STATE["running"]:
             return False
-        STATE.update(running=True, error=None, out=None, total=0.0, notes=[], at=None)
+        STATE.update(running=True, error=None, out=None, total=0.0, notes=[], at=None, done=0, count=len(clips))
     threading.Thread(target=_job, args=(clips, bg, out_dir, work_dir), daemon=True).start()
     return True
 
@@ -83,7 +85,10 @@ def _job(clips, bg, out_dir, work_dir):
     try:
         os.makedirs(out_dir, exist_ok=True)
         out = os.path.join(out_dir, "Timeline %s.mp4" % time.strftime("%Y-%m-%d %H%M%S"))
-        _, total, notes = render(work_dir, clips, out, bg=bg)
+        def _tick(n):
+            with _LOCK:
+                STATE["done"] = n
+        _, total, notes = render(work_dir, clips, out, bg=bg, progress=_tick)
         with _LOCK:
             STATE.update(out=out, total=round(total, 1), notes=notes)
     except Exception as e:                       # the panel shows a plain line, the log keeps the rest

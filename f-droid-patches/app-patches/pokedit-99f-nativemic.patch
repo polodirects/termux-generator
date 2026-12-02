@@ -1,0 +1,90 @@
+--- a/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java	2026-12-02 12:30:08.791715908 -0500
++++ b/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java	2026-12-02 12:30:08.793718437 -0500
+@@ -509,6 +509,17 @@
+         }
+     }
+ 
++    private android.media.MediaRecorder mRec;
++    private String mRecFile;
++
++    private void micRelease() {
++        if (mRec != null) {
++            try { mRec.release(); } catch (Throwable ignored) { }
++        }
++        mRec = null;
++        mRecFile = null;
++    }
++
+     /** The microphone for the panel's voice-over recorder. Android's own permission box shows the first time. */
+     private android.webkit.PermissionRequest mMicRequest;
+     private static final int REQ_MIC = 4713;
+@@ -586,6 +597,69 @@
+     // ---------------------------------------------------------------- what the panel page can ask for
+ 
+     private final class Bridge {
++        /** The voice-over recorder, done by the phone itself (the page's own microphone fails on some phones).
++         *  Returns the file it records to, or "ERR: why". */
++        @JavascriptInterface
++        public String micStart() {
++            synchronized (PanelActivity.this) {
++                try {
++                    micRelease();
++                    if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
++                            != android.content.pm.PackageManager.PERMISSION_GRANTED) {
++                        runOnUiThread(() -> requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, REQ_MIC));
++                        return "ERR: permission";
++                    }
++                    java.io.File dir = new java.io.File(android.os.Environment.getExternalStorageDirectory(), "PocketEditor/.voicerec");
++                    if (!dir.isDirectory() && !dir.mkdirs()) return "ERR: folder";
++                    java.io.File out = new java.io.File(dir, "take-" + System.currentTimeMillis() + ".m4a");
++                    android.media.MediaRecorder r = new android.media.MediaRecorder();
++                    r.setAudioSource(android.media.MediaRecorder.AudioSource.MIC);
++                    r.setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4);
++                    r.setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC);
++                    r.setAudioSamplingRate(44100);
++                    r.setAudioChannels(1);
++                    r.setAudioEncodingBitRate(128000);
++                    r.setOutputFile(out.getAbsolutePath());
++                    r.prepare();
++                    r.start();
++                    mRec = r;
++                    mRecFile = out.getAbsolutePath();
++                    return mRecFile;
++                } catch (Throwable e) {
++                    micRelease();
++                    return "ERR: " + e.getClass().getSimpleName() + " " + e.getMessage();
++                }
++            }
++        }
++
++        /** Stops the recorder. Returns the finished file, or "ERR: why". */
++        @JavascriptInterface
++        public String micStop() {
++            synchronized (PanelActivity.this) {
++                if (mRec == null) return "ERR: not recording";
++                String f = mRecFile;
++                try {
++                    mRec.stop();
++                } catch (Throwable e) {
++                    micRelease();
++                    return "ERR: " + e.getClass().getSimpleName() + " " + e.getMessage();
++                }
++                micRelease();
++                return f;
++            }
++        }
++
++        /** Throws the recording away (the panel closed mid-take). */
++        @JavascriptInterface
++        public void micCancel() {
++            synchronized (PanelActivity.this) {
++                String f = mRecFile;
++                try { if (mRec != null) mRec.stop(); } catch (Throwable ignored) { }
++                micRelease();
++                if (f != null) new java.io.File(f).delete();
++            }
++        }
++
+         /** The phone's share sheet for a finished video (YouTube, TikTok, WhatsApp...). */
+         @JavascriptInterface
+         public void share(final String path) {

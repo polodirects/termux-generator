@@ -3088,6 +3088,7 @@ function eLoadVo(){
 var EREC = null;
 function eRecClose(){
   if(EREC){
+    if(EREC.native && EREC.state === "rec"){ try{ PocketEditor.micCancel(); }catch(e){} }
     try{ EREC.cancel = true; clearInterval(EREC.timer); clearTimeout(EREC.count); if(EREC.mr && EREC.mr.state !== "inactive") EREC.mr.stop(); if(EREC.stream) EREC.stream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){}
     var v = $("ev"); if(v) v.muted = false;
   }
@@ -3125,6 +3126,7 @@ function eRecPanel(){
 }
 function eRecGo(){
   var r = EREC, mine = ED; if(!r || r.state !== "idle") return;
+  if(window.PocketEditor && PocketEditor.micStart && !r.web) return eRecNative();
   if(!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) || typeof MediaRecorder === "undefined"){
     r.msg = P("This app can't record yet. Update the app to the newest version.","La app aún no puede grabar. Actualiza la app a la última versión."); return eRecDraw();
   }
@@ -3176,7 +3178,49 @@ function eRecStart(){
   }, 500);
   eRecDraw();
 }
-function eRecStop(){ var r = EREC; if(!r || !r.mr) return; try{ if(r.mr.state !== "inactive") r.mr.stop(); }catch(e){} }
+function eRecNative(){                                       /* the app records (the page's microphone fails on some phones) */
+  var r = EREC, mine = ED; if(!r) return;
+  r.native = true; r.state = "count"; r.n = 3; eRecDraw();
+  function tick(){
+    if(EREC !== r) return;
+    r.n -= 1;
+    if(r.n > 0){ eRecDraw(); r.count = setTimeout(tick, 1000); return; }
+    var got = String(PocketEditor.micStart() || "ERR: nothing");
+    if(got.indexOf("ERR") === 0){
+      try{ fetch("/api/clientlog", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({message:"native mic: " + got})}); }catch(x){}
+      r.state = "idle"; r.web = true;                          /* next tap tries the page's own microphone */
+      r.msg = got.indexOf("permission") >= 0 ? P("Allow the microphone, then tap the circle again.","Permite el micrófono y toca el círculo otra vez.")
+        : P("The phone couldn't start the microphone (","El teléfono no pudo abrir el micrófono (") + got.slice(5, 80) + P("). Close other apps using the mic and tap again.","). Cierra otras apps que usen el micrófono y toca otra vez.");
+      return eRecDraw();
+    }
+    if(ED.t >= ED.data.edit.length - 0.05) ED.t = 0;
+    r.at = ED.t; r.t0 = Date.now(); r.state = "rec"; r.secs = 0;
+    var v = $("ev"); if(v) v.muted = true;
+    playEdit();
+    r.timer = setInterval(function(){
+      if(EREC !== r) return;
+      r.secs = (Date.now() - r.t0) / 1000;
+      if(r.secs > 1.5 && !playing()) return eRecStop();
+      var m = $("erecmsg"); if(m) m.textContent = P("Recording… tap to stop. ","Grabando… toca para parar. ") + clock(r.secs);
+    }, 500);
+    eRecDraw();
+  }
+  r.count = setTimeout(tick, 1000);
+}
+function eRecNativeStop(){
+  var r = EREC, mine = ED; if(!r) return;
+  clearInterval(r.timer); var v = $("ev"); if(v) v.muted = false; pause();
+  var f = String(PocketEditor.micStop() || "ERR: nothing");
+  if(f.indexOf("ERR") === 0){ r.state = "idle"; r.msg = P("The recording didn't save (","La grabación no se guardó (") + f.slice(5, 80) + ")."; return eRecDraw(); }
+  r.state = "save"; eRecDraw();
+  post("/api/voiceover", {video:mine.video, op:"addfile", args:[f, r.at]}).then(function(x){
+    if(EREC !== r) return;
+    r.msg = x.ok ? P("Saved. Record more, or close.","Guardada. Graba más, o cierra.") : (x.message || P("I couldn't save that recording.","No pude guardar esa grabación."));
+    r.state = "idle"; eLoadVo(); eRecDraw();
+  }).catch(function(){ if(EREC === r){ r.msg = P("I couldn't save that recording.","No pude guardar esa grabación."); r.state = "idle"; eRecDraw(); } });
+}
+function eRecStop(){ if(EREC && EREC.native && EREC.state === "rec") return eRecNativeStop();
+ var r = EREC; if(!r || !r.mr) return; try{ if(r.mr.state !== "inactive") r.mr.stop(); }catch(e){} }
 function clipVol(op){
   var mine = ED, pc = mine.data && mine.data.edit && mine.piece != null && mine.data.edit.pieces[mine.piece];
   if(demo) return toast(L().demo);

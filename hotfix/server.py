@@ -2225,6 +2225,20 @@ class Handler(BaseHTTPRequestHandler):
                 VOMIX[video] = {"running": True}
                 threading.Thread(target=vo_mix, args=(video,), daemon=True).start()
                 return self.send_json({"ok": True, "message": "Making your video."})
+            if op == "addfile":                               # recorded by the app itself: moved from its folder into the project
+                f = os.path.realpath(str(args[0]) if args else "")
+                rec = os.path.realpath(os.path.join(MEDIA, ".voicerec"))
+                if not f.startswith(rec + os.sep) or not os.path.isfile(f):
+                    return self.send_json({"ok": False, "message": "I couldn't find that recording."})
+                folder = os.path.join(config.HOME, "work", video, "voiceover")
+                os.makedirs(folder, exist_ok=True)
+                dest = os.path.join(folder, os.path.basename(f))
+                try:
+                    import shutil
+                    shutil.move(f, dest)
+                except OSError:
+                    return self.send_json({"ok": False, "message": "I couldn't save that recording."})
+                op, args = "add", [dest, None] + list(args[1:2] or [0.0])
             try:
                 if op == "add":
                     base = vo_find(video)

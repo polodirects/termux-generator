@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.10",
+ "version": "1.63.11",
  "about": {
-  "en": "Pick a clip, then drag the yellow handles at its ends to make it shorter or longer.",
-  "es": "Elige una parte y arrastra las asas amarillas de sus extremos para acortarla o alargarla."
+  "en": "Dragging a clip longer now brings in more of the footage right after it.",
+  "es": "Alargar una parte ahora trae más del video que sigue."
  },
- "file": "pocket-editor-kit-1.63.10.tar.gz",
- "sha256": "d3c069af9b610744fff290843efceb80e99ba35328f22bdbdc18aa44f053a074",
- "size": 535322
+ "file": "pocket-editor-kit-1.63.11.tar.gz",
+ "sha256": "288241d617a4064dd6dd41684115148de107829a7d1a76c39b74a7bdc778eb16",
+ "size": 535607
 }

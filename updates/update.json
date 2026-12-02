@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.18",
+ "version": "1.63.19",
  "about": {
-  "en": "Record your voice-over right on the timeline: tap the mic, 3-2-1, and talk while the video plays. Export puts it in the video.",
-  "es": "Graba tu voz en off directo en la línea de tiempo: toca el micrófono, 3-2-1, y habla mientras el video se reproduce. Exportar la pone en el video."
+  "en": "The voice-over recorder now tells you exactly why the microphone did not work.",
+  "es": "La grabadora de voz en off ahora dice exactamente por qué no funcionó el micrófono."
  },
- "file": "pocket-editor-kit-1.63.18.tar.gz",
- "sha256": "d00af337621d8c0da88e870f617f098b5bc2ad3a8dbdd873467db98831694713",
- "size": 541569
+ "file": "pocket-editor-kit-1.63.19.tar.gz",
+ "sha256": "fd7036105944501143289f2e291f6370f8c631d7a792411c9f9c1bfd57ae9282",
+ "size": 541627
 }

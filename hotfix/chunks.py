@@ -110,6 +110,21 @@ def split_chunk(T0, T1, cuts, wins):
     return None if t is None else ((T0, t), (t, T1))
 
 
+def clip_volume(S, a, b):
+    """The volume filter for the kept range a-b (recording seconds), from the work folder's clipvol.json [[a, b, gain], ...]:
+    the gain of the entry that holds the middle of the range. Nothing when there is none or the gain is 1."""
+    try:
+        rows = json.load(open(os.path.join(S, "clipvol.json")))
+        mid = (a + b) / 2
+        for r in rows:
+            if float(r[0]) <= mid < float(r[1]):
+                g = max(0.0, min(4.0, float(r[2])))
+                return "" if abs(g - 1) < 0.01 else f"volume={g:.3f},"
+    except (OSError, ValueError, TypeError, IndexError):
+        pass
+    return ""
+
+
 def render(S, SRC, OUT, keep, gl, MIC, MIC_OFF, PRESET, CRF, key="video", captions=()):
     keep = [tuple(r) for r in keep]
     n = len(keep)
@@ -229,7 +244,7 @@ def render(S, SRC, OUT, keep, gl, MIC, MIC_OFF, PRESET, CRF, key="video", captio
             inputs += ["-threads", "1", "-ss", f"{g0:.3f}", "-t", f"{g1 - g0 + 0.05:.3f}", "-vn", "-i", SRC]
         for a, b in grp:
             d, ra, rb = b - a, a - g0, b - g0
-            f.append(f"[{ai}:a]atrim={ra:.3f}:{rb:.3f},asetpts=PTS-STARTPTS,aresample=44100,"
+            f.append(f"[{ai}:a]atrim={ra:.3f}:{rb:.3f},asetpts=PTS-STARTPTS,aresample=44100,{clip_volume(S, a, b)}"
                      f"afade=t=in:d=0.01,afade=t=out:st={max(d - 0.01, 0):.3f}:d=0.01[a{seg}]"); seg += 1
     f.append("".join(f"[a{j}]" for j in range(seg)) + f"concat=n={seg}:v=0:a=1[ca]")
     apath = f"{cdir}/audio.m4a"; script = f"{cdir}/audio_filter.txt"; open(script, "w").write(";\n".join(f))

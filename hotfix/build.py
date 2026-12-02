@@ -201,7 +201,7 @@ for grp in groups:
         d, ra, rb = b - a, a - g0, b - g0
         f.append(f"[{vi}:v]trim={ra:.3f}:{rb:.3f},setpts=PTS-STARTPTS[v{seg}]")
         f.append(f"[{ai}:a]atrim={ra:.3f}:{rb:.3f},asetpts=PTS-STARTPTS,aresample=44100,"
-                 f"afade=t=in:d=0.01,afade=t=out:st={max(d - 0.01, 0):.3f}:d=0.01[a{seg}]")
+                 f"{__import__('chunks').clip_volume(S, a, b)}afade=t=in:d=0.01,afade=t=out:st={max(d - 0.01, 0):.3f}:d=0.01[a{seg}]")
         seg += 1
 f.append("".join(f"[v{i}][a{i}]" for i in range(seg)) + f"concat=n={seg}:v=1:a=1[cv][ca]")
 f.append(f"[cv]scale={G.W}:{G.H}:force_original_aspect_ratio=decrease,"

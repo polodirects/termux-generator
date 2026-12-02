@@ -3071,6 +3071,16 @@ function finalAt(src){
   return next ? next[0] : ED.data.edit.length;
 }
 /* sends one edit, then shows the result at once, staying on the same moment (goto: another recording time) */
+function clipVol(op){
+  var mine = ED, pc = mine.data && mine.data.edit && mine.piece != null && mine.data.edit.pieces[mine.piece];
+  if(demo) return toast(L().demo);
+  if(!pc || mine.saving) return;
+  post("/api/clipvol", {video:mine.video, do:op, a:pc.src[0], b:pc.src[1]}).then(function(r){
+    if(r.ok === false) return toast(r.why === "rendering" ? P("Wait until the video is made.","Espera a que termine el video.") : P("That didn't work. Try again.","No funcionó. Intenta otra vez."));
+    var g = r.gain, pct = Math.round(g * 100);
+    toast((g === 0 ? P("Clip muted","Parte en silencio") : g === 1 ? P("Clip volume back to normal","Volumen normal") : P("Clip volume ","Volumen ") + pct + "%") + P(" – you'll hear it in the exported video."," – lo oirás en el video exportado."));
+  }).catch(function(){ toast(P("That didn't work. Try again.","No funcionó. Intenta otra vez.")); });
+}
 function handEdit(what, a, b, goto_, done, more){
   var mine = ED;
   if(demo) return toast(L().demo);
@@ -3393,6 +3403,7 @@ function drawTools(){
     var has = !!ED.data.edit.pieces[ED.piece].captions;
     tool("capclip", has ? P("Captions: On","Subtítulos: Sí") : P("Captions: Off","Subtítulos: No"));
     nav.lastChild.setAttribute("aria-pressed", has); if(has){ nav.lastChild.style.borderColor = "#2FB58A"; nav.lastChild.style.background = "#0F2A22"; }
+    tool("vmute", P("Mute clip","Silenciar parte")); tool("vup", P("Louder","Más fuerte")); tool("vdown", P("Softer","Más suave"));
   } else if(edited()) [["starthere", P("Start here","Empezar aquí")], ["endhere", P("End here","Terminar aquí")]].forEach(function(q){
     var t = el("button", "flex: 1 1 0; min-height: 48px; border-radius: 999px; border: 1px solid #2E3438; background: #121416; color: #F2F3F5; font: 700 14px Inter, sans-serif; margin: 0 4px;", q[1]); t.setAttribute("data-e", q[0]); nav.appendChild(t); });
   else [["Cut","Cortar"],["Audio","Audio"],["Text","Texto"],["Overlay","Capa"],["Captions","Subtítulos"],["Versions","Versiones"]].forEach(function(t){ tool("soon", P(t[0], t[1]), L().soon); });
@@ -3797,6 +3808,7 @@ $("ed").onclick = function(e){
   else if(what.indexOf("x:") === 0){ var on_ = aboutNow(); if(on_) instant(what.slice(2), on_.ref); }
   else if(what.indexOf("trim:") === 0){ var tp = what.split(":"); trimPiece(tp[1], parseFloat(tp[2])); }
   else if(what === "capclip"){ var pc = ED.piece != null && ED.data.edit.pieces[ED.piece]; if(pc) barSend(pc.captions ? P("remove captions from this clip","quita los subtítulos de esta parte") : P("add captions to this clip","pon subtítulos en esta parte")); }
+  else if(what === "vmute" || what === "vup" || what === "vdown"){ clipVol(what.slice(1)); }
   else if(what === "mearlier" || what === "mlater"){ if(ED.piece != null) moveClip(ED.piece, ED.piece + (what === "mearlier" ? -1 : 1)); }
   else if(what === "piece"){ var pi = Number(t.getAttribute("data-i")); pause(); ED.piece = ED.piece === pi ? null : pi; ED.sel = ED.cap = null; pick(null); ED.moving = false; update(); }
   else if(what === "orig"){ ED.piece = null; pause(); var E = ED.data.edit, at = ED.t;              /* stay on the same moment of the recording */

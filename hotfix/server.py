@@ -584,7 +584,7 @@ def story_answer(body):
     shown = ("Sí, es eso" if es else "Yes, that's it") if answer == "yes" else text
     asked = askchat.add(video, "me", shown)
     work = editor.workdir(video)
-    if answer == "yes" and work and has_effects(work):      # the effects are there already: the cut needs no AI
+    if answer == "yes" and work and os.path.isfile(os.path.join(work, "words.json")):   # the app makes the cut itself; if it cannot, the editor does
         try:
             r = subprocess.run([sys.executable, "-B", os.path.join(HERE, "story.py"), "cut", video, "--app"],
                                capture_output=True, text=True, timeout=60)
@@ -1736,7 +1736,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.unlocked():
             return self.locked_out()
 
-        if path in ("/api/setup", "/api/settings", "/api/help", "/api/start-edit", "/api/pick/find", "/api/chat", "/api/say", "/api/request/undo", "/api/request/cancel", "/api/effects/use", "/api/check", "/api/manual", "/api/manual/help", "/api/refs/delete", "/api/projects/delete", "/api/export", "/api/answer", "/api/story", "/api/learn", "/api/gap", "/api/hand", "/api/happy", "/api/retry", "/api/task/cancel", "/api/box", "/api/open-video", "/api/video-path", "/api/clientlog", "/api/plan/rule", "/api/packs", "/api/model", "/api/mic-match", "/api/timeline", "/api/voiceover", "/api/devlink", "/api/login/start", "/api/login/code", "/api/onboard/done", "/api/onboard/open", "/api/update/check", "/api/update/apply", "/api/backup", "/api/words/redo") or path.startswith("/api/clean/"):
+        if path in ("/api/setup", "/api/settings", "/api/help", "/api/start-edit", "/api/pick/find", "/api/chat", "/api/say", "/api/request/undo", "/api/request/cancel", "/api/effects/use", "/api/check", "/api/manual", "/api/manual/help", "/api/refs/delete", "/api/projects/delete", "/api/export", "/api/answer", "/api/story", "/api/learn", "/api/gap", "/api/hand", "/api/clipvol", "/api/happy", "/api/retry", "/api/task/cancel", "/api/box", "/api/open-video", "/api/video-path", "/api/clientlog", "/api/plan/rule", "/api/packs", "/api/model", "/api/mic-match", "/api/timeline", "/api/voiceover", "/api/devlink", "/api/login/start", "/api/login/code", "/api/onboard/done", "/api/onboard/open", "/api/update/check", "/api/update/apply", "/api/backup", "/api/words/redo") or path.startswith("/api/clean/"):
             if not self.from_the_panel() or not isinstance(body, dict):
                 return self.send_json({"error": "not allowed"}, 403)
 
@@ -2089,6 +2089,40 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"error": "busy"}, 409)
             return self.send_json({"ok": True})
 
+        if path == "/api/clipvol":                          # the volume of one clip: mute, louder, softer (heard in the exported video)
+            video, op = str(body.get("video") or ""), str(body.get("do") or "")
+            work = editor.workdir(video) if SAFE_NAME.match(video) else None
+            try:
+                a, b = float(body["a"]), float(body["b"])
+            except (KeyError, TypeError, ValueError):
+                return self.send_json({"ok": False, "why": "missing"}, 400)
+            if not work or not os.path.isdir(work) or op not in ("mute", "up", "down") or b <= a:
+                return self.send_json({"ok": False, "why": "missing"}, 400)
+            if livejob.live_job():
+                return self.send_json({"ok": False, "why": "rendering"})
+            with LOCK:
+                f = os.path.join(work, "clipvol.json")
+                rows = read_json(f, [])
+                rows = rows if isinstance(rows, list) else []
+                mid, g, rest = (a + b) / 2, 1.0, []
+                for r in rows:
+                    try:
+                        if float(r[0]) <= mid < float(r[1]):
+                            g = float(r[2])
+                            continue
+                        rest.append(r)
+                    except (TypeError, ValueError, IndexError):
+                        continue
+                if op == "mute":
+                    g = 1.0 if g == 0 else 0.0
+                elif op == "up":
+                    g = 1.0 if g == 0 else min(3.0, round(g * 1.4, 2))
+                else:
+                    g = 0.0 if g == 0 else max(0.1, round(g * 0.7, 2))
+                if abs(g - 1) >= 0.01:
+                    rest.append([round(a, 3), round(b, 3), g])
+                write_json(f, rest)
+            return self.send_json({"ok": True, "gain": g})
         if path == "/api/devlink":                          # beta only: save or remove the dev link's repo and token
             try:
                 import devlink

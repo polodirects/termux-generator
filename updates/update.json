@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.11",
+ "version": "1.63.12",
  "about": {
-  "en": "Dragging a clip longer now brings in more of the footage right after it.",
-  "es": "Alargar una parte ahora trae más del video que sigue."
+  "en": "After dragging a clip longer or shorter, you stay on that clip.",
+  "es": "Después de alargar o acortar una parte, te quedas en esa parte."
  },
- "file": "pocket-editor-kit-1.63.11.tar.gz",
- "sha256": "288241d617a4064dd6dd41684115148de107829a7d1a76c39b74a7bdc778eb16",
- "size": 535607
+ "file": "pocket-editor-kit-1.63.12.tar.gz",
+ "sha256": "1c10c541fdf370c707fe85f39717764b12e2778e2b557341fd4768dec290f996",
+ "size": 535574
 }

@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.62.5",
+ "version": "1.62.6",
  "about": {
-  "en": "More clips get the mic: clips with no voice are placed by recording time. Joining is faster.",
-  "es": "Mas clips toman el mic: los clips sin voz se colocan por hora de grabacion. Unir es mas rapido."
+  "en": "The mic now follows its own clock across pauses, so many more clips get the right mic sound.",
+  "es": "El mic ahora sigue su propio reloj a traves de las pausas, asi muchos mas clips toman el sonido correcto."
  },
- "file": "pocket-editor-kit-1.62.5.tar.gz",
- "sha256": "7d7b822c39631943364f37709add23c65c5faf00e7f1a2c452073858a5a817f2",
- "size": 508158
+ "file": "pocket-editor-kit-1.62.6.tar.gz",
+ "sha256": "d178d1864cfa3ada11f0f67acbb3baab382061e18d61f0aef2aa42396a9632b6",
+ "size": 508988
 }

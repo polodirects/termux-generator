@@ -59,7 +59,7 @@ def _segment(c, dur, own_audio, seg, work, i, bg, use_mic):
         cmd += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-map", "1:a:0", "-shortest"]
         how = "none"
     cmd += ["-filter_complex", _fit(bg), "-map", "[v]", "-t", "%.3f" % dur,
-            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "22",
+            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "22", "-threads", "2",
             "-c:a", "aac", "-ar", "48000", "-ac", "2", seg]
     subprocess.run(cmd, check=True, capture_output=True)
     return how
@@ -68,9 +68,9 @@ def _segment(c, dur, own_audio, seg, work, i, bg, use_mic):
 def render(work, clips, out, bg="blur", progress=None):
     """clips: [{"path", "mic", "offset"}] in shot order. Returns (out, total seconds, notes)."""
     os.makedirs(work, exist_ok=True)
-    parts, notes, total = [], [], 0.0
-    for i, c in enumerate(clips):
+    def one(i, c):
         seg = os.path.join(work, "seg%03d.mp4" % i)
+        ns = []
         try:
             dur, own_audio = probe(c["path"])
             want_mic = bool(c.get("mic") and c.get("offset") is not None and os.path.isfile(c["mic"]))
@@ -80,17 +80,33 @@ def render(work, clips, out, bg="blur", progress=None):
                 if not want_mic:
                     raise
                 how = _segment(c, dur, own_audio, seg, work, i, bg, False)      # the mic would not fit: own sound
-                notes.append("clip %d: mic failed, phone sound" % (i + 1))
+                ns.append("clip %d: mic failed, phone sound" % (i + 1))
             if how == "own":
-                notes.append("clip %d: phone sound" % (i + 1))
+                ns.append("clip %d: phone sound" % (i + 1))
             elif how == "none":
-                notes.append("clip %d: no sound" % (i + 1))
-            total += dur
-            parts.append(seg)
+                ns.append("clip %d: no sound" % (i + 1))
+            return i, seg, dur, ns
         except Exception:
-            notes.append("clip %d: skipped, it would not open" % (i + 1))
-        if progress:
-            progress(i + 1)
+            return i, None, 0.0, ["clip %d: skipped, it would not open" % (i + 1)]
+
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    workers = max(1, min(3, (os.cpu_count() or 2) // 2))      # a few clips at once: decoding is mostly one core each
+    done_n, got = 0, {}
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        futs = [ex.submit(one, i, c) for i, c in enumerate(clips)]
+        for f in as_completed(futs):
+            i, seg, dur, ns = f.result()
+            got[i] = (seg, dur, ns)
+            done_n += 1
+            if progress:
+                progress(done_n)
+    parts, notes, total = [], [], 0.0
+    for i in sorted(got):
+        seg, dur, ns = got[i]
+        notes += ns
+        if seg:
+            parts.append(seg)
+            total += dur
     if not parts:
         raise RuntimeError("none of the clips would open")
     listing = os.path.join(work, "list.txt")

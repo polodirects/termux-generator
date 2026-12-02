@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.62.2",
+ "version": "1.62.3",
  "about": {
-  "en": "The join result now says how many clips got the mic and how close the matches were.",
-  "es": "El resultado de unir ahora dice cuantos clips tomaron el mic y que tan cerca estuvo."
+  "en": "The mic match result now shows as soon as matching ends, while joining.",
+  "es": "El resultado del mic ahora aparece en cuanto termina de buscar, mientras une."
  },
- "file": "pocket-editor-kit-1.62.2.tar.gz",
- "sha256": "75aa4e2813ee8065d279580f85ddab5a3c449207d653ac8dda84012a9a9f3311",
- "size": 505414
+ "file": "pocket-editor-kit-1.62.3.tar.gz",
+ "sha256": "8017ce111f04c029ddfdfef1939a42d4c851be443fb1d21f320d9bc45207828a",
+ "size": 505466
 }

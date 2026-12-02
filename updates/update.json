@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.15",
+ "version": "1.63.16",
  "about": {
-  "en": "Export now renders your edits right away without using the AI, so it is faster and uses far fewer tokens.",
-  "es": "Exportar ahora renderiza tus cambios al instante sin usar la IA: es más rápido y gasta muchos menos tokens."
+  "en": "Story card Yes now makes the cut instantly without the AI. Picked clips have Mute, Louder and Softer buttons.",
+  "es": "El Sí de la tarjeta de historia hace el corte al instante sin la IA. Las partes elegidas tienen Silenciar, Más fuerte y Más suave."
  },
- "file": "pocket-editor-kit-1.63.15.tar.gz",
- "sha256": "60eb8a3684660a416030d52734a45e00d3ce828d62eec422c76ec1e133937011",
- "size": 536811
+ "file": "pocket-editor-kit-1.63.16.tar.gz",
+ "sha256": "3b8eb5daf0850241f5b3739ed7feffd45229afc319052c1e0627b8b405100100",
+ "size": 537928
 }

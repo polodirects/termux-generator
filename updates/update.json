@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.6",
+ "version": "1.63.7",
  "about": {
-  "en": "Internal beta tools for the developer. Nothing changes for you.",
-  "es": "Herramientas internas de prueba para el desarrollador. Nada cambia para ti."
+  "en": "Cuts now keep the throws and reactions around spoken lines, and fill the time you ask for.",
+  "es": "Los cortes ahora conservan los tiros y reacciones alrededor de lo que se dice, y usan el tiempo que pides."
  },
- "file": "pocket-editor-kit-1.63.6.tar.gz",
- "sha256": "e3d35cafed29808fdfed04adbf09329b88934958d0e20cbd534ecfff6c622a60",
- "size": 529060
+ "file": "pocket-editor-kit-1.63.7.tar.gz",
+ "sha256": "543d750efb079ff453ff7680019a06ecc810d724428fe94e22b91d0d52027eb1",
+ "size": 529340
 }

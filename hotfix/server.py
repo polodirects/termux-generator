@@ -980,6 +980,65 @@ def after_ai(video):
                 manual.put(work, help="done")
 
 
+def direct_steps(video, work):
+    """The render steps of the last render, with only the output name changed: what the AI would do for an edit made in the
+    app. None when anything they changed is not in those steps (then the AI plans it)."""
+    old = read_json(os.path.join(work, "render.json"), {})
+    steps = old.get("steps") if isinstance(old, dict) else None
+    if not isinstance(steps, list) or not steps or not all(isinstance(x, list) and x for x in steps):
+        return None
+    if not os.path.isfile(os.path.join(work, "keep.json")):
+        return None
+    blob = json.dumps(steps)
+    files = editor.edit.HAND.files(work)
+    got = {k: manual.jobs.read(files[k]) for k in ("gags", "fx", "cues", "captions")}
+    fx = got["fx"] or {}
+    drawn = any(v for k, v in fx.items() if k not in ("face", "R", "M0"))
+    timed = any(fx.get(k) for k in ("freezes", "speeds", "hardcuts"))
+    for k in ("gags", "captions"):
+        if got[k] and os.path.basename(files[k]) not in blob:
+            return None
+    if drawn and "tt_pass.py" not in blob:
+        return None
+    if (got["cues"] or timed) and "sfx_mix.py" not in blob:
+        return None
+    movies = config.MOVIES.rstrip("/")
+    mine = re.compile(r"^%s/%s(_v\d+)?\.mp4$" % (re.escape(movies), re.escape(video)))
+    out, n = os.path.join(config.MOVIES, video + ".mp4"), 1
+    while os.path.exists(out):
+        n += 1
+        out = os.path.join(config.MOVIES, "%s_v%d.mp4" % (video, n))
+    changed = 0
+    for st in steps:
+        i = 3 if st[0] == "build.py" else len(st) - 1 if st[0] == "ffmpeg" else None
+        if i is not None and len(st) > i and isinstance(st[i], str) and mine.match(st[i]):
+            st[i] = out
+            changed += 1
+        if st[0] == "build.py" and (len(st) < 3 or not os.path.isfile(str(st[2]))):
+            return None
+    return (steps, out) if changed else None
+
+
+def start_direct(work, video, steps, out):
+    os.makedirs(config.MOVIES, exist_ok=True)
+    path = os.path.join(work, "render.json")
+    editor.edit.HAND.write(path, {"video": video, "steps": steps})
+    env = {k: v for k, v in os.environ.items() if k != "PD_JOB_CHILD"}
+    started = time.time()
+    with open(os.path.join(work, "render.log"), "w") as log:
+        p = subprocess.Popen([manual.TOOLPY, "-I", os.path.join(manual.KIT, "jobs.py"), "run", path], cwd=manual.KIT, env=env,
+                             stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+    threading.Thread(target=p.wait, daemon=True).start()
+    while time.time() - started < 10:
+        job = manual.jobs.read(manual.jobs.CURRENT) or {}
+        if job.get("video") == video or (p.poll() == 0 and os.path.isfile(out)):
+            return True
+        if p.poll() not in (None, 0):
+            break
+        time.sleep(0.2)
+    return False
+
+
 def export(body):
     """The user's OK for the plan, with their answers: the same words they would type in the chat."""
     video = str(body.get("video") or "")
@@ -996,6 +1055,22 @@ def export(body):
             return {"ok": False, "why": "no_start", "message": ""}
         task.clear()
         return {"ok": True, "direct": True, "old_job": seen.get("id")}
+    if (SAFE_NAME.match(video) and work and not livejob.live_job()                      # an edit made in the app: render it here, no AI
+            and (not plan or not plan.get("waiting") or (plan.get("app_cuts") and plan.get("approved")))
+            and not any(n.get("video") == video and n.get("status") == "open" for n in read_json(NOTES, []))):
+        try:
+            got = direct_steps(video, work)
+            seen = livejob.current(videos_with_paths())
+            if got and start_direct(work, video, got[0], got[1]):
+                with LOCK:
+                    fresh = read_json(PLAN, {})
+                    if fresh.get("video") == video:
+                        fresh["waiting"], fresh["approved"] = False, time.strftime("%Y-%m-%dT%H:%M:%S")
+                        write_json(PLAN, fresh)
+                task.clear()
+                return {"ok": True, "direct": True, "old_job": seen.get("id")}
+        except Exception as e:                               # anything unexpected: the AI renders it like before
+            print("export direct:", type(e).__name__, e)
     if not (plan and plan.get("waiting")) and SAFE_NAME.match(video) and work and os.path.isfile(os.path.join(work, "keep.json")) and not livejob.live_job():
         with LOCK:                                           # exported before: Export still works, it renders the cut as it is now
             fresh = read_json(PLAN, {})

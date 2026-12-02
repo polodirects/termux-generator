@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.22",
+ "version": "1.63.23",
  "about": {
-  "en": "Fixes voice-over recordings that said they could not be found.",
-  "es": "Arregla las grabaciones de voz en off que decían que no se encontraban."
+  "en": "Your voice-over now plays with the video, and you can drag, trim, split, delete and change its volume right on the timeline.",
+  "es": "Tu voz en off ahora suena con el video, y puedes arrastrarla, recortarla, dividirla, borrarla y cambiar su volumen en la línea de tiempo."
  },
- "file": "pocket-editor-kit-1.63.22.tar.gz",
- "sha256": "2eeb51f422d5339f5472e672a11c81e7b83c7bc53a8e7eed8b32a756db1de40c",
- "size": 542542
+ "file": "pocket-editor-kit-1.63.23.tar.gz",
+ "sha256": "a1e8bff843fdac393fe2b005858dce3b30d301a55b3fc3e71c89dfca45060540",
+ "size": 544610
 }

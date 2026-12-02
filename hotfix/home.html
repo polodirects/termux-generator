@@ -1360,7 +1360,7 @@ function drawPick(){
   markPicks();
 }
 /* style pack, format and the user's own words, sent with Start editing */
-var ASK_MOST = 300;
+var ASK_MOST = 2000;
 function fillPacks(){
   var d = PK.packs; if(!d || !$("packsel")) return;
   var p = d.packs.filter(function(x){ return x.name === PK.pack; })[0] || d.packs.filter(function(x){ return x.name === d.current; })[0] || d.packs[0];

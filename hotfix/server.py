@@ -278,7 +278,7 @@ def settings_info():
     return info
 
 
-ASK_MOST = 2000 if runner.enabled() else 300                  # "Tell the AI what you want"
+ASK_MOST = 2000                                           # "Tell the AI what you want"
 
 
 def start_edit(body):

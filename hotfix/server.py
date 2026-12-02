@@ -2226,9 +2226,15 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=vo_mix, args=(video,), daemon=True).start()
                 return self.send_json({"ok": True, "message": "Making your video."})
             if op == "addfile":                               # recorded by the app itself: moved from its folder into the project
-                f = os.path.realpath(str(args[0]) if args else "")
                 rec = os.path.realpath(os.path.join(MEDIA, ".voicerec"))
-                if not f.startswith(rec + os.sep) or not os.path.isfile(f):
+                # the app names it by Android's path (/storage/emulated/0/...); here the same folder is MEDIA: found by name
+                f = os.path.join(rec, os.path.basename(str(args[0]) if args else ""))
+                for _ in range(10):                          # the phone may still be finishing the file
+                    if os.path.isfile(f):
+                        break
+                    time.sleep(0.3)
+                if not re.match(r"^take-\d+\.m4a$", os.path.basename(f)) or not os.path.isfile(f):
+                    print("voice-over file not found:", args[:1], f)
                     return self.send_json({"ok": False, "message": "I couldn't find that recording."})
                 folder = os.path.join(config.HOME, "work", video, "voiceover")
                 os.makedirs(folder, exist_ok=True)

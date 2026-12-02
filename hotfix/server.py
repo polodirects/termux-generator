@@ -204,10 +204,58 @@ def vo_base(key):
     return None
 
 
+def vo_preview(key, start=True):
+    """A project that is not exported yet: a plain cut of it (no effects) to record the voice-over over. Returns
+    (base, preparing): base when the cut is ready and newer than the project's cuts, else it is being made."""
+    work = editor.workdir(key) if SAFE_NAME.match(key) else None
+    keep = os.path.join(work, "keep.json") if work else ""
+    if not work or not os.path.isfile(keep):
+        return None, False
+    out = os.path.join(work, "vo_base.mp4")
+    if os.path.isfile(out) and os.path.getmtime(out) >= os.path.getmtime(keep):
+        return {"file": "vo_base.mp4", "path": out, "url": "/vopreview/" + urllib.parse.quote(key)}, False
+    if not start:
+        return None, False
+    if livejob.live_job():
+        return None, True
+    now = time.time()
+    if now - VOPREP.get(key, 0) < 20:                       # just started: the screen asks again every few seconds
+        return None, True
+    VOPREP[key] = now
+    try:
+        mine = manual.read(work) or {}
+        source = mine.get("source") or editor.source_of(key)
+        part = os.path.join(work, "vo_base.part.mp4")
+        build = ["build.py", work, source, part, "--keep", keep] + (["--size", "landscape"] if mine.get("landscape") else [])
+        steps = [build, ["ffmpeg", "-v", "error", "-y", "-i", part, "-c", "copy", "-movflags", "+faststart", out]]
+        if not source or not start_direct(work, key, steps, out, "vo_render.json"):
+            return None, False
+    except Exception as e:
+        print("voice-over preview:", type(e).__name__, e)
+        return None, False
+    return None, True
+
+
+def vo_find(key):
+    return vo_base(key) or vo_preview(key, False)[0]
+
+
+VOPREP = {}
+
+
 def vo_mix(key):
     try:
-        base = vo_base(key)
-        out = os.path.join(config.MOVIES, os.path.splitext(os.path.basename(base["path"]))[0] + " voice-over.mp4")
+        base = vo_find(key)
+        name = os.path.splitext(os.path.basename(base["path"]))[0]
+        if base["file"] == "vo_base.mp4":                    # the project's own cut: the result is named after the project
+            name, n = key, 1
+            while os.path.exists(os.path.join(config.MOVIES, name + " voice-over.mp4")):
+                n += 1
+                name = "%s_v%d" % (key, n)
+            st = voiceover.load(key)                          # the cut may have changed since the recording: its length now
+            st["video"], st["vdur"] = base["path"], voiceover.probe(base["path"])[0]
+            voiceover.save(key, st)
+        out = os.path.join(config.MOVIES, name + " voice-over.mp4")
         out = voiceover.cmd_mix(key, out)
         VOMIX[key] = {"running": False, "file": os.path.basename(out), "url": "/video/" + urllib.parse.quote(os.path.basename(out)),
                       "key": os.path.splitext(os.path.basename(out))[0]}
@@ -1019,9 +1067,9 @@ def direct_steps(video, work):
     return (steps, out) if changed else None
 
 
-def start_direct(work, video, steps, out):
+def start_direct(work, video, steps, out, name="render.json"):
     os.makedirs(config.MOVIES, exist_ok=True)
-    path = os.path.join(work, "render.json")
+    path = os.path.join(work, name)
     editor.edit.HAND.write(path, {"video": video, "steps": steps})
     env = {k: v for k, v in os.environ.items() if k != "PD_JOB_CHILD"}
     started = time.time()
@@ -1519,6 +1567,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_file(os.path.join(base, parts[0]))
             return self.send_text("not found")
 
+        if path.startswith("/vopreview/"):                   # the cut a voice-over is recorded over
+            base = vo_preview(urllib.parse.unquote(path[len("/vopreview/"):]), False)[0]
+            if base and os.path.isfile(base["path"]):
+                return self.send_file(base["path"])
+            return self.send_text("not found")
+
         if path.startswith("/mpreview/"):                    # the file a project of their own plays, nothing else
             video = path[len("/mpreview/"):]
             mine = manual.read(editor.workdir(video)) if SAFE_NAME.match(video) else None
@@ -1654,6 +1708,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"ok": False, "message": "I couldn't open the voice-over."})
             d["ok"] = True
             d["base"] = vo_base(video)
+            d["preparing"] = False
+            if not d["base"]:
+                d["base"], d["preparing"] = vo_preview(video)
             d["mix"] = VOMIX.get(video) or {}
             return self.send_json(d)
 
@@ -2137,7 +2194,7 @@ class Handler(BaseHTTPRequestHandler):
             if not SAFE_NAME.match(video):
                 return self.send_json({"ok": False, "message": "I couldn't open this video."}, 400)
             if op == "mix":
-                base = vo_base(video)
+                base = vo_find(video)
                 if not base:
                     return self.send_json({"ok": False, "message": "I can't find the video."})
                 if (VOMIX.get(video) or {}).get("running"):
@@ -2147,7 +2204,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"ok": True, "message": "Making your video."})
             try:
                 if op == "add":
-                    base = vo_base(video)
+                    base = vo_find(video)
                     f = str(args[0]) if args else ""
                     folder = os.path.realpath(os.path.join(config.HOME, "work", video, "voiceover"))
                     if not base or not os.path.realpath(f).startswith(folder + os.sep):

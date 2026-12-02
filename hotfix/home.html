@@ -1681,6 +1681,7 @@ function voDraw(){
   top.appendChild(un); top.appendChild(re); d.appendChild(top);
   var body = el("div", "flex: 1; min-height: 0; overflow-y: auto; padding: 4px 14px 24px; display: flex; flex-direction: column; gap: 14px;"); d.appendChild(body);
   if(!D){ body.appendChild(el("div", "color: #9A9CA5; padding: 20px 0;", s.msg || P("Opening…","Abriendo…"))); return; }
+  if(!D.base && D.preparing){ body.appendChild(el("div", "color: #9A9CA5; padding: 20px 0;", P("Making your cut so you can record over it… this takes a minute.","Preparando tu corte para que grabes encima… tarda un minuto."))); if(!s.wait) s.wait = setTimeout(function(){ s.wait = null; if(VO === s) voLoad(); }, 3000); return; }
   if(!D.base){ body.appendChild(el("div", "color: #F2A6A6; padding: 20px 0;", P("I can't find this video. Make it first, then add the voice-over.","No encuentro este video. Hazlo primero y luego agrega la voz en off."))); return; }
   /* the picture */
   var mixUrl = D.mix && D.mix.url;

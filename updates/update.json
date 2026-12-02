@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.17",
+ "version": "1.63.18",
  "about": {
-  "en": "Voice-over now works right on your project, no export needed first. It makes a quick cut to record over, then makes the finished video.",
-  "es": "La voz en off ahora funciona directo en tu proyecto, sin exportar antes. Hace un corte rápido para grabar encima y luego crea el video final."
+  "en": "Record your voice-over right on the timeline: tap the mic, 3-2-1, and talk while the video plays. Export puts it in the video.",
+  "es": "Graba tu voz en off directo en la línea de tiempo: toca el micrófono, 3-2-1, y habla mientras el video se reproduce. Exportar la pone en el video."
  },
- "file": "pocket-editor-kit-1.63.17.tar.gz",
- "sha256": "346bd6c4a2b0c75a2cc0911fe348e8a4a2530e77abdf7eb2a2ea05b5a890e03c",
- "size": 538810
+ "file": "pocket-editor-kit-1.63.18.tar.gz",
+ "sha256": "d00af337621d8c0da88e870f617f098b5bc2ad3a8dbdd873467db98831694713",
+ "size": 541569
 }

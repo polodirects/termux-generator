@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.62.9",
+ "version": "1.63.0",
  "about": {
-  "en": "The join result now shows a line for each mic file so you can see it was checked.",
-  "es": "El resultado de unir ahora muestra una linea por cada archivo de mic para ver que se reviso."
+  "en": "Voice-over: add a recording, cut, trim, move, louder or softer, mute or lower the video sound, undo.",
+  "es": "Voz en off: agrega una grabación, corta, mueve, sube o baja el volumen, silencia o baja el sonido del video, deshaz."
  },
- "file": "pocket-editor-kit-1.62.9.tar.gz",
- "sha256": "e900329e77bd273935c077b2d9b02836a2ba3a977db0f410d9c326d8689b46ae",
- "size": 509970
+ "file": "pocket-editor-kit-1.63.0.tar.gz",
+ "sha256": "041c30700f7b2c813c67b5811cadb523316c015e901fc0734c34b88406aa0d4b",
+ "size": 515865
 }

@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.21",
+ "version": "1.63.22",
  "about": {
-  "en": "Voice-over recording can now use the phone itself to record (needs the newest app).",
-  "es": "La grabación de voz en off ahora puede usar el propio teléfono para grabar (necesita la app más nueva)."
+  "en": "Fixes voice-over recordings that said they could not be found.",
+  "es": "Arregla las grabaciones de voz en off que decían que no se encontraban."
  },
- "file": "pocket-editor-kit-1.63.21.tar.gz",
- "sha256": "56d272b7fdb1d32b0869a3f6d6e234e7826b5769ef4b27d5b97d89bf5fab23b6",
- "size": 542417
+ "file": "pocket-editor-kit-1.63.22.tar.gz",
+ "sha256": "2eeb51f422d5339f5472e672a11c81e7b83c7bc53a8e7eed8b32a756db1de40c",
+ "size": 542542
 }

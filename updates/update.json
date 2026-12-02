@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.1",
+ "version": "1.63.2",
  "about": {
-  "en": "Voice-over screen: record your voice, cut, move, louder or softer, mute or lower the video sound.",
-  "es": "Pantalla de voz en off: graba tu voz, corta, mueve, sube o baja el volumen, silencia o baja el sonido del video."
+  "en": "Faster words for long videos: only the talking parts are listened to, and the same audio is never done twice.",
+  "es": "Palabras más rápidas en videos largos: solo se escuchan las partes con voz, y el mismo audio no se repite."
  },
- "file": "pocket-editor-kit-1.63.1.tar.gz",
- "sha256": "fffb1dce6d0da56369bc14f90afa3177bd3bdfaf2dfc2d323e1e03c223545798",
- "size": 524805
+ "file": "pocket-editor-kit-1.63.2.tar.gz",
+ "sha256": "134ea76f5e1ca45a41983646a8c910d84cc9537d236645ff32d47097e45d7810",
+ "size": 525830
 }

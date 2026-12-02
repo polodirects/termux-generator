@@ -3084,7 +3084,7 @@ function handEdit(what, a, b, goto_, done, more){
       mine.saving = false; if(ED !== mine) return;
       mine.data = d; mine.sel = null; mine.piece = null; mine.moving = false;
       if(d.edit) mine.t = mine.orig ? here : finalAt(here);
-      if(what === "trim" && d.edit) d.edit.pieces.forEach(function(p, i){ var m = more || {}; if(m.edge === "end" ? Math.abs(p.src[0] - a) < 0.02 : Math.abs(p.src[1] - b) < 0.02){ mine.piece = i; mine.t = p.start; } });   /* the trimmed clip stays picked, so it can be adjusted again */
+      if(what === "trim" && d.edit) d.edit.pieces.forEach(function(p, i){ var m = more || {}; if(m.edge === "end" ? Math.abs(p.src[0] - a) < 0.02 : Math.abs(p.src[1] - b) < 0.02){ mine.piece = i; mine.t = m.edge === "end" ? Math.max(p.start, p.end - 0.1) : p.start + 0.05; } });   /* the trimmed clip stays picked, the picture shows the edge you moved, so it can be adjusted again */
       if(what === "move" && d.edit) d.edit.pieces.forEach(function(p, i){ if(Math.abs(p.src[0] - a) < 0.01){ mine.piece = i; mine.t = p.start; } });   /* the moved clip stays picked */
       mine.why = what === "cut" || what === "restore" ? Date.now() : 0; mine.sig = ""; update(); seekTo(mine.t); toast(done);
     });
@@ -3121,7 +3121,7 @@ function trimPiece(edge, dt){
   var p = ED.piece != null && ED.data.edit && ED.data.edit.pieces[ED.piece];
   if(!p) return;
   var factor = (p.src[1] - p.src[0]) / ((p.end - p.start) || 1), delta = Math.round(dt * 10) / 10 * factor;
-  handEdit("trim", p.src[0], p.src[1], p.src[0], edge === "end" ? (dt > 0 ? P("Longer. Undo brings it back.","Más largo. Deshacer lo regresa.") : P("Shorter. Undo brings it back.","Más corto. Deshacer lo regresa.")) : (dt < 0 ? P("Starts earlier. Undo brings it back.","Empieza antes. Deshacer lo regresa.") : P("Starts later. Undo brings it back.","Empieza después. Deshacer lo regresa.")), {edge: edge, delta: delta});
+  handEdit("trim", p.src[0], p.src[1], null, edge === "end" ? (dt > 0 ? P("Longer. Undo brings it back.","Más largo. Deshacer lo regresa.") : P("Shorter. Undo brings it back.","Más corto. Deshacer lo regresa.")) : (dt < 0 ? P("Starts earlier. Undo brings it back.","Empieza antes. Deshacer lo regresa.") : P("Starts later. Undo brings it back.","Empieza después. Deshacer lo regresa.")), {edge: edge, delta: delta});
 }
 function dragEdge(hd, p, edge, e){
   var mine = ED, id = e.pointerId, x0 = e.clientX, dt = 0, len = p.end - p.start;

@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.20",
+ "version": "1.63.21",
  "about": {
-  "en": "The recorder now opens the microphone the simple way first, which fixes it on phones that refuse the extra options.",
-  "es": "La grabadora ahora abre el micrófono de la forma simple primero, lo que lo arregla en teléfonos que rechazan las opciones extra."
+  "en": "Voice-over recording can now use the phone itself to record (needs the newest app).",
+  "es": "La grabación de voz en off ahora puede usar el propio teléfono para grabar (necesita la app más nueva)."
  },
- "file": "pocket-editor-kit-1.63.20.tar.gz",
- "sha256": "223081e89b6834a9a1ffa7db3fb70ba93efbf63d6ecf1cbdc815c6786df1633a",
- "size": 541758
+ "file": "pocket-editor-kit-1.63.21.tar.gz",
+ "sha256": "56d272b7fdb1d32b0869a3f6d6e234e7826b5769ef4b27d5b97d89bf5fab23b6",
+ "size": 542417
 }

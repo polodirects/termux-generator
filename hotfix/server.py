@@ -1820,6 +1820,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/hand":                             # hand edits: cut, restore, split, undo, redo
             video, do = str(body.get("video") or ""), body.get("do")
             work = editor.workdir(video) if SAFE_NAME.match(video) else None
+            steal = False
             if work and os.path.isdir(work) and do == "trim" and not livejob.live_job():
                 # the handles at the ends of a clip: edge "start"|"end", delta in recording seconds. Positive moves the edge
                 # the way it was dragged: end later = longer, start later = shorter. Longer brings back recording that was
@@ -1835,20 +1836,38 @@ class Handler(BaseHTTPRequestHandler):
                                     return self.send_json({"ok": False, "why": "too short"})
                                 do, body = "cut", dict(body, a=e0 + d, b=e0)
                             else:
-                                room = min([x for x, y in keep if x >= e0 - 0.001] + [length]) - e0
-                                if min(d, room) < 0.05:
-                                    return self.send_json({"ok": False, "why": "no room"})
-                                do, body = "restore", dict(body, a=e0, b=e0 + min(d, room))
+                                nxt = [(x, y) for x, y in keep if abs(x - e0) <= 0.05]
+                                if nxt:                                  # another kept clip starts right here in the recording: this one grows into it
+                                    take = min(d, nxt[0][1] - nxt[0][0] - 0.3)
+                                    if take < 0.05:
+                                        return self.send_json({"ok": False, "why": "no room"})
+                                    editor.edit.change(work, "cut", e0, e0 + take)
+                                    steal = True
+                                    do, body = "restore", dict(body, a=e0, b=e0 + take)
+                                else:
+                                    room = min([x for x, y in keep if x >= e0 - 0.001] + [length]) - e0
+                                    if min(d, room) < 0.05:
+                                        return self.send_json({"ok": False, "why": "no room"})
+                                    do, body = "restore", dict(body, a=e0, b=e0 + min(d, room))
                         elif body.get("edge") == "start":
                             if d > 0:
                                 if s0 + d > e0 - 0.3:
                                     return self.send_json({"ok": False, "why": "too short"})
                                 do, body = "cut", dict(body, a=s0, b=s0 + d)
                             else:
-                                room = s0 - max([y for x, y in keep if y <= s0 + 0.001] + [0.0])
-                                if min(-d, room) < 0.05:
-                                    return self.send_json({"ok": False, "why": "no room"})
-                                do, body = "restore", dict(body, a=s0 - min(-d, room), b=s0)
+                                prv = [(x, y) for x, y in keep if abs(y - s0) <= 0.05]
+                                if prv:                                  # another kept clip ends right here in the recording
+                                    take = min(-d, prv[0][1] - prv[0][0] - 0.3)
+                                    if take < 0.05:
+                                        return self.send_json({"ok": False, "why": "no room"})
+                                    editor.edit.change(work, "cut", s0 - take, s0)
+                                    steal = True
+                                    do, body = "restore", dict(body, a=s0 - take, b=s0)
+                                else:
+                                    room = s0 - max([y for x, y in keep if y <= s0 + 0.001] + [0.0])
+                                    if min(-d, room) < 0.05:
+                                        return self.send_json({"ok": False, "why": "no room"})
+                                    do, body = "restore", dict(body, a=s0 - min(-d, room), b=s0)
                         else:
                             return self.send_json({"ok": False, "why": "not found"})
                 except (ValueError, TypeError, KeyError, OSError) as e:
@@ -1870,6 +1889,11 @@ class Handler(BaseHTTPRequestHandler):
                     before = editor.edit.kept(work, length) if length else []
                     if not editor.edit.change(work, do, a, b):
                         return self.send_json({"ok": False, "why": "no_cut"})
+                    if steal:                                            # the cut and the bring-back are ONE step for Undo
+                        hist = editor.edit.HAND.history(work)
+                        if len(hist["undo"]) >= 2:
+                            del hist["undo"][-1]
+                            editor.edit.HAND.write(os.path.join(work, "hand_history.json"), hist)
                     if do in ("cut", "restore", "move"):
                         words = read_json(os.path.join(work, "words.json"), [])
                         spans = a if isinstance(a, list) and do == "cut" else [a if do == "move" else [a, b]]

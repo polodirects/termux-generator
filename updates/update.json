@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.12",
+ "version": "1.63.13",
  "about": {
-  "en": "After dragging a clip longer or shorter, you stay on that clip.",
-  "es": "Después de alargar o acortar una parte, te quedas en esa parte."
+  "en": "Stop now really stops the video request, so you can open your project again.",
+  "es": "Detener ahora sí detiene el pedido del video, así puedes abrir tu proyecto otra vez."
  },
- "file": "pocket-editor-kit-1.63.12.tar.gz",
- "sha256": "1c10c541fdf370c707fe85f39717764b12e2778e2b557341fd4768dec290f996",
- "size": 535574
+ "file": "pocket-editor-kit-1.63.13.tar.gz",
+ "sha256": "7e1e2c982159a87980064f79195f434891b1f2c2dfa736197a3950e050f60b5f",
+ "size": 535677
 }

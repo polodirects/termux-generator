@@ -120,15 +120,21 @@ def mic_start_guesses(path, date, length):
     return uniq
 
 
-def place_by_clock(sync, np, mx, mpath, clips, vt, best, results):
+def pause_free(path, date, length):
+    """True when the file's recording time (creation tag to file date) equals its audio length: nothing was paused."""
+    tag = clip_time(path, 0)
+    return bool(tag and date and length and abs((float(date) - tag) - float(length)) <= 4.0)
+
+
+def place_by_clock(sync, np, mx, mpath, clips, vt, best, results, no_pauses=False):
     """The sound matches on this mic say where its clock sits (clip time - offset). A pause in the recording shows as a
-    jump in that gap. Clips with no voice get the offset of the stretch they fall in: by a small sound search when there
+    jump in that gap (a file that was never paused has none). Clips with no voice get the offset of the stretch they fall in: by a small sound search when there
     is something to hear, by time alone when the same stretch lies on both sides (or very near). Returns (n placed
-    with sound, n by time only, number of pauses seen)."""
+    with sound, n by time only, number of pauses seen, the clips that lie inside this mic's recording time)."""
     mdur = len(mx) / sync.SR
     anchors = sorted((vt[p], best[p][1], p) for p in best if best[p][0] == mpath and best[p][2] > 0 and p in vt)
     if not anchors:
-        return 0, 0, 0
+        return 0, 0, 0, set()
     segs, seg_of = [], {}                         # stretches: [start time, end time, delta]
     for t, off, p in anchors:
         delta = t - off
@@ -137,6 +143,10 @@ def place_by_clock(sync, np, mx, mpath, clips, vt, best, results):
         else:
             segs.append([t, t, delta])
         seg_of[p] = len(segs) - 1
+    if no_pauses and len(segs) == 1:
+        segs[0][0], segs[0][1] = -1e18, 1e18          # one clock for the whole file: every clip is "inside" a stretch
+    first, last = min(s[2] for s in segs), segs[-1][2]
+    inside = {p for p in clips if p in vt and first - 1.0 <= vt[p] <= last + mdur + 1.0}
     n_sound = n_time = 0
     for p, x in clips.items():
         if p in best or p not in vt:
@@ -172,7 +182,7 @@ def place_by_clock(sync, np, mx, mpath, clips, vt, best, results):
                 best[p] = (mpath, round(pred, 3), 0.0)
                 results[p] = {"mic": mpath, "offset": round(pred, 3), "ratio": 0.0, "how": "clock"}
                 n_time += 1
-    return n_sound, n_time, max(0, len(segs) - 1)
+    return n_sound, n_time, max(0, len(segs) - 1), inside
 
 
 def clip_time(path, fallback):
@@ -228,6 +238,7 @@ def run(videos, mics, progress=None, cancelled=None, picked=False):
     best, closest = {}, {}
     vt = {v["path"]: clip_time(v["path"], v.get("date")) for v in videos}
     n_window = n_clock = n_pauses = 0
+    in_range = set()
     for k, m in enumerate(mics):
         if cancelled and cancelled():
             break
@@ -276,7 +287,9 @@ def run(videos, mics, progress=None, cancelled=None, picked=False):
                     tried_g.append(found)
                     if found >= 3:
                         break
-                ns, nt, pauses = place_by_clock(sync, np, mx, m["path"], clips, vt, best, results)
+                ns, nt, pauses, inside = place_by_clock(sync, np, mx, m["path"], clips, vt, best, results,
+                                                        pause_free(m["path"], m.get("date"), len(mx) / sync.SR))
+                in_range |= inside
                 n_window += ns
                 n_clock += nt
                 n_pauses += pauses
@@ -293,7 +306,7 @@ def run(videos, mics, progress=None, cancelled=None, picked=False):
                        "matched": sum(1 for p in paths if (results.get(p) or {}).get("mic")),
                        "best_rough": max([c["rough"] for c in closest.values()] or [0]),
                        "best_slice": max([c["slice"] for c in closest.values()] or [0]),
-                       "pauses": n_pauses, "note": ("the mic was paused about %d times" % n_pauses) if n_pauses else None,
+                       "pauses": n_pauses, "in_range": len(in_range) if in_range else None, "outside": (len(clips) - len(in_range)) if in_range else None, "note": ("the mic was paused about %d times" % n_pauses) if n_pauses else None,
                        "sound": sum(1 for p in paths if (results.get(p) or {}).get("mic") and (results.get(p) or {}).get("how") != "clock"),
                        "time": n_clock}
     _write(results)

@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.60.0",
+ "version": "1.61.0",
  "about": {
-  "en": "Mic matching checks fewer mics per clip, so it moves on instead of stalling.",
-  "es": "El emparejamiento del mic revisa menos mics por clip, así que avanza en vez de atorarse."
+  "en": "The Tell the AI box takes up to 2000 characters now.",
+  "es": "El cuadro de Dile a la IA ahora acepta hasta 2000 caracteres."
  },
- "file": "pocket-editor-kit-1.60.0.tar.gz",
- "sha256": "1a32ce8aacff479f814315f94f67faf0df10f34f9baea4db8374ee8bd33ad4fc",
- "size": 500961
+ "file": "pocket-editor-kit-1.61.0.tar.gz",
+ "sha256": "e43e72a19f906632b13b386dd6788a074b02e2cba6133934af654a6f8c2d45e2",
+ "size": 500962
 }

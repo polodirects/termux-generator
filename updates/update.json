@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.62.0",
+ "version": "1.62.1",
  "about": {
-  "en": "Joining clips now has its own screen with progress, and the mic sound matching is rebuilt.",
-  "es": "Unir clips ahora tiene su propia pantalla con progreso, y la busqueda del sonido del mic fue reconstruida."
+  "en": "Edit myself now works with many clips, and joining and mic matching are much faster.",
+  "es": "Editar yo ahora funciona con muchos clips, y unir y buscar el mic es mucho mas rapido."
  },
- "file": "pocket-editor-kit-1.62.0.tar.gz",
- "sha256": "c0783c0f9f5b55fdd36cf4daab2eb810fbb434b16eb88e21c3d5dfc9ae88e2b1",
- "size": 504575
+ "file": "pocket-editor-kit-1.62.1.tar.gz",
+ "sha256": "3188eec467da9e62dcba7d7915355835b03871a1edd23417395fc75406ad6d33",
+ "size": 505022
 }

@@ -1087,6 +1087,27 @@ def start_direct(work, video, steps, out, name="render.json"):
     return False
 
 
+def vo_after_render(key, out):
+    """The video was exported and the timeline has voice-over takes: when the render is done they are mixed into that file."""
+    try:
+        if not voiceover.load(key).get("takes"):
+            return
+        t_end = time.time() + 3600
+        while time.time() < t_end and not (os.path.isfile(out) and not livejob.live_job()):
+            time.sleep(3)
+        time.sleep(2)
+        if not os.path.isfile(out):
+            return
+        st = voiceover.load(key)
+        st["video"], st["vdur"] = out, voiceover.probe(out)[0]
+        voiceover.save(key, st)
+        tmp = out + ".vo.mp4"
+        voiceover.cmd_mix(key, tmp)
+        os.replace(tmp, out)
+    except Exception as e:
+        print("voice-over after export:", type(e).__name__, e)
+
+
 def export(body):
     """The user's OK for the plan, with their answers: the same words they would type in the chat."""
     video = str(body.get("video") or "")
@@ -1097,7 +1118,8 @@ def export(body):
             return {"ok": False, "why": "rendering", "message": ""}
         seen = livejob.current(videos_with_paths())
         try:
-            manual.render(work, video)
+            made = manual.render(work, video)
+            threading.Thread(target=vo_after_render, args=(video, made), daemon=True).start()
         except (manual.No, OSError, ValueError, KeyError) as e:
             print("export:", type(e).__name__, e)
             return {"ok": False, "why": "no_start", "message": ""}
@@ -1116,6 +1138,7 @@ def export(body):
                         fresh["waiting"], fresh["approved"] = False, time.strftime("%Y-%m-%dT%H:%M:%S")
                         write_json(PLAN, fresh)
                 task.clear()
+                threading.Thread(target=vo_after_render, args=(video, got[1]), daemon=True).start()
                 return {"ok": True, "direct": True, "old_job": seen.get("id")}
         except Exception as e:                               # anything unexpected: the AI renders it like before
             print("export direct:", type(e).__name__, e)
@@ -1709,7 +1732,7 @@ class Handler(BaseHTTPRequestHandler):
             d["ok"] = True
             d["base"] = vo_base(video)
             d["preparing"] = False
-            if not d["base"]:
+            if not d["base"] and (q.get("quiet") or [""])[0] != "1":
                 d["base"], d["preparing"] = vo_preview(video)
             d["mix"] = VOMIX.get(video) or {}
             return self.send_json(d)
@@ -2205,6 +2228,10 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 if op == "add":
                     base = vo_find(video)
+                    if not base:                                  # recorded on the timeline before any video was made: the recording it is cut from
+                        w_ = editor.workdir(video) if SAFE_NAME.match(video) else None
+                        src_ = ((manual.read(w_) or {}).get("source") if w_ else None) or editor.source_of(video)
+                        base = {"path": src_} if src_ and os.path.isfile(src_) else None
                     f = str(args[0]) if args else ""
                     folder = os.path.realpath(os.path.join(config.HOME, "work", video, "voiceover"))
                     if not base or not os.path.realpath(f).startswith(folder + os.sep):

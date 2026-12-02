@@ -2398,6 +2398,7 @@ function openEditor(video){
   loadEditor(); ED.timer = setInterval(loadEditor, 2500); startChat();
   var mine = ED;
   api("/api/wave?video=" + encodeURIComponent(video)).then(function(r){ if(ED === mine){ mine.peaks = r.peaks; mine.sig = ""; update(); } }).catch(function(){});
+  eLoadVo();
 }
 function loadEditor(){
   var mine = ED;
@@ -3072,6 +3073,101 @@ function finalAt(src){
   return next ? next[0] : ED.data.edit.length;
 }
 /* sends one edit, then shows the result at once, staying on the same moment (goto: another recording time) */
+function eLoadVo(){
+  var mine = ED; if(!mine || demo) return;
+  api("/api/voiceover?quiet=1&video=" + encodeURIComponent(mine.video)).then(function(d){ if(ED === mine){ mine.vo = (d && d.takes) || []; mine.sig = ""; update(); } }).catch(function(){});
+}
+var EREC = null;
+function eRecClose(){
+  if(EREC){
+    try{ EREC.cancel = true; clearInterval(EREC.timer); clearTimeout(EREC.count); if(EREC.mr && EREC.mr.state !== "inactive") EREC.mr.stop(); if(EREC.stream) EREC.stream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){}
+    var v = $("ev"); if(v) v.muted = false;
+  }
+  var d = $("erec"); if(d) d.remove(); EREC = null;
+}
+function eRecDraw(){
+  var r = EREC, d = $("erec"); if(!r || !d) return;
+  d.textContent = "";
+  var top = el("div", "display: flex; align-items: center; justify-content: space-between; width: 100%;");
+  top.appendChild(el("div", "font: 800 16px Inter, sans-serif;", P("Voice-over","Voz en off")));
+  var x = el("button", "border: 0; background: transparent; color: #9A9CA5; font: 700 22px Inter, sans-serif; padding: 0 6px; min-height: 40px;", "\u00d7"); x.onclick = eRecClose; x.setAttribute("aria-label", P("Close","Cerrar")); top.appendChild(x); d.appendChild(top);
+  var big = el("button", "width: 84px; height: 84px; border-radius: 999px; border: 4px solid #19C3DA; background: " + (r.state === "rec" ? "#19C3DA" : "transparent") + "; color: " + (r.state === "rec" ? "#04231A" : "#19C3DA") + "; font: 800 30px Inter, sans-serif; display: flex; align-items: center; justify-content: center;");
+  big.innerHTML = r.state === "count" ? String(r.n) : r.state === "rec" ? '<span style="width: 26px; height: 26px; background: #04231A; border-radius: 4px; display: block;"></span>' : svg(34, '<rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path>');
+  big.onclick = r.state === "idle" ? eRecGo : r.state === "rec" ? eRecStop : null; big.disabled = r.state === "count" || r.state === "save"; d.appendChild(big);
+  var msg = r.state === "count" ? P("About to record…","Va a grabar…") : r.state === "rec" ? P("Recording… tap to stop. ","Grabando… toca para parar. ") + clock(r.secs || 0) : r.state === "save" ? P("Saving your recording…","Guardando tu grabación…") : (r.msg || P("Tap to record. The video plays from the playhead.","Toca para grabar. El video se reproduce desde la línea."));
+  var mdiv = el("div", "color: #C9CBD1; font: 500 14px Inter, sans-serif; text-align: center;", msg); mdiv.id = "erecmsg"; d.appendChild(mdiv);
+  if(r.state === "idle"){
+    var row = el("div", "display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;");
+    if(ED && ED.vo && ED.vo.length){
+      var un = el("button", "min-height: 44px; border-radius: 999px; border: 1px solid #2E3438; background: #121416; color: #F2F3F5; padding: 0 16px; font: 700 13px Inter, sans-serif;", P("Delete last recording","Borrar última grabación"));
+      un.onclick = function(){ post("/api/voiceover", {video:ED.video, op:"undo", args:[]}).then(function(){ eLoadVo(); r.msg = P("Deleted.","Borrada."); eRecDraw(); }); }; row.appendChild(un);
+      var ed2 = el("button", "min-height: 44px; border-radius: 999px; border: 1px solid #2E3438; background: #121416; color: #F2F3F5; padding: 0 16px; font: 700 13px Inter, sans-serif;", P("Edit recordings","Editar grabaciones"));
+      ed2.onclick = function(){ eRecClose(); pause(); voOpen(ED.video); }; row.appendChild(ed2);
+    }
+    d.appendChild(row);
+  }
+}
+function eRecPanel(){
+  if(demo) return toast(L().demo);
+  if(!ED || !ED.data) return;
+  pause(); eRecClose();
+  var d = el("div", "position: fixed; left: 0; right: 0; bottom: 0; z-index: 90; background: #1B1C1E; border-radius: 16px 16px 0 0; padding: 12px 16px 22px; color: #F2F3F5; font-family: Inter, sans-serif; display: flex; flex-direction: column; align-items: center; gap: 10px;"); d.id = "erec";
+  document.body.appendChild(d);
+  EREC = {state:"idle", msg:"", ed:ED}; eRecDraw();
+}
+function eRecGo(){
+  var r = EREC, mine = ED; if(!r || r.state !== "idle") return;
+  if(!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) || typeof MediaRecorder === "undefined"){
+    r.msg = P("This app can't record yet. Update the app to the newest version.","La app aún no puede grabar. Actualiza la app a la última versión."); return eRecDraw();
+  }
+  navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true}}).then(function(stream){
+    if(EREC !== r){ stream.getTracks().forEach(function(t){ t.stop(); }); return; }
+    r.stream = stream; r.state = "count"; r.n = 3; eRecDraw();
+    function tick(){
+      if(EREC !== r) return;
+      r.n -= 1;
+      if(r.n > 0){ eRecDraw(); r.count = setTimeout(tick, 1000); return; }
+      eRecStart();
+    }
+    r.count = setTimeout(tick, 1000);
+  }).catch(function(){ r.msg = P("I can't use the microphone. Allow it when the phone asks.","No puedo usar el micrófono. Permítelo cuando el teléfono pregunte."); r.state = "idle"; eRecDraw(); });
+}
+function eRecStart(){
+  var r = EREC, mine = ED; if(!r) return;
+  var types = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"], mime = "";
+  for(var i = 0; i < types.length; i++) if(MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(types[i])){ mime = types[i]; break; }
+  var mr = new MediaRecorder(r.stream, mime ? {mimeType:mime} : undefined), chunks = [];
+  if(ED.t >= ED.data.edit.length - 0.05) ED.t = 0;
+  r.at = ED.t; r.mr = mr; r.t0 = Date.now();
+  mr.ondataavailable = function(e){ if(e.data && e.data.size) chunks.push(e.data); };
+  mr.onstop = function(){
+    r.stream.getTracks().forEach(function(t){ t.stop(); }); clearInterval(r.timer);
+    var v = $("ev"); if(v) v.muted = false; pause();
+    if(EREC !== r || r.cancel || !chunks.length) return;
+    r.state = "save"; eRecDraw();
+    var type = mr.mimeType || mime || "audio/webm";
+    fetch("/api/voiceover/upload?video=" + encodeURIComponent(mine.video), {method:"POST", headers:{"Content-Type":type, "X-PE-Upload":"1"}, body:new Blob(chunks, {type:type})})
+      .then(function(x){ return x.json(); })
+      .then(function(x){ if(!x.ok) throw new Error(x.message || "upload"); return post("/api/voiceover", {video:mine.video, op:"add", args:[x.file, null, r.at]}); })
+      .then(function(x){
+        if(EREC !== r) return;
+        if(!x.ok){ r.msg = x.message || P("I couldn't save that recording.","No pude guardar esa grabación."); }
+        else r.msg = P("Saved. Record more, or close.","Guardada. Graba más, o cierra.");
+        r.state = "idle"; eLoadVo(); eRecDraw();
+      }).catch(function(){ if(EREC === r){ r.msg = P("I couldn't save that recording.","No pude guardar esa grabación."); r.state = "idle"; eRecDraw(); } });
+  };
+  r.state = "rec"; r.secs = 0; mr.start(1000);
+  var v = $("ev"); if(v) v.muted = true;                              /* the picture plays, its sound would leak into the microphone */
+  playEdit();
+  r.timer = setInterval(function(){
+    if(EREC !== r) return;
+    r.secs = (Date.now() - r.t0) / 1000;
+    if(r.secs > 1.5 && !playing()) return eRecStop();                  /* the timeline reached its end */
+    var m = $("erecmsg"); if(m) m.textContent = P("Recording… tap to stop. ","Grabando… toca para parar. ") + clock(r.secs);   /* the button stays, so a tap is never lost */
+  }, 500);
+  eRecDraw();
+}
+function eRecStop(){ var r = EREC; if(!r || !r.mr) return; try{ if(r.mr.state !== "inactive") r.mr.stop(); }catch(e){} }
 function clipVol(op){
   var mine = ED, pc = mine.data && mine.data.edit && mine.piece != null && mine.data.edit.pieces[mine.piece];
   if(demo) return toast(L().demo);
@@ -3307,6 +3403,20 @@ function drawTimeline(all){
     });
     s.appendChild(row);
   });
+  if(ED.vo && ED.vo.length && !ED.orig){                                   /* the voice-over track: what was recorded on the timeline */
+    var vrow = el("div", "position: relative; width: " + wide + "px; height: 44px; margin-bottom: 4px; background: #0F1112;");
+    var vic = el("span", "position: sticky; left: 0; z-index: 2; width: 46px; height: 44px; display: flex; align-items: center; justify-content: center; color: #6E7176; background: #0F1112;");
+    vic.innerHTML = svg(18, '<rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path>'); vrow.appendChild(vic);
+    ED.vo.forEach(function(t){
+      var w = Math.max(8, Math.round((t.length || 1) * PPS)), b = el("button", "position: absolute; top: 3px; left: " + Math.round(pad + t.start * PPS) + "px; width: " + w + "px; height: 38px; padding: 0; border: 1px solid #2FB58A; border-radius: 6px; background: #0F2A22; overflow: hidden;");
+      b.setAttribute("data-e", "votake"); b.setAttribute("aria-label", P("Voice-over","Voz en off"));
+      var cv = el("canvas", "width: 100%; height: 100%; display: block;"); cv.width = Math.min(w, 2000); cv.height = 38; var g = cv.getContext("2d"); g.fillStyle = "#4CD9AE";
+      var pk = t.peaks || [];
+      for(var x = 0; x < cv.width; x += 3){ var v = pk[Math.floor(x / cv.width * pk.length)] || 0, h = Math.max(2, v / 100 * 34); g.fillRect(x, (38 - h) / 2, 2, h); }
+      b.appendChild(cv); vrow.appendChild(b);
+    });
+    s.appendChild(vrow);
+  }
   s.scrollTop = top;
   var sel_ = s.querySelector("[data-e=block][aria-pressed=true]");                      /* keep the picked block in sight */
   if(sel_){ var rr = sel_.getBoundingClientRect(), box = s.getBoundingClientRect(); if(rr.bottom > box.bottom) s.scrollTop += rr.bottom - box.bottom + 6; else if(rr.top < box.top) s.scrollTop -= box.top - rr.top + 6; }
@@ -3819,7 +3929,8 @@ $("ed").onclick = function(e){
   else if(what === "rule"){ var r = blocks(ED.data).filter(function(x){ return x.id === t.getAttribute("data-id"); })[0]; if(r){ ED.sel = r.id; ED.ref = ED.cap = ED.piece = null; update(); answerCard(r); } }
   else if(what === "ready") readyCard();
   else if(what === "why") whySheet();
-  else if(what === "vo"){ pause(); voOpen(ED.video); }
+  else if(what === "vo"){ eRecPanel(); }
+  else if(what === "votake"){ pause(); voOpen(ED.video); }
   else if(what === "unselect"){ if(ED.moving) ED.moving = false; else ED.sel = ED.ref = null; ED.piece = ED.cap = ED.mark = null; update(); }
   else if(what === "move"){ ED.moving = true; update(); }
   else if(what === "earlier" || what === "later"){ ED.moving = false; update(); note(b, "move " + what, what); }

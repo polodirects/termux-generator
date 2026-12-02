@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.3",
+ "version": "1.63.4",
  "about": {
-  "en": "Stop works on every working screen, and a working project can be stopped and deleted from the list.",
-  "es": "Detener funciona en toda pantalla de trabajo, y un proyecto en curso se puede detener y borrar desde la lista."
+  "en": "No more false error right after stopping a video and starting it again.",
+  "es": "Se acabó el error falso al detener un video y empezarlo otra vez."
  },
- "file": "pocket-editor-kit-1.63.3.tar.gz",
- "sha256": "9f4e7dd4e46fa97fb81d542658b1b6396a10cf04861ec5f6284b6ed0fa37da56",
- "size": 526077
+ "file": "pocket-editor-kit-1.63.4.tar.gz",
+ "sha256": "daec2289903085924d9c951f259018b418d31726b9e691c9698e93fd36c5dfbc",
+ "size": 526211
 }

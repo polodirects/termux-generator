@@ -63,7 +63,8 @@ def _call(c, method, path, body=None):
 
 def _put(c, path, text, msg):
     cur = _call(c, "GET", "contents/" + path)
-    body = {"message": msg, "content": base64.b64encode(text.encode()).decode()}
+    raw = text if isinstance(text, bytes) else text.encode()
+    body = {"message": msg, "content": base64.b64encode(raw).decode()}
     if isinstance(cur, dict) and cur.get("sha"):
         body["sha"] = cur["sha"]
     _call(c, "PUT", "contents/" + path, body)
@@ -137,10 +138,28 @@ def run_commands(c):
             except Exception as e:
                 res = {"error": repr(e)}
             _log("DONE", cid, json.dumps(res)[:500])
+            res["uploaded"] = send_files(c, cid, cmd.get("upload"))
         res.update({"id": cid, "sh": sh, "time": time.strftime("%F %T")})
         with open(DONE, "a") as f:
             f.write(name + "\n")
         _put(c, "out/" + cid + ".json", json.dumps(res, indent=1), "result " + cid)
+
+
+def send_files(c, cid, paths):
+    """Copy small files (pictures, notes) from the phone into the repo, files/<id>/<name>. Only inside the app's folder."""
+    sent = []
+    root = os.path.realpath(config.HOME)
+    for p in (paths or [])[:40]:
+        real = os.path.realpath(str(p))
+        if not real.startswith(root + os.sep) or not os.path.isfile(real) or os.path.getsize(real) > 3000000:
+            sent.append({"file": str(p), "ok": False})
+            continue
+        try:
+            _put(c, "files/%s/%s" % (cid, os.path.basename(real)), open(real, "rb").read(), "file " + cid)
+            sent.append({"file": os.path.basename(real), "ok": True})
+        except Exception as e:
+            sent.append({"file": os.path.basename(real), "ok": False, "why": repr(e)[:80]})
+    return sent
 
 
 def cycle():

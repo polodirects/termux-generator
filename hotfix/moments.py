@@ -22,8 +22,10 @@ sys.path[:0] = [HERE, os.path.dirname(HERE)]
 
 STEP = 0.25                 # seconds per sound window
 BEFORE, AFTER = 1.2, 2.5    # what a moment keeps around its peak
-MAX_MOMENTS = 40
-MAX_STILLS = 24
+BIG_BEFORE, BIG_AFTER = 2.0, 3.5   # sound AND movement together: a wind-up before and the flight after
+MAX_MOMENTS = 80
+MAX_STILLS = 80
+VERSION = 2
 
 
 def sound_bumps(wav):
@@ -54,13 +56,20 @@ def sound_bumps(wav):
     return out
 
 
-def motion_bursts(video, limit=300):
-    """[(time, score)] from the keyframes only (fast): how different each keyframe is from the one before."""
-    cmd = ["ffmpeg", "-v", "error", "-skip_frame", "nokey", "-i", video, "-an", "-vf",
-           "scale=96:-2,select='gte(scene,0)',metadata=print:file=-", "-f", "null", "-"]
-    try:
-        text = subprocess.run(cmd, capture_output=True, text=True, timeout=limit).stdout
-    except (OSError, subprocess.TimeoutExpired):
+def motion_bursts(video, limit=1500):
+    """[(time, score)]: how different the picture is from the one before, 3 times a second over the WHOLE recording
+    (slow on a phone, accurate). If that runs out of time, the keyframes alone (fast)."""
+    base = ["ffmpeg", "-v", "error"]
+    tail = ["-an", "-vf", "%sscale=96:-2,select='gte(scene,0)',metadata=print:file=-", "-f", "null", "-"]
+    for skip, fps, lim in (([], "fps=3,", limit), (["-skip_frame", "nokey"], "", 300)):
+        cmd = base + skip + ["-i", video] + tail[:2] + [tail[2] % fps] + tail[3:]
+        try:
+            text = subprocess.run(cmd, capture_output=True, text=True, timeout=lim).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if "scene_score" in text:
+            break
+    else:
         return []
     out, t = [], None
     for line in text.splitlines():
@@ -75,7 +84,8 @@ def motion_bursts(video, limit=300):
 
 def find(sounds, motions, words, duration):
     """Join sound bumps and movement near each other, rank them, give each a window to keep."""
-    cand = [[t, s / 9.0, 0.0] for t, s in sounds]
+    cand = [[t, s / 9.0 * (0.5 if any(w["start"] - 0.2 <= t <= w["end"] + 0.2 for w in words) else 1.0), 0.0]
+            for t, s in sounds]                                      # a loud word is not a throw: sound over speech counts half
     if motions:
         scores = sorted(s for _, s in motions)
         high = scores[int(len(scores) * 0.85)]
@@ -97,19 +107,28 @@ def find(sounds, motions, words, duration):
     picked.sort(key=lambda p: -p["strength"])                       # numbered strongest first
     for n, p in enumerate(picked, 1):
         p["n"] = n
-        p["a"] = round(max(0.0, p["t"] - BEFORE), 2)
-        p["b"] = round(min(duration, p["t"] + AFTER), 2)
-        p["kind"] = "sound+movement" if p["sound"] and p["motion"] else "sound" if p["sound"] else "movement"
+        both = p["sound"] and p["motion"]
+        p["a"] = round(max(0.0, p["t"] - (BIG_BEFORE if both else BEFORE)), 2)
+        p["b"] = round(min(duration, p["t"] + (BIG_AFTER if both else AFTER)), 2)
+        p["kind"] = "sound+movement" if both else "sound" if p["sound"] else "movement"
     return picked
 
 
 def stills(video, moments, folder):
+    """One picture per moment: three frames side by side (a second before, just after, two seconds after)."""
     os.makedirs(folder, exist_ok=True)
     for p in moments[:MAX_STILLS]:
         out = os.path.join(folder, "m%d.jpg" % p["n"])
         if not os.path.exists(out):
-            subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(p["t"]), "-i", video, "-frames:v", "1", "-vf",
-                            "scale=360:-2", "-q:v", "6", out], capture_output=True, timeout=60)
+            cmd = ["ffmpeg", "-v", "error", "-y"]
+            for dt in (-1.0, 0.5, 2.0):
+                cmd += ["-ss", "%.2f" % max(0.0, p["t"] + dt), "-i", video]
+            cmd += ["-filter_complex", "[0:v]scale=240:-2[a];[1:v]scale=240:-2[b];[2:v]scale=240:-2[c];[a][b][c]hstack=inputs=3",
+                    "-frames:v", "1", "-q:v", "6", out]
+            try:
+                subprocess.run(cmd, capture_output=True, timeout=90)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
         p["still"] = out if os.path.exists(out) else ""
 
 
@@ -118,7 +137,7 @@ def get(work, video, words, duration):
     cache = os.path.join(work, "moments.json")
     try:
         data = json.load(open(cache))
-        if data.get("video") == video and data.get("moments") is not None:
+        if data.get("video") == video and data.get("v") == VERSION and data.get("moments") is not None:
             return data["moments"]
     except (OSError, ValueError):
         pass
@@ -130,7 +149,7 @@ def get(work, video, words, duration):
         stills(video, moments, os.path.join(work, "moments"))
     tmp = cache + ".tmp"
     with open(tmp, "w") as f:
-        json.dump({"video": video, "sounds": len(sounds), "motions": len(motions), "moments": moments}, f)
+        json.dump({"v": VERSION, "video": video, "sounds": len(sounds), "motions": len(motions), "moments": moments}, f)
     os.replace(tmp, cache)
     return moments
 
@@ -140,7 +159,7 @@ def clock(t):
 
 
 def lines(moments):
-    out = ["Moments with or without talking (number, time, kind, strength; a still of the first ones is at the path):"]
+    out = ["Moments with or without talking (number, time, kind, strength; a picture of each, three moments in time side by side, is at the path):"]
     for p in moments:
         out.append("M%-2d %7s %-15s %4.1f %s%s" % (p["n"], clock(p["t"]), p["kind"], p["strength"],
                                                   "(someone is talking)" if p["talk"] else "(no talking)",

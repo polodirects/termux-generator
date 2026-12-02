@@ -1847,7 +1847,7 @@ function voRecStart(){
   if(!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) || typeof MediaRecorder === "undefined"){
     s.msg = P("This app can't record yet. Update the app to the newest version, or choose a recording from the phone.","La app aún no puede grabar. Actualiza la app a la última versión, o elige una grabación del teléfono."); return voDraw();
   }
-  navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true}}).then(function(stream){
+  micStream().then(function(stream){
     if(VO !== s){ stream.getTracks().forEach(function(t){ t.stop(); }); return; }
     var types = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"], mime = "";
     for(var i = 0; i < types.length; i++) if(MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(types[i])){ mime = types[i]; break; }
@@ -3073,6 +3073,14 @@ function finalAt(src){
   return next ? next[0] : ED.data.edit.length;
 }
 /* sends one edit, then shows the result at once, staying on the same moment (goto: another recording time) */
+function micStream(){                                          /* plain first: some phones refuse the echo/noise options (NotReadableError) */
+  var tries = [true, {echoCancellation:false, noiseSuppression:false, autoGainControl:false}, {echoCancellation:true, noiseSuppression:true}], i = 0;
+  function next(err){
+    if(i >= tries.length) return Promise.reject(err);
+    return navigator.mediaDevices.getUserMedia({audio:tries[i++]}).catch(function(e){ if(e && e.name === "NotAllowedError") return Promise.reject(e); return next(e); });
+  }
+  return next();
+}
 function eLoadVo(){
   var mine = ED; if(!mine || demo) return;
   api("/api/voiceover?quiet=1&video=" + encodeURIComponent(mine.video)).then(function(d){ if(ED === mine){ mine.vo = (d && d.takes) || []; mine.sig = ""; update(); } }).catch(function(){});
@@ -3120,7 +3128,7 @@ function eRecGo(){
   if(!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) || typeof MediaRecorder === "undefined"){
     r.msg = P("This app can't record yet. Update the app to the newest version.","La app aún no puede grabar. Actualiza la app a la última versión."); return eRecDraw();
   }
-  navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true}}).then(function(stream){
+  micStream().then(function(stream){
     if(EREC !== r){ stream.getTracks().forEach(function(t){ t.stop(); }); return; }
     r.stream = stream; r.state = "count"; r.n = 3; eRecDraw();
     function tick(){

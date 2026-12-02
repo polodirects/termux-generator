@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.13",
+ "version": "1.63.14",
  "about": {
-  "en": "Stop now really stops the video request, so you can open your project again.",
-  "es": "Detener ahora sí detiene el pedido del video, así puedes abrir tu proyecto otra vez."
+  "en": "Export always works now, even after your video was made.",
+  "es": "Exportar siempre funciona ahora, incluso después de hacer tu video."
  },
- "file": "pocket-editor-kit-1.63.13.tar.gz",
- "sha256": "7e1e2c982159a87980064f79195f434891b1f2c2dfa736197a3950e050f60b5f",
- "size": 535677
+ "file": "pocket-editor-kit-1.63.14.tar.gz",
+ "sha256": "320a01cade076ef87be44b80bdad34d8829b0088458217a615b24554767c61df",
+ "size": 535765
 }

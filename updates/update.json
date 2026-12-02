@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.5",
+ "version": "1.63.6",
  "about": {
   "en": "Internal beta tools for the developer. Nothing changes for you.",
   "es": "Herramientas internas de prueba para el desarrollador. Nada cambia para ti."
  },
- "file": "pocket-editor-kit-1.63.5.tar.gz",
- "sha256": "0420003ede04862495282331e34b7e53c2d5bc287db62d6e2450f8ca1bc1caaf",
- "size": 527899
+ "file": "pocket-editor-kit-1.63.6.tar.gz",
+ "sha256": "e3d35cafed29808fdfed04adbf09329b88934958d0e20cbd534ecfff6c622a60",
+ "size": 529060
 }

@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.2",
+ "version": "1.63.3",
  "about": {
-  "en": "Faster words for long videos: only the talking parts are listened to, and the same audio is never done twice.",
-  "es": "Palabras más rápidas en videos largos: solo se escuchan las partes con voz, y el mismo audio no se repite."
+  "en": "Stop works on every working screen, and a working project can be stopped and deleted from the list.",
+  "es": "Detener funciona en toda pantalla de trabajo, y un proyecto en curso se puede detener y borrar desde la lista."
  },
- "file": "pocket-editor-kit-1.63.2.tar.gz",
- "sha256": "134ea76f5e1ca45a41983646a8c910d84cc9537d236645ff32d47097e45d7810",
- "size": 525830
+ "file": "pocket-editor-kit-1.63.3.tar.gz",
+ "sha256": "9f4e7dd4e46fa97fb81d542658b1b6396a10cf04861ec5f6284b6ed0fa37da56",
+ "size": 526077
 }

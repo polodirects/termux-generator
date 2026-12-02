@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.62.4",
+ "version": "1.62.5",
  "about": {
-  "en": "Found why the mic never matched: it ran without its tools. Fixed, and errors now show on screen.",
-  "es": "Se encontro por que el mic nunca coincidia: corria sin sus herramientas. Arreglado, y los errores ahora se ven."
+  "en": "More clips get the mic: clips with no voice are placed by recording time. Joining is faster.",
+  "es": "Mas clips toman el mic: los clips sin voz se colocan por hora de grabacion. Unir es mas rapido."
  },
- "file": "pocket-editor-kit-1.62.4.tar.gz",
- "sha256": "b81f8a7b868310acd4e912548933c7cc5f551b9b329ec300bb1f131060132835",
- "size": 506391
+ "file": "pocket-editor-kit-1.62.5.tar.gz",
+ "sha256": "7d7b822c39631943364f37709add23c65c5faf00e7f1a2c452073858a5a817f2",
+ "size": 508158
 }

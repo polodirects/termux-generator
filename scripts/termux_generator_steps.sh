@@ -172,9 +172,10 @@ EOF
 patch_apps() {
     apply_patches "$TERMUX_APP_TYPE-patches/app-patches" termux-apps-main
 
-    # pictures (a patch cannot carry them): everything under <type>-patches/app-files is copied over the app's sources
+    # pictures (a patch cannot carry them): everything under <type>-patches/app-files is copied over the Termux app's sources
+    # (the folder inside is not called termux-app on purpose: .gitignore skips every name that starts with termux-)
     if [ -d "$TERMUX_APP_TYPE-patches/app-files" ]; then
-        cp -r "$TERMUX_APP_TYPE-patches/app-files/." termux-apps-main/
+        cp -r "$TERMUX_APP_TYPE-patches/app-files/." termux-apps-main/termux-app/
     fi
 
 	if [[ "$TERMUX_APP__USER_PATH" != "/data/data" ]]; then

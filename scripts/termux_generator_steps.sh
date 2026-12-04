@@ -172,6 +172,11 @@ EOF
 patch_apps() {
     apply_patches "$TERMUX_APP_TYPE-patches/app-patches" termux-apps-main
 
+    # pictures (a patch cannot carry them): everything under <type>-patches/app-files is copied over the app's sources
+    if [ -d "$TERMUX_APP_TYPE-patches/app-files" ]; then
+        cp -r "$TERMUX_APP_TYPE-patches/app-files/." termux-apps-main/
+    fi
+
 	if [[ "$TERMUX_APP__USER_PATH" != "/data/data" ]]; then
 		replace_termux_user_path termux-apps-main "$TERMUX_APP__USER_PATH"
 

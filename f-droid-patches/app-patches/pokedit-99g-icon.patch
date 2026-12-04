@@ -1,0 +1,64 @@
+diff --git a/termux-app/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml b/termux-app/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+index 89cb500..5f9beea 100644
+--- a/termux-app/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
++++ b/termux-app/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+-    <background android:drawable="@color/pokedit_icon_background"/>
+-    <foreground android:drawable="@drawable/ic_foreground"/>
++    <background android:drawable="@drawable/ic_launcher_bg"/>
++    <foreground android:drawable="@android:color/transparent"/>
+     <monochrome android:drawable="@drawable/ic_foreground"/>
+ </adaptive-icon>
+diff --git a/termux-app/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml b/termux-app/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+index 89cb500..5f9beea 100644
+--- a/termux-app/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
++++ b/termux-app/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+-    <background android:drawable="@color/pokedit_icon_background"/>
+-    <foreground android:drawable="@drawable/ic_foreground"/>
++    <background android:drawable="@drawable/ic_launcher_bg"/>
++    <foreground android:drawable="@android:color/transparent"/>
+     <monochrome android:drawable="@drawable/ic_foreground"/>
+ </adaptive-icon>
+diff --git a/termux-app/app/src/main/res/mipmap-anydpi/ic_launcher.xml b/termux-app/app/src/main/res/mipmap-anydpi/ic_launcher.xml
+index 48f9360..05db372 100644
+--- a/termux-app/app/src/main/res/mipmap-anydpi/ic_launcher.xml
++++ b/termux-app/app/src/main/res/mipmap-anydpi/ic_launcher.xml
+@@ -1,11 +1,4 @@
+ <?xml version="1.0" encoding="utf-8"?>
+-<!-- Android 5 to 7: a rounded square with the icon on it (Android 8 and up use mipmap-anydpi-v26). -->
+-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+-    <item>
+-        <shape android:shape="rectangle">
+-            <solid android:color="@color/pokedit_icon_background" />
+-            <corners android:radius="16dp" />
+-        </shape>
+-    </item>
+-    <item android:drawable="@drawable/ic_legacy_foreground" />
+-</layer-list>
++<!-- Android 5 to 7: the supplied rounded-square picture (Android 8 and up use mipmap-anydpi-v26). -->
++<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
++    android:src="@drawable/ic_launcher_legacy" />
+diff --git a/termux-app/app/src/main/res/mipmap-anydpi/ic_launcher_round.xml b/termux-app/app/src/main/res/mipmap-anydpi/ic_launcher_round.xml
+index 48f9360..05db372 100644
+--- a/termux-app/app/src/main/res/mipmap-anydpi/ic_launcher_round.xml
++++ b/termux-app/app/src/main/res/mipmap-anydpi/ic_launcher_round.xml
+@@ -1,11 +1,4 @@
+ <?xml version="1.0" encoding="utf-8"?>
+-<!-- Android 5 to 7: a rounded square with the icon on it (Android 8 and up use mipmap-anydpi-v26). -->
+-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+-    <item>
+-        <shape android:shape="rectangle">
+-            <solid android:color="@color/pokedit_icon_background" />
+-            <corners android:radius="16dp" />
+-        </shape>
+-    </item>
+-    <item android:drawable="@drawable/ic_legacy_foreground" />
+-</layer-list>
++<!-- Android 5 to 7: the supplied rounded-square picture (Android 8 and up use mipmap-anydpi-v26). -->
++<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
++    android:src="@drawable/ic_launcher_legacy" />

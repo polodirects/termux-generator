@@ -33,3 +33,7 @@ devlink.py
 story.py review/story.py
 moments.py review/moments.py
 box.py review/box.py
+icon-192.png review/icon-192.png
+icon-512.png review/icon-512.png
+shortcut-icon.png setup/shortcut-icon.png
+030_new_icon.py migrations/030_new_icon.py

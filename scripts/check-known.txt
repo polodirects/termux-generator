@@ -1,0 +1,3 @@
+# Old problems the check already knew about when it was added. One line each, exactly as the check prints them (without the example place).
+# A line here does not fail the check. When one is fixed, delete its line. A new or changed problem fails the check.
+names and folders come from the settings file: 14 places write a name or folder directly

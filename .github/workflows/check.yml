@@ -1,0 +1,11 @@
+name: Check
+# Runs by itself on every push and pull request. Green = OK, red = something BROKE (open the run to see which line).
+on:
+  push:
+  pull_request:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -I scripts/check.py

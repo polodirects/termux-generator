@@ -1832,7 +1832,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(out)
 
         if path == "/api/update/check":
-            update.check()
+            if body.get("quiet"):                            # the app was opened: look quietly, at most every 2 minutes
+                if time.time() - update.read(update.STATUS, {}).get("checked", 0) > 120 and not update.running():
+                    update.check(quiet=True)
+            else:
+                update.check()
             return self.send_json(update_info())
 
         if path == "/api/update/apply":                      # only ever from the user's tap
@@ -2459,8 +2463,13 @@ def update_info():
     state = data.get("state", "idle")
     if state == "updating" and not update.running():
         state = "failed" if os.path.exists(update.JOURNAL) else "idle"
+    try:                                        # the developer phone's newest files marker (devupdate.py); changes when new files land
+        with open(os.path.join(KIT_DIR, "updates", "dev-sha"), encoding="utf-8") as f:
+            dev = f.read().strip()
+    except OSError:
+        dev = ""
     return {"version": config.VERSION, "available": new, "state": state, "message": data.get("message"),
-            "percent": data.get("percent") if state == "updating" else None}
+            "percent": data.get("percent") if state == "updating" else None, "dev": dev}
 
 
 def start_tool(args, logfile, python=sys.executable):

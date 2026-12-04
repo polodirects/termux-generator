@@ -1275,13 +1275,21 @@ function drawUpdate(){
     clearTimeout(updHide); updHide = setTimeout(function(){ if(!box.classList.contains("show")) box.hidden = true; }, 600);
   }
 }
+var DEV0 = null;
 function pollUpdate(){
   if(demo) return;
   api("/api/update").then(function(d){
     var was = UPD; UPD = d; drawUpdate();
     if(was && was.version !== d.version) location.reload();      /* the app itself changed */
+    if(DEV0 === null) DEV0 = d.dev || "";
+    else if((d.dev || "") !== DEV0 && !ED && !PK && !(d.state === "updating")) location.reload();     /* developer phone: new files landed, reload when no screen is open */
   }).catch(function(){});
 }
+function lookForUpdate(){          /* the app was opened or came back: look quietly, then show the card if there is one */
+  if(demo || document.hidden) return;
+  post("/api/update/check", {quiet: true}).then(function(d){ UPD = d; drawUpdate(); }).catch(function(){});
+}
+document.addEventListener("visibilitychange", lookForUpdate);
 $("updcard").onclick = function(e){
   var b = e.target.closest("[data-u]");
   if(!b) return;
@@ -1289,7 +1297,7 @@ $("updcard").onclick = function(e){
   store("pd-upd-seen", "");
   post("/api/update/apply", {}).then(function(d){ UPD = d; drawUpdate(); }).catch(function(){ toast(P("I couldn't start the update. Try again.","No pude empezar la actualización. Intenta otra vez.")); });
 };
-setInterval(pollUpdate, 4000); pollUpdate();
+setInterval(pollUpdate, 4000); pollUpdate(); lookForUpdate();
 
 /* ---------- pick your clips (V4Import) ---------- */
 var PK = null;      /* the pick screen, null while it is closed */

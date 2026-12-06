@@ -37,3 +37,8 @@ icon-192.png review/icon-192.png
 icon-512.png review/icon-512.png
 shortcut-icon.png setup/shortcut-icon.png
 030_new_icon.py migrations/030_new_icon.py
+edit.py review/edit.py
+item.py review/item.py
+appedit.py review/appedit.py
+live.js review/live.js
+follow.py review/follow.py

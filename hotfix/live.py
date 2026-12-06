@@ -85,6 +85,14 @@ def describe(work, data, at, shown_blocks):
             for b in shown_blocks or []:
                 if b.get("ref", "") and b["ref"].startswith("gags:") and abs(b["start"] - at(float(g["at"]))) < 0.01:
                     b["fx"] = "styled"
+    for g in data.get("gags") or []:                          # a name card: drawn by live.js
+        if g.get("type") == "namecard" and g.get("at") is not None:
+            try:
+                add("namecard", g["at"], float(g["at"]) + float(g.get("dur") or 3.0), text=str(g.get("text") or "")[:40], cx=float(g.get("cx", 0.3)),
+                    cy=float(g.get("cy", 0.25)), size=float(g.get("size", 1.0)), color=g.get("color") if isinstance(g.get("color"), str) else None,
+                    path=[[float(a), float(b), float(c)] for a, b, c in sorted(g.get("path") or [])] or None)
+            except (TypeError, ValueError):
+                pass                                            # a broken card never breaks the preview
     for x in cfg.get("gray") or []:
         add("gray", x[0], x[1])
     for x in cfg.get("tint") or []:

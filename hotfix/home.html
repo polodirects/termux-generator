@@ -2624,6 +2624,7 @@ function drawEditor(){
     + '<button id="eplay" data-e="play" aria-label="' + L().play + '" style="' + TOOLBTN + 'color: #F2F3F5;"></button>'
     + '<button id="esplit" data-e="split" aria-label="' + P("Split","Dividir") + '" style="' + TOOLBTN + 'color: #4C5055;">' + svg(22, '<circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="18" r="3"></circle><path d="M8 16L18 4M16 16L6 4"></path>') + '</button>'
     + '<button id="evo" data-e="vo" aria-label="' + P("Voice-over","Voz en off") + '" style="' + TOOLBTN + 'color: #F2F3F5;">' + svg(22, '<rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path>') + '</button>'
+    + '<button id="ename" data-e="name" aria-label="' + P("Name card","Tarjeta de nombre") + '" style="' + TOOLBTN + 'color: #F2F3F5;">' + svg(22, '<rect x="3" y="7" width="18" height="10" rx="3"></rect><path d="M7 12h6"></path>') + '</button>'
     + '</div><div style="display: flex; gap: 2px;">'
     + '<button id="eundo" data-e="undo" aria-label="' + P("Undo","Deshacer") + '" aria-disabled="true" style="' + TOOLBTN + 'color: #4C5055;">' + svg(22, '<path d="M9 14L4 9l5-5"></path><path d="M4 9h11a5 5 0 0 1 0 10h-3"></path>') + '</button>'
     + '<button id="eredo" data-e="redo" aria-label="' + P("Redo","Rehacer") + '" aria-disabled="true" style="' + TOOLBTN + 'color: #4C5055;">' + svg(22, '<path d="M15 14l5-5-5-5"></path><path d="M20 9H9a5 5 0 0 0 0 10h3"></path>') + '</button></div></div>'
@@ -2844,17 +2845,44 @@ function instant(act, ref, text){
   if(!ref || mine.saving) return;
   if(act === "words" && text === undefined) return wordSheet(ref);
   pause(); mine.saving = true;
+  if(act === "follow") toast(P("Looking for his head. A few seconds…","Buscando la cabeza. Unos segundos…"));
   post("/api/item", {video:mine.video, ref:ref, do:act, text:text || ""}).then(function(r){
     if(!r.ok){ mine.saving = false; return toast({rendering:P("Wait until the video is made.","Espera a que termine el video."), gone:P("That item has changed. Tap it again.","Eso cambió. Tócalo otra vez."),
       "no room":P("There's nothing more to add there.","No hay más que agregar ahí."), "it is already there":P("It is already there.","Ya está ahí."), "nothing would be left":P("That would cut the whole video.","Eso cortaría todo el video."),
       "that part of the video is cut now":P("That part of the video is cut now.","Esa parte ya está cortada."), "this video can't change speed yet: it has no effects pass":P("This video can't change speed yet.","Este video todavía no puede cambiar de velocidad."),
-      "a zoom needs at least 0.6 seconds":P("A zoom can't be shorter than that.","Un acercamiento no puede ser más corto.")}[r.why] || P("That can't be done to this one.","Eso no se puede hacer aquí.")); }
+      "a zoom needs at least 0.6 seconds":P("A zoom can't be shorter than that.","Un acercamiento no puede ser más corto.")}[r.why] || (/^(I couldn't|I can't|this card)/.test(r.why || "") ? (r.why.charAt(0).toUpperCase() + r.why.slice(1)) : P("That can't be done to this one.","Eso no se puede hacer aquí."))); }
     return api("/api/editor?video=" + encodeURIComponent(mine.video)).then(function(d){
       mine.saving = false; if(ED !== mine) return;
       mine.data = d; mine.sel = mine.piece = mine.cap = mine.ref = null; mine.moving = false; mine.sig = "";
       var m = r.mark;
       if(m) land(m); else update();
       toast(P("Done. Undo takes it back.","Listo. Deshacer lo regresa."));
+    });
+  }).catch(function(){ mine.saving = false; toast(P("That didn't save. Try again.","No se guardó. Intenta otra vez.")); loadEditor(); });
+}
+/* a name card: the app makes it by itself (no AI), where the line is, and Undo takes it back */
+function nameSheet(){
+  var mine = ED;
+  if(demo) return toast(L().demo);
+  if(!mine.data || !mine.data.edit) return toast(L().soon);
+  if(mine.orig) return toast(P("Turn off Show original first.","Quita Ver original primero."));
+  pause();
+  typeSheet(P("Name card","Tarjeta de nombre"), P("Type the name. It shows from the line for 3 seconds.","Escribe el nombre. Sale desde la línea por 3 segundos."));
+  wireInput(function(text){ addName(text); });
+  $("etext").focus();
+}
+function addName(text){
+  var mine = ED;
+  if(!mine || mine.saving) return;
+  mine.saving = true;
+  post("/api/namecard", {video:mine.video, text:text, at:Math.round(mine.t * 1000) / 1000}).then(function(r){
+    if(!r.ok){ mine.saving = false; return toast(r.why === "rendering" ? P("Wait until the video is made.","Espera a que termine el video.") : /^(write|no video)/.test(r.why || "") ? P("Type a name first.","Escribe un nombre primero.") : P("That didn't work. Try again.","No funcionó. Intenta otra vez.")); }
+    stopTyping(false);
+    return api("/api/editor?video=" + encodeURIComponent(mine.video)).then(function(d){
+      mine.saving = false; if(ED !== mine) return;
+      mine.data = d; mine.sel = mine.piece = mine.cap = mine.ref = null; mine.moving = false; mine.sig = "";
+      if(r.mark) land(r.mark); else update();
+      toast(P("Name card added. Undo takes it back.","Tarjeta agregada. Deshacer la quita."));
     });
   }).catch(function(){ mine.saving = false; toast(P("That didn't save. Try again.","No se guardó. Intenta otra vez.")); loadEditor(); });
 }
@@ -3622,6 +3650,7 @@ function drawTools(){
         : f.layer === "sound" ? [["remove", P("Remove","Quitar")], ["off", P("Turn off","Apagar")], ["quieter", P("Quieter","Más bajo")], ["louder", P("Louder","Más alto")]]
         : (f.layer === "text" ? [["words", P("Edit words","Palabras")]] : []).concat([["remove", P("Remove","Quitar")], ["shorter", P("Shorter","Más corto")], ["longer", P("Longer","Más largo")], ["off", P("Turn off","Apagar")]]))
         .concat(!f.off && f.fx === "custom" ? [["stronger", P("Stronger","Más fuerte")], ["softer", P("Softer","Más suave")], ["color", P("Color","Color")]] : [])
+        .concat(!f.off && f.fx === "namecard" ? [["bigger", P("Bigger","Más grande")], ["smaller", P("Smaller","Más chico")], ["color", P("Color","Color")]].concat(f.follow ? [["unfollow", P("Stop following","Dejar de seguir")]] : [["up", P("Up","Arriba")], ["down", P("Down","Abajo")], ["left", P("Left","Izquierda")], ["right", P("Right","Derecha")], ["follow", P("Follow head","Seguir cabeza")]]) : [])
         .concat(f.off ? [] : [["earlier", P("Earlier","Antes")], ["later", P("Later","Después")]]).forEach(function(q){ tool("x:" + q[0], q[1]); });
       tool("ai", P("Ask AI","Preguntar"));
     }
@@ -4065,6 +4094,7 @@ $("ed").onclick = function(e){
   else if(what === "ready") readyCard();
   else if(what === "why") whySheet();
   else if(what === "vo"){ eRecPanel(); }
+  else if(what === "name"){ nameSheet(); }
   else if(what === "votake"){ if(Date.now() - (ED.voDragged || 0) < 500) return; pause(); var vid = Number(t.getAttribute("data-id")); ED.voSel = ED.voSel === vid ? null : vid; ED.piece = ED.cap = ED.sel = null; update(); }
   else if(what === "unselect"){ if(ED.moving) ED.moving = false; else ED.sel = ED.ref = null; ED.piece = ED.cap = ED.mark = null; ED.voSel = null; update(); }
   else if(what.indexOf("vt:") === 0){ voTool(what.slice(3)); }

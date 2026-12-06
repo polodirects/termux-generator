@@ -597,6 +597,28 @@ def item_edit(body):
     return {"ok": True, "mark": mark}
 
 
+def namecard_add(body):
+    """A new name card at one time of the timeline: no AI, with Undo."""
+    video, text = str(body.get("video") or ""), str(body.get("text") or "")[:80]
+    work = editor.workdir(video) if SAFE_NAME.match(video) else None
+    if not work or not os.path.isdir(work):
+        return {"ok": False, "why": "missing"}
+    if livejob.live_job():
+        return {"ok": False, "why": "rendering"}
+    try:
+        at = float(body.get("at"))
+    except (TypeError, ValueError):
+        return {"ok": False, "why": "no time"}
+    with LOCK:
+        try:
+            mark = item.add_namecard(work, text, at)
+            item.HAND.tag(work, 'added the name card "%s" at %d:%02d' % (" ".join(text.split())[:30], mark["start"] // 60, mark["start"] % 60))
+        except (item.No, ValueError, TypeError, KeyError, IndexError, OSError) as e:
+            return {"ok": False, "why": str(e)}
+        plan_hand_cuts(video, work)
+    return {"ok": True, "mark": mark}
+
+
 def story_note(video, text):
     """For a request for a new cut: the transcript is put in a file ahead, so the editor needs one command, not two."""
     if not re.search(r"best (parts|moments|bits)|highlights|\brecut|shorten|\bmax\w* \d+|\d+ ?(s|sec|seconds|segundos)\b.*max|mejores (partes|momentos)|recorta", text, re.I):
@@ -1816,7 +1838,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.unlocked():
             return self.locked_out()
 
-        if path in ("/api/setup", "/api/settings", "/api/help", "/api/start-edit", "/api/pick/find", "/api/chat", "/api/say", "/api/request/undo", "/api/request/cancel", "/api/effects/use", "/api/check", "/api/manual", "/api/manual/help", "/api/refs/delete", "/api/projects/delete", "/api/export", "/api/answer", "/api/story", "/api/learn", "/api/gap", "/api/hand", "/api/clipvol", "/api/happy", "/api/retry", "/api/task/cancel", "/api/box", "/api/open-video", "/api/video-path", "/api/clientlog", "/api/plan/rule", "/api/packs", "/api/model", "/api/mic-match", "/api/timeline", "/api/voiceover", "/api/devlink", "/api/login/start", "/api/login/code", "/api/onboard/done", "/api/onboard/open", "/api/update/check", "/api/update/apply", "/api/backup", "/api/words/redo") or path.startswith("/api/clean/"):
+        if path in ("/api/setup", "/api/settings", "/api/help", "/api/start-edit", "/api/pick/find", "/api/chat", "/api/say", "/api/request/undo", "/api/request/cancel", "/api/effects/use", "/api/check", "/api/manual", "/api/manual/help", "/api/refs/delete", "/api/projects/delete", "/api/export", "/api/answer", "/api/story", "/api/learn", "/api/gap", "/api/hand", "/api/namecard", "/api/clipvol", "/api/happy", "/api/retry", "/api/task/cancel", "/api/box", "/api/open-video", "/api/video-path", "/api/clientlog", "/api/plan/rule", "/api/packs", "/api/model", "/api/mic-match", "/api/timeline", "/api/voiceover", "/api/devlink", "/api/login/start", "/api/login/code", "/api/onboard/done", "/api/onboard/open", "/api/update/check", "/api/update/apply", "/api/backup", "/api/words/redo") or path.startswith("/api/clean/"):
             if not self.from_the_panel() or not isinstance(body, dict):
                 return self.send_json({"error": "not allowed"}, 403)
 
@@ -1935,6 +1957,9 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/item":                              # an instant edit: no AI
             return self.send_json(item_edit(body))
+
+        if path == "/api/namecard":                          # a new name card, made by the app: no AI
+            return self.send_json(namecard_add(body))
 
         if path == "/api/export":
             return self.send_json(bounded(export, body))

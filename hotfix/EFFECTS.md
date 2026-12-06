@@ -23,6 +23,9 @@ Anything these settings cannot draw: make a new effect (below). Fonts and layout
 3. `python3 review/item.py verdict "<video>" font=same|differs size=.. layout=.. color=.. animation=.. --done "<what you made>" --still "<what is still different, one plain sentence>"`, honestly: "same" only when someone comparing the two would not see a difference. Then END YOUR TURN.
 Never change anything after the check, never retry by yourself (they get "Try again" and "Keep this" buttons), and never write "like your picture": only the check says that.
 
+## Name cards are built in
+A name card ("name tag", a label with a name, optionally following the head) is NOT a new effect: run `python3 review/item.py namecard "<video>" "<name>" <seconds> [--seconds N] [--follow] --reply "<short answer>"` and end your turn.
+
 ## What it can do now
 The user asks for an effect, a text style or a look: **you make it.** Never answer that it isn't a feature, isn't supported or can't be done yet. Only a true limit stops you (the phone is out of space, a file is missing, 3 failed tests): then say that one thing in one plain sentence. Pictures attached to the request are the reference: Read them first.
 

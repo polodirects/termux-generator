@@ -12,6 +12,8 @@ gags.json: a list of items (all times are seconds on the cut timeline)
   {"type": "text", "text": "key words", "at": 12.2, "dur": 1.45}              text pop ("stack": true = big lines split on " / ")
   {"type": "slam", "text": "now", "at": 20.8, "dur": 0.95}                    huge word over a dimmed video
   {"type": "box", "text": "line one / line two", "at": 4.0}                   text in rounded boxes
+  {"type": "namecard", "text": "Mark", "at": 2.0, "dur": 3, "cx": 0.3, "cy": 0.25}   a small name card at that spot (centre, 0-1 of the frame);
+        "path": [[0, 0.3, 0.25], [1.5, 0.4, 0.22]] makes it follow a person: [seconds from its start, cx, cy]
   {"type": "punch", "at": 9.0}                                                hard punch-in on the face
   {"type": "sharpzoom", "at": 20.1, "until": 23.0}                            zoom on the face, holds until "until"
   {"type": "redzoom", "at": 12.4}                                             the same zoom with a color tint
@@ -112,6 +114,11 @@ def load(spec):
         if g["type"] == "box":
             g["sound"], g["img"] = False, False
             g.setdefault("dur", BOX["seconds"])
+            continue
+        if g["type"] == "namecard":
+            g["sound"], g["img"] = False, False
+            g["text"] = " ".join(str(g.get("text", "")).split())[:40] or "Name"
+            g["dur"] = min(max(float(g.get("dur", 3.0)), 0.5), 30.0)
             continue
         if g["type"] in ("redzoom", "sharpzoom"):
             g["sound"], g["img"] = False, False
@@ -792,6 +799,59 @@ def text_pop_frames(g, k, tmp):
     return os.path.join(d, "%04d.png")
 
 
+def namecard_frames(g, k, tmp):
+    """A name card as full-frame RGBA PNGs: a dark rounded label with a green bar and the name, fading in and out.
+    g["cx"], g["cy"] = its centre (0-1 of the frame; default left of centre, upper third); g["path"] = [[sec, cx, cy], ...] moves it."""
+    from PIL import Image, ImageDraw, ImageFont
+    size = round(float(g.get("size", 1.0)) * 0.034 * H)
+    font = ImageFont.truetype(kit.font_path("text"), size)
+    l, t, r, b = font.getbbox(g["text"])
+    padx, pady, bar = round(size * 0.55), round(size * 0.38), round(size * 0.14)
+    w, h = r - l + 2 * padx + bar, b - t + 2 * pady
+    while w > 0.8 * W and size > 14:                         # a long name is made smaller, never cut off
+        size -= 4
+        font = ImageFont.truetype(kit.font_path("text"), size)
+        l, t, r, b = font.getbbox(g["text"])
+        padx, pady, bar = round(size * 0.55), round(size * 0.38), round(size * 0.14)
+        w, h = r - l + 2 * padx + bar, b - t + 2 * pady
+    card = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(card)
+    rad = h // 3
+    d.rounded_rectangle((0, 0, w - 1, h - 1), radius=rad, fill=(8, 9, 10, 215))
+    d.rounded_rectangle((0, 0, bar + rad, h - 1), radius=rad, fill=(47, 181, 138, 255))
+    d.rectangle((bar, 0, bar + rad + 2, h - 1), fill=(8, 9, 10, 215))
+    d.text((bar + padx - l, pady - t), g["text"], font=font, fill=kit.color(g["color"]) if g.get("color") else TEXT)
+    path = sorted([float(a), float(x), float(y)] for a, x, y in (g.get("path") or []))
+
+    def spot(sec):
+        if not path:
+            return float(g.get("cx", 0.3)), float(g.get("cy", 0.25))
+        if sec <= path[0][0]:
+            return path[0][1], path[0][2]
+        for p, q in zip(path, path[1:]):
+            if sec <= q[0]:
+                u = (sec - p[0]) / max(q[0] - p[0], 1e-6)
+                return p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u
+        return path[-1][1], path[-1][2]
+
+    dd = os.path.join(tmp, f"nc{k}"); os.makedirs(dd)
+    n = max(1, round(g["dur"] * FPS))
+    fade = 0.25
+    for i in range(n):
+        sec = i / FPS
+        a = min(1.0, sec / fade, max(0.0, (g["dur"] - sec) / fade))
+        e = 1 - (1 - a) ** 3
+        cx, cy = spot(sec)
+        im = card.copy()
+        im.putalpha(card.getchannel("A").point(lambda v: round(v * e)))
+        x = min(max(round(cx * W - w / 2), 8), W - w - 8)
+        y = min(max(round(cy * H - h / 2 + (1 - e) * size * 0.4), 8), H - h - 8)
+        frame = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        frame.alpha_composite(im, (x, y))
+        frame.save(os.path.join(dd, f"{i:04d}.png"))
+    return os.path.join(dd, "%04d.png")
+
+
 def make_default_click(path):
     """Synthesize the default typewriter click (short noise burst + 2 kHz tick, ~15 ms, mono 44.1 kHz WAV)."""
     import numpy as np
@@ -893,8 +953,8 @@ def add_overlays(gags, inputs, f, vlabel, alabel, tmp):
             cur = fx_filters(g, k, cur, inputs, f, tmp)
             continue
         idx = n_inputs(inputs)
-        if g["type"] in ("text", "slam"):
-            inputs += ["-framerate", str(FPS), "-i", text_pop_frames(g, k, tmp)]
+        if g["type"] in ("text", "slam", "namecard"):
+            inputs += ["-framerate", str(FPS), "-i", (namecard_frames if g["type"] == "namecard" else text_pop_frames)(g, k, tmp)]
             graph = f"[{idx}:v]format=rgba"
         elif g["img"]:
             inputs += ["-loop", "1", "-framerate", str(FPS), "-t", f"{g['dur']:.3f}", "-i", g["file"]]
@@ -903,7 +963,7 @@ def add_overlays(gags, inputs, f, vlabel, alabel, tmp):
             inputs += ["-ss", f"{g['src']:.3f}", "-t", f"{g['dur']:.3f}", "-i", g["file"]]
             graph = f"[{idx}:v]fps={FPS},{autocrop(g)}"
         r = g.get("react")
-        if g["type"] in ("text", "slam"):
+        if g["type"] in ("text", "slam", "namecard"):
             pass
         elif r and r["blur"]:
             graph += (f"split[ra{k}][rb{k}];[ra{k}]scale={r['w']}:{r['h']}:force_original_aspect_ratio=increase,crop={r['w']}:{r['h']},"

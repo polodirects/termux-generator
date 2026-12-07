@@ -204,6 +204,8 @@ def look(force=False):
             rows.append(["Moments", "Momentos", ", ".join("%s %s" % (clock(m["t"]), m["kind"]) for m in c["moments"])])
         if c.get("max"):
             rows.append(["Length", "Duración", "%g s max" % c["max"]])
+        if c.get("script"):                                  # the words they will hear, in order: a bad cut shows here
+            rows.append(["What you'll hear", "Lo que vas a oír", "\n".join("· " + t for t in c["script"])])
         return {"id": "story-%s-%d" % (video, c.get("at", 0)), "story": video, "rows": rows, "kind": "story", "why": "",
                 "en": "Is this your story?", "es": "¿Es esta tu historia?",
                 "buttons": [button("yes", "Yes, that's it", "Sí, es eso", True), button("fix", "Fix it", "Arreglarla")]}

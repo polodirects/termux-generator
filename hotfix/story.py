@@ -5,8 +5,10 @@
   story.py ask  "<video>" "<question>" "<choice>" "<choice>" ["<choice>"]     only if the intent is unclear (2 at most)
   story.py card "<video>" "<about, 1 line>" "<who it's for>" "<the one takeaway>" <hook> <point> <ending> [<extra>] [--max <seconds>]
                        <hook> <point> <ending>: line numbers from "read", like 3 or 5,6 or 8-10, from anywhere in the
-                       recording: the video plays the hook, the main point, the extra lines, then the ending
-                       <extra>: other lines that serve the story, MOST important first (they are dropped from the end)
+                       recording. Pick WHOLE STRETCHES (8-14), not single lines: one line alone is half a thought.
+                       The video plays the hook first, then everything else in the order it was said, then the ending
+                       <extra>: other stretches that serve the story (like 20-26,40-44), MOST important first
+                       The tool finishes sentences, drops repeats and adds linking lines by itself
                        --moments 1,4,7: moments WITHOUT words (a throw, a hit, a reaction) from the "Moments" list of "read", M-numbers
                        as listed, most important first: the cut keeps each one with a little before and after
   story.py cut  "<video>"                       after their yes: makes the cut from the card
@@ -132,10 +134,87 @@ def ranges(words, rows, chosen, mine, fillers=True, pad=PADS[0]):
 
 
 def playing(lines, used):
-    """The lines in the order they play: the hook, then the main point, then any other kept line (as recorded), then the
-    ending, wherever each was recorded."""
-    core = [n for k, _, _ in PARTS for n in lines[k]]
-    return lines["hook"] + lines["point"] + sorted(n for n in used if n not in core) + lines["ending"]
+    """The lines in the order they play: the hook first, then everything else in the order it was said (so the story
+    makes sense), then the ending."""
+    first, last = list(lines["hook"]), [n for n in lines["ending"] if n not in lines["hook"]]
+    return first + sorted(set(n for n in used if n not in first and n not in last)) + last
+
+
+def unfinished(row):
+    """A line that stops in the middle of a thought: no . ? ! at its end."""
+    return not re.search(r"[.?!…]\s*$", row["text"].strip())
+
+
+def finish(rows, picked, most_more=2):
+    """Each picked line, plus the next line(s) when it stops mid-sentence and the talk goes on right away (at most 2 more)."""
+    out = []
+    for n in picked:
+        out.append(n)
+        k = n
+        while unfinished(rows[k - 1]) and k < len(rows) and k - n < most_more and rows[k]["a"] - rows[k - 1]["b"] < 1.2:
+            k += 1
+            out.append(k)
+    seen = set()
+    return [n for n in out if not (n in seen or seen.add(n))]
+
+
+def same_words(x, y):
+    """True when one line says the same thing as the other (one is inside the other, or they are nearly the same)."""
+    import difflib
+    a, b = (" ".join(re.sub(r"[^\w\s]", " ", t.lower()).split()) for t in (x, y))
+    short, long_ = sorted((a, b), key=len)
+    if len(short.split()) >= 3 and short in long_:
+        return True
+    return len(short.split()) >= 4 and difflib.SequenceMatcher(None, a, b).ratio() > 0.85
+
+
+def no_repeats(rows, lines, used):
+    """Drop a line that repeats another kept line: the longer one stays (it says more), in the shorter one's part."""
+    lines = {k: list(v) for k, v in lines.items()}
+    used = list(used)
+    for n in sorted(used, key=lambda n: len(rows[n - 1]["text"])):
+        for m in used:
+            if m != n and m in used and n in used and len(rows[m - 1]["text"]) >= len(rows[n - 1]["text"]) \
+                    and same_words(rows[n - 1]["text"], rows[m - 1]["text"]):
+                used.remove(n)
+                for k in lines:
+                    if n in lines[k]:
+                        lines[k] = [m if x == n else x for x in lines[k]]
+                        if m in used and any(m in lines[j] for j in lines if j != k):
+                            lines[k] = [x for x in lines[k] if x != m]
+                    lines[k] = [x for i, x in enumerate(lines[k]) if x not in lines[k][:i]]
+                break
+    for k in lines:                                   # a part may not end up empty
+        if not lines[k]:
+            raise No("two parts of the card are the same line")
+    return lines, used
+
+
+def pace():
+    return (jobs.read(os.path.join(jobs.KIT, "style.json"), {}) or {}).get("pace") or "balanced"
+
+
+def fill(rows, used, ok, cut_by_hand, gaps_only=False, hook=()):
+    """Lines next to kept ones go back in, so the story has its links (who "them" is, how you got there), while it fits.
+    The gaps of 1-3 lines between two kept lines first, then the line just before or after a kept one."""
+    used = list(used)
+    while True:
+        have = set(used) - set(hook)                  # the hook plays first, away from its neighbours: they are not its links
+        gaps = []
+        s = sorted(have)
+        for a, b in zip(s, s[1:]):
+            if 1 < b - a <= 4:
+                gaps.append((b - a, list(range(a + 1, b))))
+        near = [] if gaps_only else [(9, [n]) for k in s for n in (k - 1, k + 1) if 1 <= n <= len(rows) and n not in have]
+        added = False
+        for _, group in sorted(gaps) + near:
+            group = [n for n in group if n not in used and not cut_by_hand(n)]
+            if group and ok(used + group):
+                used += group
+                added = True
+                break
+        if not added:
+            return used
 
 
 def material(video):
@@ -176,6 +255,10 @@ def make_card(video, args, most, moments=None):
     gone = [n for n in core + extra if hand_cut(rows[n - 1], mine["cuts"])]
     if gone:
         raise No("the user cut line(s) %s by hand: leave them out" % ", ".join(map(str, gone)))
+    picked = [finish(rows, p) for p in picked]
+    extra = [n for n in finish(rows, extra) if n not in {n for p in picked for n in p}]
+    core = [n for p in picked for n in p]
+    picked = [[n for i, n in enumerate(p) if n not in [x for q in picked[:j] for x in q]] or p for j, p in enumerate(picked)]
     hook, point, ending = picked
     need = HAND.length(ranges(words, rows, core, mine))
     if most and need > most:
@@ -192,12 +275,45 @@ def make_card(video, args, most, moments=None):
                   "lines": {k: p for (k, _, _), p in zip(PARTS, picked)}, "extra": extra, "questions": old.get("questions", 0),
                   "moments": [{k: m[k] for k in ("n", "t", "a", "b", "kind")} for m in chosen],
                   "shape": {k: [rows[n - 1]["text"] for n in p] for (k, _, _), p in zip(PARTS, picked)}})
+    try:                                                     # what they will hear, word for word, before they say yes
+        lines, used = choose(words, rows, load(video), mine, most)
+        script = []
+        for i, n in enumerate(playing(lines, used)):             # lines said one after another read as one paragraph
+            if script and playing(lines, used)[i - 1] == n - 1:
+                script[-1] += " " + rows[n - 1]["text"]
+            else:
+                script.append(rows[n - 1]["text"])
+        store(video, dict(load(video), script=script))
+    except No:
+        pass
     es = spanish()
     answer = ("Tu tarjeta de historia está lista. Toca Sí, es eso, o Arreglarla." if es
               else "Your story card is ready. Tap Yes, that's it, or Fix it.")
     talk.main(["reply" if askchat.waiting(video) else "say", video, answer])     # the app shows the card at once
     print("ok: the card is in the app and they have been told. Core length %.1f s. END YOUR TURN now: no other command, "
           "no summary. Wait for \"Story card for %s: ...\"." % (need, video))
+
+
+def choose(words, rows, card, mine, most, fillers=True, held=0.0):
+    """Which lines the cut keeps: hook, point and ending, then the extra lines (most important first) while they fit,
+    each finished to the end of its sentence, no line said twice, and (unless their pace is fast) the lines around them
+    so the story holds together, up to about 85% of the limit."""
+    cut_by_hand = lambda n: hand_cut(rows[n - 1], mine["cuts"])
+    lines = {k: finish(rows, [n for n in card["lines"][k]]) for k, _, _ in PARTS}
+    for k in ("point", "ending"):                            # a line belongs to one part only
+        lines[k] = [n for n in lines[k] if n not in lines["hook"] and (k == "point" or n not in lines["point"])] or card["lines"][k]
+    used = [n for k, _, _ in PARTS for n in lines[k]]
+    length = lambda u: HAND.length(ranges(words, rows, playing(lines, u), mine, fillers)) + held
+    fits = lambda u: not most or length(u) <= most
+    for n in finish(rows, [n for n in card.get("extra", []) if not cut_by_hand(n)]):   # most important first
+        if n not in used and fits(used + [n]):
+            used.append(n)
+    lines, used = no_repeats(rows, lines, sorted(set(used)))
+    quick = pace() == "fast"
+    if not quick:                                            # no limit: only the small holes between kept lines
+        used = fill(rows, used, (lambda u: length(u) <= most * 0.85) if most else (lambda u: True), cut_by_hand, gaps_only=not most, hook=lines["hook"])
+    lines, used = no_repeats(rows, lines, sorted(set(used)))
+    return lines, used
 
 
 def make_cut(video, app=False):
@@ -214,15 +330,12 @@ def make_cut(video, app=False):
     old = edit.kept(work, duration)
     style = jobs.read(os.path.join(jobs.KIT, "style.json"), {}) or {}
     fillers = (style.get("cut") or {}).get("cut_fillers", True)
-    core = [n for k, _, _ in PARTS for n in card["lines"][k]]
-    most, used = card.get("max"), list(core)
-    extra = [n for n in card.get("extra", []) if not hand_cut(rows[n - 1], mine["cuts"])]
-    held = 0.0                                              # freeze frames add time in the finished video
+    most = card.get("max")
     fx = HAND.read(HAND.files(work).get("fx")) or {}
-    held = sum(x[1] for x in fx.get("freezes") or []) / edit.FPS
-    for n in extra:                                         # most important first, while there is room
-        if not most or HAND.length(ranges(words, rows, playing(card["lines"], used + [n]), mine, fillers)) + held <= most:
-            used.append(n)
+    held = sum(x[1] for x in fx.get("freezes") or []) / edit.FPS       # freeze frames add time in the finished video
+    lines, used = choose(words, rows, card, mine, most, fillers, held)
+    card = dict(card, lines=lines)
+    extra = [n for n in card.get("extra", []) if not hand_cut(rows[n - 1], mine["cuts"])]
     order = playing(card["lines"], used)
     new = ranges(words, rows, order, mine, fillers)
     if most:                                                # the limit is a target: keep the quiet around each line (throws, reactions) while it fits

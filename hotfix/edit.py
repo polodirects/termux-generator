@@ -137,7 +137,12 @@ def blocks(data, freezes, speeds):
             add("photo", kind, "Reaction", at, end or at + 3.0, ref=ref)
         elif kind == "broll":
             add("photo", kind, "B-roll", at, end, ref=ref)
-            out[-1].update(file=str(g.get("file", "")), clip=g.get("clip"), src=float(g.get("src") or 0.0), box=[float(g.get("bx", 0.5)), float(g.get("by", 0.5)), float(g.get("bs", 1.0))],
+            try:
+                import broll
+                ar = broll.aspect(str(g.get("file", "")))
+            except Exception:
+                ar = 0.5625
+            out[-1].update(ar=ar, file=str(g.get("file", "")), clip=g.get("clip"), src=float(g.get("src") or 0.0), box=[float(g.get("bx", 0.5)), float(g.get("by", 0.5)), float(g.get("bs", 1.0))],
                            photo=str(g.get("file", "")).lower().endswith((".jpg", ".jpeg", ".png", ".webp")))
         else:
             add("photo", kind, {"broll": "B-roll", "namepop": "Name pop", "sourcecard": "Source", "tier": "Tier board"}.get(kind)

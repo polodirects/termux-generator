@@ -971,11 +971,11 @@ def add_overlays(gags, inputs, f, vlabel, alabel, tmp):
             graph += (f"split[ra{k}][rb{k}];[ra{k}]scale={r['w']}:{r['h']}:force_original_aspect_ratio=increase,crop={r['w']}:{r['h']},"
                       f"gblur=sigma={r['blur']},eq=brightness={r['dim']},setsar=1[rg{k}];[rb{k}]scale={r['w']}:{r['h']}:force_original_aspect_ratio=decrease,"
                       f"setsar=1[rf{k}];[rg{k}][rf{k}]overlay=(W-w)/2:(H-h)/2:shortest=1,format=rgba")
+        elif g.get("box"):                                       # an overlay: its own shape, never cut, "bs" of the frame's width
+            bw = max(2, round(W * g["box"][2] / 2) * 2)
+            graph += f"scale=w={bw}:h={H}:force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2,setsar=1,format=rgba"
         elif g.get("full"):
             graph += f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,format=rgba"
-            if g.get("box"):                                     # moved or made smaller in the app: a frame-shaped window
-                bw, bh = max(2, round(W * g["box"][2] / 2) * 2), max(2, round(H * g["box"][2] / 2) * 2)
-                graph += f",scale={bw}:{bh}"
         else:
             graph += f"scale={g.get('maxw', GW)}:{g.get('maxh', GH)}:force_original_aspect_ratio=decrease,setsar=1,format=rgba"
         if g["img"] and g.get("caption"):

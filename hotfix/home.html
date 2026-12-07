@@ -2775,8 +2775,12 @@ function brollSync(){
   var live = ED.bLive && ED.bLive.ref === on.ref ? ED.bLive.box : null, box = live || on.box || [0.5, 0.5, 1];
   if(live && on.box && Math.abs(on.box[0] - live[0]) < 0.005 && Math.abs(on.box[1] - live[1]) < 0.005 && Math.abs(on.box[2] - live[2]) < 0.005 && !ED.bGest) ED.bLive = null;
   var picked = !!(aboutNow() && aboutNow().ref === on.ref);
-  ov.style.width = ov.style.height = (box[2] * 100) + "%";
-  ov.style.left = ((box[0] - box[2] / 2) * 100) + "%"; ov.style.top = ((box[1] - box[2] / 2) * 100) + "%";
+  var full = box[2] >= 0.99 && Math.abs(box[0] - 0.5) < 0.01 && Math.abs(box[1] - 0.5) < 0.01 && !on.boxed;
+  var wf = box[2], hf = full ? 1 : box[2] * (9 / 16) / (on.ar || 0.5625);          /* its own shape: width part of the frame */
+  if(!full && hf > 1){ wf = wf / hf; hf = 1; }
+  if(full) wf = 1;
+  ov.style.width = (wf * 100) + "%"; ov.style.height = (hf * 100) + "%";
+  ov.style.left = ((box[0] - wf / 2) * 100) + "%"; ov.style.top = ((box[1] - hf / 2) * 100) + "%";
   ov.style.border = "0"; ov.style.outline = picked ? "2px solid #FFFFFF" : "0"; ov.style.outlineOffset = "-2px"; ov.style.borderRadius = "0"; ov.style.overflow = "visible";
   ov.style.pointerEvents = "auto";
   media.style.borderRadius = "0";
@@ -3006,15 +3010,15 @@ function overlayPicker(){
       b.onclick = function(){ S.kind = t[0]; load(t[0]); draw(); }; tabs.appendChild(b);
     });
     ov.appendChild(tabs);
-    var grid = document.createElement("div"); grid.style.cssText = "flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; align-content: start; padding: 3px;";
+    var grid = document.createElement("div"); grid.style.cssText = "flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; align-content: start; padding: 6px;";
     var list = S.items[S.kind];
     if(!list){ var w = document.createElement("div"); w.style.cssText = "grid-column: 1 / -1; padding: 30px; text-align: center; color: #9A9CA5;"; w.textContent = P("Looking at your phone…","Buscando en tu teléfono…"); grid.appendChild(w); }
     else if(!list.length){ var e0 = document.createElement("div"); e0.style.cssText = "grid-column: 1 / -1; padding: 30px; text-align: center; color: #9A9CA5;"; e0.textContent = S.kind === "photos" ? P("No photos on this phone.","No hay fotos en este teléfono.") : P("No videos on this phone.","No hay videos en este teléfono."); grid.appendChild(e0); }
     else list.slice(0, S.max || 120).forEach(function(it){
       var cell = document.createElement("button"); cell.type = "button";
-      cell.style.cssText = "position: relative; aspect-ratio: 1; border: 0; padding: 0; background: #1F2327; overflow: hidden;";
+      cell.style.cssText = "position: relative; height: 0; padding: 0 0 133% 0; border: 0; border-radius: 8px; background: #16191B; overflow: hidden;";   /* 3:4 box on any phone */
       var im = document.createElement("img"); im.loading = "lazy"; im.alt = ""; im.src = "/api/broll/thumb?path=" + encodeURIComponent(it.path);
-      im.style.cssText = "width: 100%; height: 100%; object-fit: cover; display: block;"; im.onerror = function(){ im.style.visibility = "hidden"; }; cell.appendChild(im);
+      im.style.cssText = "position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block;";   /* the whole picture, never cut */ im.onerror = function(){ im.style.visibility = "hidden"; }; cell.appendChild(im);
       var n = S.chosen.indexOf(it.path), dot = document.createElement("span");
       dot.style.cssText = "position: absolute; right: 6px; top: 6px; width: 24px; height: 24px; border-radius: 999px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font: 800 12px Inter, sans-serif; " + (n >= 0 ? "background: #2FB58A; color: #04231A; border: 0;" : "border: 2px solid #FFFFFF; background: rgba(0,0,0,0.25);");
       dot.textContent = n >= 0 ? (n + 1) : ""; cell.appendChild(dot);

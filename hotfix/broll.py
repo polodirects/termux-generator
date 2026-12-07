@@ -106,6 +106,26 @@ def look(path):
     return info
 
 
+_aspect = {}
+
+
+def aspect(path):
+    """Width / height as it shows (turned the right way), from its small picture. 0.5625 when unknown."""
+    if path in _aspect:
+        return _aspect[path]
+    ar = 0.5625
+    try:
+        from PIL import Image
+        t = (look(path) or {}).get("thumb")
+        if t:
+            with Image.open(os.path.join(HERE, t.lstrip("/"))) as im:
+                ar = round(im.width / max(1, im.height), 4)
+    except Exception:
+        pass
+    _aspect[path] = ar
+    return ar
+
+
 def add(work, paths):
     """Add these files (already on the phone). Returns how many are new."""
     paths = [os.path.realpath(p) for p in paths if ok_file(p)]

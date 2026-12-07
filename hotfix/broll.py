@@ -306,12 +306,29 @@ def api(body):
     """The app's Clips sheet: {"video", "op": "list"|"add"|"picked"|"folder"|"remove"|"folders", ...}."""
     import editor
     op, video = body.get("op"), str(body.get("video") or "")
+    if op == "infolder":                                 # one folder's photos and videos, newest first
+        path = str(body.get("folder") or "")
+        if not any(f["path"] == path for f in folders()):
+            return {"ok": False, "why": "missing"}
+        got = []
+        for n in os.listdir(path):
+            p = os.path.join(path, n)
+            if kind_of(n) and not n.startswith(".") and ok_file(p):
+                try:
+                    got.append((os.stat(p).st_mtime, p))
+                except OSError:
+                    pass
+        return {"ok": True, "items": [{"path": p} for _, p in sorted(got, reverse=True)[:800]]}
     if op == "media":                                    # the picker's grid
         m = media(bool(body.get("fresh")))
         kind = "photos" if body.get("kind") == "photos" else "videos"
         return {"ok": True, "items": [{"path": x["path"]} for x in m[kind]]}
     if op == "folders":
-        return {"ok": True, "folders": [{"path": f["path"], "name": f["name"], "videos": f["videos"], "photos": f["photos"]} for f in folders()[:80]]}
+        out = []
+        for f in folders()[:80]:
+            first = next((os.path.join(f["path"], n) for n in sorted(os.listdir(f["path"]), reverse=True) if kind_of(n) and not n.startswith(".")), None)
+            out.append({"path": f["path"], "name": f["name"], "videos": f["videos"], "photos": f["photos"], "cover": first})
+        return {"ok": True, "folders": out}
     work = editor.workdir(video) if video else None
     if not work or not os.path.isdir(work):
         return {"ok": False, "why": "missing"}

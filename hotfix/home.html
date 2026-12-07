@@ -2992,6 +2992,10 @@ function overlayPicker(){
   document.body.appendChild(ov);
   function close(){ ov.remove(); }
   function load(k){
+    if(k === "folders"){
+      if(S.folders) return draw();
+      return post("/api/broll", {op: "folders"}).then(function(r){ S.folders = r.ok ? r.folders : []; draw(); }).catch(function(){ S.folders = []; draw(); });
+    }
     if(S.items[k]) return draw();
     post("/api/broll", {op: "media", kind: k}).then(function(r){ S.items[k] = r.ok ? r.items : []; if(S.kind === k) draw(); }).catch(function(){ S.items[k] = []; draw(); });
   }
@@ -3003,16 +3007,36 @@ function overlayPicker(){
     var ttl = document.createElement("div"); ttl.style.cssText = "flex: 1; text-align: center; font-size: 17px; font-weight: 800; margin-right: 48px;"; ttl.textContent = P("Add overlay","Agregar superposición"); top.appendChild(ttl);
     ov.appendChild(top);
     var tabs = document.createElement("div"); tabs.style.cssText = "display: flex; flex-shrink: 0; border-bottom: 1px solid #22272A;";
-    [["videos", P("Videos","Videos")], ["photos", P("Photos","Fotos")]].forEach(function(t){
+    [["videos", P("Videos","Videos")], ["photos", P("Photos","Fotos")], ["folders", P("Folders","Carpetas")]].forEach(function(t){
       var b = document.createElement("button"); b.type = "button"; b.textContent = t[1];
       var on = S.kind === t[0];
       b.style.cssText = "flex: 1; height: 50px; border: 0; background: transparent; font: 700 16px Inter, sans-serif; color: " + (on ? "#2FB58A" : "#7E838A") + "; border-bottom: 3px solid " + (on ? "#2FB58A" : "transparent") + ";";
-      b.onclick = function(){ S.kind = t[0]; load(t[0]); draw(); }; tabs.appendChild(b);
+      b.onclick = function(){ S.kind = t[0]; S.folder = null; load(t[0]); draw(); }; tabs.appendChild(b);
     });
     ov.appendChild(tabs);
     var grid = document.createElement("div"); grid.style.cssText = "flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; align-content: start; padding: 6px;";
-    var list = S.items[S.kind];
-    if(!list){ var w = document.createElement("div"); w.style.cssText = "grid-column: 1 / -1; padding: 30px; text-align: center; color: #9A9CA5;"; w.textContent = P("Looking at your phone…","Buscando en tu teléfono…"); grid.appendChild(w); }
+    var list = S.kind === "folders" ? (S.folder ? S.inside : null) : S.items[S.kind];
+    if(S.kind === "folders" && !S.folder){                         /* the folders: tap one to see what is in it */
+      grid.style.gridTemplateColumns = "repeat(2, 1fr)";
+      if(!S.folders){ var wf = document.createElement("div"); wf.style.cssText = "grid-column: 1 / -1; padding: 30px; text-align: center; color: #9A9CA5;"; wf.textContent = P("Looking at your phone…","Buscando en tu teléfono…"); grid.appendChild(wf); }
+      else S.folders.forEach(function(f){
+        var c = document.createElement("button"); c.type = "button"; c.style.cssText = "border: 0; padding: 0; background: transparent; color: #F2F3F5; text-align: left;";
+        var pic = document.createElement("div"); pic.style.cssText = "position: relative; height: 0; padding-bottom: 75%; border-radius: 10px; overflow: hidden; background: #16191B;";
+        if(f.cover){ var ci = document.createElement("img"); ci.loading = "lazy"; ci.alt = ""; ci.src = "/api/broll/thumb?path=" + encodeURIComponent(f.cover); ci.style.cssText = "position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;"; ci.onerror = function(){ ci.style.visibility = "hidden"; }; pic.appendChild(ci); }
+        c.appendChild(pic);
+        var nm = document.createElement("div"); nm.style.cssText = "font: 700 14px Inter, sans-serif; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"; nm.textContent = f.name.split("/").pop(); c.appendChild(nm);
+        var ct = document.createElement("div"); ct.style.cssText = "font: 500 12px Inter, sans-serif; color: #9A9CA5; margin-bottom: 8px;";
+        ct.textContent = [f.videos ? f.videos + " " + P("videos","videos") : "", f.photos ? f.photos + " " + P("photos","fotos") : ""].filter(Boolean).join(" · "); c.appendChild(ct);
+        c.onclick = function(){ S.folder = f; S.inside = null; draw(); post("/api/broll", {op: "infolder", folder: f.path}).then(function(r){ if(S.folder !== f) return; S.inside = r.ok ? r.items : []; draw(); }).catch(function(){ S.inside = []; draw(); }); };
+        grid.appendChild(c);
+      });
+      list = [];
+    } else if(S.kind === "folders" && S.folder){
+      var back = document.createElement("button"); back.type = "button"; back.style.cssText = "grid-column: 1 / -1; height: 44px; border: 0; background: transparent; color: #7AD9B6; font: 700 15px Inter, sans-serif; text-align: left; padding: 0 4px;";
+      back.textContent = "‹ " + S.folder.name.split("/").pop(); back.onclick = function(){ S.folder = null; draw(); }; grid.appendChild(back);
+    }
+    if(S.kind === "folders" && !S.folder){}
+    else if(!list){ var w = document.createElement("div"); w.style.cssText = "grid-column: 1 / -1; padding: 30px; text-align: center; color: #9A9CA5;"; w.textContent = P("Looking at your phone…","Buscando en tu teléfono…"); grid.appendChild(w); }
     else if(!list.length){ var e0 = document.createElement("div"); e0.style.cssText = "grid-column: 1 / -1; padding: 30px; text-align: center; color: #9A9CA5;"; e0.textContent = S.kind === "photos" ? P("No photos on this phone.","No hay fotos en este teléfono.") : P("No videos on this phone.","No hay videos en este teléfono."); grid.appendChild(e0); }
     else list.slice(0, S.max || 120).forEach(function(it){
       var cell = document.createElement("button"); cell.type = "button";

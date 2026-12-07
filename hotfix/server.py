@@ -1684,6 +1684,17 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=chat.warm, daemon=True).start()
             return self.send_json(pick.listing())
 
+        if path == "/api/broll/thumb":                      # a small picture of any photo or video on the phone, for the picker
+            import broll
+            file = (q.get("path") or [""])[0]
+            if not broll.ok_file(file):
+                return self.send_json({"error": "not found"}, 404)
+            t = (broll.look(file) or {}).get("thumb")
+            p = safe_join(DATA, t[len("/data/"):]) if t else None
+            if not p or not os.path.isfile(p):
+                return self.send_json({"error": "not found"}, 404)
+            return self.send_file(p)
+
         if path == "/api/broll/file":                       # a clip given to this video, for the preview
             import broll
             video, ident = (q.get("video") or [""])[0], (q.get("id") or [""])[0]
@@ -2025,6 +2036,14 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/broll":                             # the clips and photos to lay over this video
             import broll
+            if body.get("op") == "overlay":
+                with LOCK:
+                    out = broll.api(body)
+                    if out.get("ok"):
+                        work = editor.workdir(str(body.get("video")))
+                        item.HAND.tag(work, "added an overlay at %d:%02d" % (out["mark"]["start"] // 60, out["mark"]["start"] % 60))
+                        plan_hand_cuts(str(body.get("video")), work)
+                return self.send_json(out)
             return self.send_json(broll.api(body))
 
         if path == "/api/export":

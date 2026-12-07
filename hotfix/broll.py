@@ -164,6 +164,63 @@ def folders(fresh=False):
     return out
 
 
+_media = {"at": 0, "list": None}
+
+
+def media(fresh=False):
+    """Every photo and video on the phone, newest first: {"videos": [...], "photos": [...]} of {"path", "date"}. Kept 30 s."""
+    if _media["list"] is not None and not fresh and time.time() - _media["at"] < 30:
+        return _media["list"]
+    out = {"videos": [], "photos": []}
+    seen = set()
+    for base in pick.bases():
+        for dp, dirs, names in os.walk(base):
+            dirs[:] = [x for x in dirs if not pick.skipped(x, dp)]
+            if dp[len(base):].count(os.sep) > 6:
+                dirs[:] = []
+            for n in names:
+                k = kind_of(n)
+                if not k or n.startswith("."):
+                    continue
+                p = os.path.join(dp, n)
+                r = os.path.realpath(p)
+                if r in seen:
+                    continue
+                seen.add(r)
+                try:
+                    st = os.stat(p)
+                except OSError:
+                    continue
+                if st.st_size < 2048:
+                    continue
+                out[k + "s"].append({"path": p, "date": st.st_mtime})
+    for k in out:
+        out[k].sort(key=lambda x: -x["date"])
+        out[k] = out[k][:800]
+    _media.update(at=time.time(), list=out)
+    return out
+
+
+def overlay(work, paths, t_final):
+    """CapCut-style "Add overlay": each picked file goes over the video at the line, one after another, a little smaller than
+    the screen so its outline shows. Returns what to highlight (the last one)."""
+    if not add(work, paths) and not paths:
+        raise No("nothing picked")
+    files = {os.path.realpath(f["path"]): f for f in read(work)["files"]}
+    mark, at = None, float(t_final)
+    for p in paths:
+        f = files.get(os.path.realpath(p))
+        if not f:
+            continue
+        info = look(f["path"])
+        secs = 3.0 if f["kind"] == "photo" else min(30.0, info.get("length") or 3.0)
+        mark = place(work, f["id"], at, secs, 0.0, box=(0.5, 0.5, 0.8))
+        at = mark["end"]
+    if not mark:
+        raise No("no photo or video there")
+    return mark
+
+
 def add_folder(work, folder):
     """Every photo and video directly in that folder (a path, or a folder name the user said)."""
     path = folder if os.path.isdir(folder) else None
@@ -229,6 +286,10 @@ def api(body):
     """The app's Clips sheet: {"video", "op": "list"|"add"|"picked"|"folder"|"remove"|"folders", ...}."""
     import editor
     op, video = body.get("op"), str(body.get("video") or "")
+    if op == "media":                                    # the picker's grid
+        m = media(bool(body.get("fresh")))
+        kind = "photos" if body.get("kind") == "photos" else "videos"
+        return {"ok": True, "items": [{"path": x["path"]} for x in m[kind]]}
     if op == "folders":
         return {"ok": True, "folders": [{"path": f["path"], "name": f["name"], "videos": f["videos"], "photos": f["photos"]} for f in folders()[:80]]}
     work = editor.workdir(video) if video else None
@@ -243,6 +304,16 @@ def api(body):
             add(work, found)
         elif op == "folder":
             add_folder(work, str(body.get("folder") or ""))
+        elif op == "overlay":
+            paths = [p for p in (body.get("paths") or [])[:20] if isinstance(p, str) and ok_file(p)]
+            if not paths:
+                return {"ok": False, "why": "nothing picked"}
+            import editor as _e
+            import livejob
+            if livejob.live_job():
+                return {"ok": False, "why": "rendering"}
+            mark = overlay(work, paths, float(body.get("at") or 0.0))
+            return {"ok": True, "mark": mark}
         elif op == "remove":
             remove(work, str(body.get("id") or ""))
         elif op != "list":
@@ -252,7 +323,7 @@ def api(body):
     return {"ok": True, "files": [{k: f.get(k) for k in ("id", "kind", "name", "folder", "length", "thumb")} for f in shown(work)]}
 
 
-def place(work, ident, t_final, secs=3.0, src=0.0):
+def place(work, ident, t_final, secs=3.0, src=0.0, box=None):
     """Lay clip <ident> over the video at that time of the timeline: full screen, muted, their voice goes on."""
     import item
     f = next((x for x in read(work)["files"] if x["id"] == ident), None)
@@ -278,6 +349,8 @@ def place(work, ident, t_final, secs=3.0, src=0.0):
         g = {"type": "broll", "file": f["path"], "at": at, "dur": round(secs, 3), "clip": ident}
         if f["kind"] == "video":
             g["src"] = round(src, 3)
+        if box:
+            g["bx"], g["by"], g["bs"] = box
         data.append(g)
         made.append(len(data) - 1)
         item.save(path, data)

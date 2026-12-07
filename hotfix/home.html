@@ -2625,7 +2625,7 @@ function drawEditor(){
     + '<button id="esplit" data-e="split" aria-label="' + P("Split","Dividir") + '" style="' + TOOLBTN + 'color: #4C5055;">' + svg(22, '<circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="18" r="3"></circle><path d="M8 16L18 4M16 16L6 4"></path>') + '</button>'
     + '<button id="evo" data-e="vo" aria-label="' + P("Voice-over","Voz en off") + '" style="' + TOOLBTN + 'color: #F2F3F5;">' + svg(22, '<rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path>') + '</button>'
     + '<button id="ename" data-e="name" aria-label="' + P("Name card","Tarjeta de nombre") + '" style="' + TOOLBTN + 'color: #F2F3F5;">' + svg(22, '<rect x="3" y="7" width="18" height="10" rx="3"></rect><path d="M7 12h6"></path>') + '</button>'
-    + '<button id="eclips" data-e="clips" aria-label="' + P("Clips to lay over","Clips para encimar") + '" style="' + TOOLBTN + 'color: #F2F3F5;">' + svg(22, '<rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M3 9h18M8 5v4M16 5v4"></path>') + '</button>'
+    + '<button id="eclips" data-e="clips" aria-label="' + P("Overlay","Superponer") + '" style="' + TOOLBTN + 'color: #F2F3F5;">' + svg(22, '<rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M3 9h18M8 5v4M16 5v4"></path>') + '</button>'
     + '</div><div style="display: flex; gap: 2px;">'
     + '<button id="eundo" data-e="undo" aria-label="' + P("Undo","Deshacer") + '" aria-disabled="true" style="' + TOOLBTN + 'color: #4C5055;">' + svg(22, '<path d="M9 14L4 9l5-5"></path><path d="M4 9h11a5 5 0 0 1 0 10h-3"></path>') + '</button>'
     + '<button id="eredo" data-e="redo" aria-label="' + P("Redo","Rehacer") + '" aria-disabled="true" style="' + TOOLBTN + 'color: #4C5055;">' + svg(22, '<path d="M15 14l5-5-5-5"></path><path d="M20 9H9a5 5 0 0 0 0 10h3"></path>') + '</button></div></div>'
@@ -2777,8 +2777,21 @@ function brollSync(){
   var picked = !!(aboutNow() && aboutNow().ref === on.ref);
   ov.style.width = ov.style.height = (box[2] * 100) + "%";
   ov.style.left = ((box[0] - box[2] / 2) * 100) + "%"; ov.style.top = ((box[1] - box[2] / 2) * 100) + "%";
-  ov.style.border = picked ? "2px solid #2FB58A" : "0"; ov.style.borderRadius = box[2] < 0.99 ? "8px" : "0";
-  ov.style.pointerEvents = picked ? "auto" : "none";
+  ov.style.border = "0"; ov.style.outline = picked ? "2px solid #FFFFFF" : "0"; ov.style.outlineOffset = "-2px"; ov.style.borderRadius = "0"; ov.style.overflow = "visible";
+  ov.style.pointerEvents = "auto";
+  media.style.borderRadius = "0";
+  var kx = $("bovx"), kr = $("bovr");
+  if(!kx){
+    kx = document.createElement("button"); kx.id = "bovx"; kx.type = "button"; kx.setAttribute("aria-label", P("Delete overlay","Borrar superposición")); kx.textContent = "×";
+    kx.style.cssText = "position: absolute; left: -14px; top: -14px; width: 30px; height: 30px; border-radius: 999px; border: 0; background: #2A2D30; color: #FFFFFF; font: 700 18px Inter, sans-serif; z-index: 3; padding: 0;";
+    kx.onpointerdown = function(e){ e.stopPropagation(); };
+    kx.onclick = function(e){ e.stopPropagation(); var b = ov.bOn; if(b) instant("remove", b.ref); };
+    kr = document.createElement("span"); kr.id = "bovr"; kr.setAttribute("data-resize", "1");
+    kr.style.cssText = "position: absolute; right: -14px; bottom: -14px; width: 30px; height: 30px; border-radius: 999px; background: #2A2D30; z-index: 3; display: flex; align-items: center; justify-content: center; touch-action: none;";
+    kr.innerHTML = svg(16, '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"></path>');
+    kr.firstChild && (kr.firstChild.style.pointerEvents = "none");
+  }
+  if(picked){ if(kx.parentNode !== ov){ ov.appendChild(kx); ov.appendChild(kr); } } else { if(kx.parentNode) kx.remove(); if(kr.parentNode) kr.remove(); }
   ov.hidden = false; ov.bOn = on;
   if(!on.photo && media){
     var want = (on.src || 0) + (ED.t - on.start);
@@ -2794,19 +2807,28 @@ function brollTouch(ov){
     var l = list(), pb = $("pbox").getBoundingClientRect(), box = (ED.bLive && ED.bLive.ref === b.ref ? ED.bLive.box : b.box || [0.5, 0.5, 1]).slice();
     var c = l.reduce(function(a, p){ return [a[0] + p.x / l.length, a[1] + p.y / l.length]; }, [0, 0]);
     var dist = l.length > 1 ? Math.hypot(l[0].x - l[1].x, l[0].y - l[1].y) : 0;
-    g = {b: b, box0: box, c0: c, d0: dist, w: pb.width, h: pb.height, moved: !!(g && g.moved)};
+    var rs = l.length === 1 && l[0].resize, cx = pb.left + box[0] * pb.width, cy = pb.top + box[1] * pb.height;
+    g = {b: b, box0: box, c0: c, d0: rs ? Math.hypot(l[0].x - cx, l[0].y - cy) : dist, center: [cx, cy], resize: rs, w: pb.width, h: pb.height, moved: !!(g && g.moved)};
     ED.bGest = g;
   }
   ov.addEventListener("pointerdown", function(e){
     e.preventDefault(); e.stopPropagation(); pause();
+    var b = ov.bOn, me = aboutNow();
+    if(b && !(me && me.ref === b.ref)){                         /* not picked yet: a tap picks it (on the timeline too) */
+      var tb = document.querySelector('[data-e=block][data-ref="' + b.ref + '"]'); if(tb) tb.click(); return;
+    }
     try{ ov.setPointerCapture(e.pointerId); }catch(x){}
-    pts[e.pointerId] = {x: e.clientX, y: e.clientY}; start();
+    pts[e.pointerId] = {x: e.clientX, y: e.clientY, resize: !!(e.target && e.target.getAttribute && e.target.getAttribute("data-resize"))}; start();
   });
   ov.addEventListener("pointermove", function(e){
     if(!g || !pts[e.pointerId]) return;
     pts[e.pointerId] = {x: e.clientX, y: e.clientY};
     var l = list(), c = l.reduce(function(a, p){ return [a[0] + p.x / l.length, a[1] + p.y / l.length]; }, [0, 0]);
     var s = g.box0[2];
+    if(g.resize && g.d0 > 5){                                     /* the corner handle: bigger or smaller around the middle */
+      s = Math.max(0.2, Math.min(1, g.box0[2] * Math.hypot(l[0].x - g.center[0], l[0].y - g.center[1]) / g.d0));
+      g.moved = true; ED.bLive = {ref: g.b.ref, box: [g.box0[0], g.box0[1], s]}; return brollSync();
+    }
     if(l.length > 1 && g.d0 > 10) s = Math.max(0.2, Math.min(1, g.box0[2] * Math.hypot(l[0].x - l[1].x, l[0].y - l[1].y) / g.d0));
     var x = Math.max(0, Math.min(1, g.box0[0] + (c[0] - g.c0[0]) / g.w)), y = Math.max(0, Math.min(1, g.box0[1] + (c[1] - g.c0[1]) / g.h));
     if(Math.abs(c[0] - g.c0[0]) + Math.abs(c[1] - g.c0[1]) > 4 || s !== g.box0[2]) g.moved = true;
@@ -2936,6 +2958,95 @@ function instant(act, ref, text){
       toast(P("Done. Undo takes it back.","Listo. Deshacer lo regresa."));
     });
   }).catch(function(){ mine.saving = false; toast(P("That didn't save. Try again.","No se guardó. Intenta otra vez.")); loadEditor(); });
+}
+/* OVERLAY, like CapCut: the Overlay button shows "Add overlay"; that opens the app's own grid of the phone's videos and
+   photos; what they pick lands over the video at the line with a white outline, to move, pinch, resize or delete. */
+function overlayBar(){
+  var mine = ED;
+  if(demo) return toast(L().demo);
+  if(!mine || !mine.data || !mine.data.edit) return toast(L().soon);
+  if(mine.orig) return toast(P("Turn off Show original first.","Quita Ver original primero."));
+  pause();
+  var bar = $("ovbar");
+  if(bar){ bar.remove(); return; }
+  bar = document.createElement("div"); bar.id = "ovbar";
+  bar.style.cssText = "position: fixed; left: 0; right: 0; bottom: 0; z-index: 55; background: #1A1D20; border-top: 1px solid #2B3034; display: flex; align-items: center; gap: 10px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); font-family: Inter, sans-serif;";
+  var back = document.createElement("button"); back.type = "button"; back.setAttribute("aria-label", L().close);
+  back.style.cssText = "width: 48px; height: 64px; border: 0; border-radius: 10px; background: #26292C; color: #F2F3F5; font: 700 22px Inter, sans-serif;"; back.textContent = "‹";
+  back.onclick = function(){ bar.remove(); };
+  var add = document.createElement("button"); add.type = "button";
+  add.style.cssText = "flex: 1; height: 64px; border: 0; background: transparent; color: #F2F3F5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font: 700 14px Inter, sans-serif;";
+  add.innerHTML = svg(26, '<rect x="4" y="4" width="16" height="16" rx="2"></rect><path d="M12 8v8M8 12h8"></path>') + '<span>' + P("Add overlay","Agregar superposición") + '</span>';
+  add.onclick = function(){ bar.remove(); overlayPicker(); };
+  bar.appendChild(back); bar.appendChild(add); document.body.appendChild(bar);
+}
+function overlayPicker(){
+  var mine = ED;
+  var S = {kind: "videos", items: {videos: null, photos: null}, chosen: [], busy: false};
+  var ov = document.createElement("div"); ov.id = "ovpick";
+  ov.style.cssText = "position: fixed; inset: 0; z-index: 70; background: #0B0C0D; color: #F2F3F5; display: flex; flex-direction: column; font-family: Inter, sans-serif;";
+  document.body.appendChild(ov);
+  function close(){ ov.remove(); }
+  function load(k){
+    if(S.items[k]) return draw();
+    post("/api/broll", {op: "media", kind: k}).then(function(r){ S.items[k] = r.ok ? r.items : []; if(S.kind === k) draw(); }).catch(function(){ S.items[k] = []; draw(); });
+  }
+  function draw(){
+    ov.innerHTML = "";
+    var top = document.createElement("div"); top.style.cssText = "display: flex; align-items: center; height: 64px; padding: 0 8px; flex-shrink: 0;";
+    var x = document.createElement("button"); x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", L().close);
+    x.style.cssText = "width: 48px; height: 48px; border: 0; background: transparent; color: #F2F3F5; font: 400 34px Inter, sans-serif;"; x.onclick = close; top.appendChild(x);
+    var ttl = document.createElement("div"); ttl.style.cssText = "flex: 1; text-align: center; font-size: 17px; font-weight: 800; margin-right: 48px;"; ttl.textContent = P("Add overlay","Agregar superposición"); top.appendChild(ttl);
+    ov.appendChild(top);
+    var tabs = document.createElement("div"); tabs.style.cssText = "display: flex; flex-shrink: 0; border-bottom: 1px solid #22272A;";
+    [["videos", P("Videos","Videos")], ["photos", P("Photos","Fotos")]].forEach(function(t){
+      var b = document.createElement("button"); b.type = "button"; b.textContent = t[1];
+      var on = S.kind === t[0];
+      b.style.cssText = "flex: 1; height: 50px; border: 0; background: transparent; font: 700 16px Inter, sans-serif; color: " + (on ? "#2FB58A" : "#7E838A") + "; border-bottom: 3px solid " + (on ? "#2FB58A" : "transparent") + ";";
+      b.onclick = function(){ S.kind = t[0]; load(t[0]); draw(); }; tabs.appendChild(b);
+    });
+    ov.appendChild(tabs);
+    var grid = document.createElement("div"); grid.style.cssText = "flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; align-content: start; padding: 3px;";
+    var list = S.items[S.kind];
+    if(!list){ var w = document.createElement("div"); w.style.cssText = "grid-column: 1 / -1; padding: 30px; text-align: center; color: #9A9CA5;"; w.textContent = P("Looking at your phone…","Buscando en tu teléfono…"); grid.appendChild(w); }
+    else if(!list.length){ var e0 = document.createElement("div"); e0.style.cssText = "grid-column: 1 / -1; padding: 30px; text-align: center; color: #9A9CA5;"; e0.textContent = S.kind === "photos" ? P("No photos on this phone.","No hay fotos en este teléfono.") : P("No videos on this phone.","No hay videos en este teléfono."); grid.appendChild(e0); }
+    else list.slice(0, S.max || 120).forEach(function(it){
+      var cell = document.createElement("button"); cell.type = "button";
+      cell.style.cssText = "position: relative; aspect-ratio: 1; border: 0; padding: 0; background: #1F2327; overflow: hidden;";
+      var im = document.createElement("img"); im.loading = "lazy"; im.alt = ""; im.src = "/api/broll/thumb?path=" + encodeURIComponent(it.path);
+      im.style.cssText = "width: 100%; height: 100%; object-fit: cover; display: block;"; im.onerror = function(){ im.style.visibility = "hidden"; }; cell.appendChild(im);
+      var n = S.chosen.indexOf(it.path), dot = document.createElement("span");
+      dot.style.cssText = "position: absolute; right: 6px; top: 6px; width: 24px; height: 24px; border-radius: 999px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font: 800 12px Inter, sans-serif; " + (n >= 0 ? "background: #2FB58A; color: #04231A; border: 0;" : "border: 2px solid #FFFFFF; background: rgba(0,0,0,0.25);");
+      dot.textContent = n >= 0 ? (n + 1) : ""; cell.appendChild(dot);
+      if(n >= 0) cell.style.outline = "3px solid #2FB58A";
+      cell.onclick = function(){ var i = S.chosen.indexOf(it.path); if(i >= 0) S.chosen.splice(i, 1); else if(S.chosen.length < 10) S.chosen.push(it.path); var y = grid.scrollTop; draw(); ov.querySelector("#ovgrid").scrollTop = y; };
+      grid.appendChild(cell);
+    });
+    grid.id = "ovgrid";
+    if(list && list.length > (S.max || 120)) grid.onscroll = function(){ if(grid.scrollTop + grid.clientHeight > grid.scrollHeight - 300){ var y = grid.scrollTop; S.max = (S.max || 120) + 120; draw(); ov.querySelector("#ovgrid").scrollTop = y; } };
+    ov.appendChild(grid);
+    var foot = document.createElement("div"); foot.style.cssText = "display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); flex-shrink: 0; background: #121416;";
+    var addb = document.createElement("button"); addb.type = "button";
+    addb.textContent = S.busy ? P("Adding…","Agregando…") : P("Add","Agregar") + (S.chosen.length ? " (" + S.chosen.length + ")" : "");
+    var can = S.chosen.length && !S.busy;
+    addb.style.cssText = "min-width: 120px; height: 50px; border: 0; border-radius: 12px; font: 800 16px Inter, sans-serif; background: " + (can ? "#2FB58A" : "#1D4A3C") + "; color: " + (can ? "#04231A" : "#6E9C8C") + ";";
+    addb.onclick = function(){
+      if(!can) return;
+      S.busy = true; draw();
+      post("/api/broll", {video: mine.video, op: "overlay", paths: S.chosen, at: Math.round(mine.t * 1000) / 1000}).then(function(r){
+        S.busy = false;
+        if(!r.ok){ draw(); return toast(r.why === "rendering" ? P("Wait until the video is made.","Espera a que termine el video.") : P("That didn't work. Try again.","No funcionó. Intenta otra vez.")); }
+        close();
+        return api("/api/editor?video=" + encodeURIComponent(mine.video)).then(function(d){
+          if(ED !== mine) return;
+          mine.data = d; mine.sel = mine.piece = mine.cap = mine.ref = null; mine.moving = false; mine.sig = "";
+          land(r.mark);
+        });
+      }).catch(function(){ S.busy = false; draw(); toast(P("That didn't work. Try again.","No funcionó. Intenta otra vez.")); });
+    };
+    foot.appendChild(addb); ov.appendChild(foot);
+  }
+  draw(); load("videos");
 }
 /* The Clips button: the phone's own gallery opens; what they pick goes over the video at the line, full screen, no AI.
    Then they move it, pinch it or trim it like any clip. */
@@ -3727,6 +3838,12 @@ function drawTimeline(all){
       btn.appendChild(el("span", "display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle;", b.label || b.text));
       if(b.guess && !b.answer && !b.needs){ var dot = el("span", "position: absolute; right: 3px; top: 3px; width: 7px; height: 7px; border-radius: 999px; background: #7AD9B6;"); dot.className = "guessdot"; btn.appendChild(dot); }
       var fb = b.kind === "fx" && E && E.blocks[b.i];
+      if(fb && fb.fx === "broll" && fb.file){                       /* an overlay: its picture and its length, like CapCut */
+        btn.style.backgroundImage = "linear-gradient(rgba(0,0,0,0.25), rgba(0,0,0,0.25)), url(/api/broll/thumb?path=" + encodeURIComponent(fb.file) + ")";
+        btn.style.backgroundSize = "auto 100%"; btn.style.backgroundRepeat = "repeat-x"; btn.style.color = "#FFFFFF";
+        btn.style.border = "2px solid " + (on ? "#FFFFFF" : "transparent");
+        btn.firstChild.textContent = (b.end - b.start).toFixed(1) + "s";
+      }
       if(on && fb && fb.fx === "broll" && fb.ref && !fb.off){          /* clip over the video: drag to move, yellow handles to trim */
         btn.style.overflow = "visible"; btn.style.touchAction = "none";
         ["start", "end"].forEach(function(edge){
@@ -4289,7 +4406,7 @@ $("ed").onclick = function(e){
   else if(what === "why") whySheet();
   else if(what === "vo"){ eRecPanel(); }
   else if(what === "name"){ nameSheet(); }
-  else if(what === "clips"){ clipsPick(); }
+  else if(what === "clips"){ overlayBar(); }
   else if(what === "votake"){ if(Date.now() - (ED.voDragged || 0) < 500) return; pause(); var vid = Number(t.getAttribute("data-id")); ED.voSel = ED.voSel === vid ? null : vid; ED.piece = ED.cap = ED.sel = null; update(); }
   else if(what === "unselect"){ if(ED.moving) ED.moving = false; else ED.sel = ED.ref = null; ED.piece = ED.cap = ED.mark = null; ED.voSel = null; update(); }
   else if(what.indexOf("vt:") === 0){ voTool(what.slice(3)); }

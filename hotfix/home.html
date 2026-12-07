@@ -2750,7 +2750,82 @@ function follow(){
     if(run.k + 1 >= segs.length){ if(ED.stop) return endMoment(); ED.t = ED.data.edit.length; pause(); place(); effects(); return; }
     enter(run.k + 1);
   }
-  place(); effects(); if(!EREC || EREC.state !== "rec") voSync(); requestAnimationFrame(follow);
+  place(); effects(); if(!EREC || EREC.state !== "rec") voSync(); brollSync(); requestAnimationFrame(follow);
+}
+/* clips over the video, in the preview: the clip shows (and plays) where it is on the timeline. When it is picked on the
+   timeline, one finger moves it and two fingers make it bigger or smaller; letting go saves it (Undo takes it back). */
+function brollSync(){
+  var pb = $("pbox"); if(!ED || !pb) return;
+  var E = ED.data && ED.data.edit, list = E && !ED.orig ? E.blocks.filter(function(b){ return b.fx === "broll" && !b.off && b.clip && b.ref; }) : [];
+  var on = ED.bGest ? ED.bGest.b : list.filter(function(b){ return ED.t >= b.start && ED.t < b.end; }).pop();
+  var ov = $("bov");
+  if(!ov){ ov = document.createElement("div"); ov.id = "bov"; ov.style.cssText = "position: absolute; z-index: 2; overflow: hidden; touch-action: none; box-sizing: border-box;"; ov.hidden = true; pb.appendChild(ov); brollTouch(ov); }
+  else if(ov.parentNode !== pb) pb.appendChild(ov);
+  var media = ov.firstChild;
+  if(!on){ if(!ov.hidden){ ov.hidden = true; if(media && media.pause) media.pause(); } return; }
+  var key = on.clip + "|" + on.photo;
+  if(ov.getAttribute("data-k") !== key){
+    ov.innerHTML = ""; ov.setAttribute("data-k", key);
+    media = document.createElement(on.photo ? "img" : "video");
+    media.src = "/api/broll/file?video=" + encodeURIComponent(ED.video) + "&id=" + encodeURIComponent(on.clip);
+    media.style.cssText = "width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none;";
+    if(!on.photo){ media.muted = true; media.playsInline = true; media.preload = "auto"; media.setAttribute("playsinline", ""); }
+    ov.appendChild(media);
+  }
+  var live = ED.bLive && ED.bLive.ref === on.ref ? ED.bLive.box : null, box = live || on.box || [0.5, 0.5, 1];
+  if(live && on.box && Math.abs(on.box[0] - live[0]) < 0.005 && Math.abs(on.box[1] - live[1]) < 0.005 && Math.abs(on.box[2] - live[2]) < 0.005 && !ED.bGest) ED.bLive = null;
+  var picked = !!(aboutNow() && aboutNow().ref === on.ref);
+  ov.style.width = ov.style.height = (box[2] * 100) + "%";
+  ov.style.left = ((box[0] - box[2] / 2) * 100) + "%"; ov.style.top = ((box[1] - box[2] / 2) * 100) + "%";
+  ov.style.border = picked ? "2px solid #2FB58A" : "0"; ov.style.borderRadius = box[2] < 0.99 ? "8px" : "0";
+  ov.style.pointerEvents = picked ? "auto" : "none";
+  ov.hidden = false; ov.bOn = on;
+  if(!on.photo && media){
+    var want = (on.src || 0) + (ED.t - on.start);
+    if(playing()){ if(media.paused){ try{ media.currentTime = want; }catch(x){} var pr = media.play(); if(pr && pr.catch) pr.catch(function(){}); } else if(Math.abs(media.currentTime - want) > 0.3){ try{ media.currentTime = want; }catch(x){} } }
+    else { if(!media.paused) media.pause(); if(Math.abs(media.currentTime - want) > 0.15){ try{ media.currentTime = want; }catch(x){} } }
+  }
+}
+function brollTouch(ov){
+  var pts = {}, g = null;
+  function list(){ return Object.keys(pts).map(function(k){ return pts[k]; }); }
+  function start(){
+    var b = ov.bOn; if(!b) return;
+    var l = list(), pb = $("pbox").getBoundingClientRect(), box = (ED.bLive && ED.bLive.ref === b.ref ? ED.bLive.box : b.box || [0.5, 0.5, 1]).slice();
+    var c = l.reduce(function(a, p){ return [a[0] + p.x / l.length, a[1] + p.y / l.length]; }, [0, 0]);
+    var dist = l.length > 1 ? Math.hypot(l[0].x - l[1].x, l[0].y - l[1].y) : 0;
+    g = {b: b, box0: box, c0: c, d0: dist, w: pb.width, h: pb.height, moved: !!(g && g.moved)};
+    ED.bGest = g;
+  }
+  ov.addEventListener("pointerdown", function(e){
+    e.preventDefault(); e.stopPropagation(); pause();
+    try{ ov.setPointerCapture(e.pointerId); }catch(x){}
+    pts[e.pointerId] = {x: e.clientX, y: e.clientY}; start();
+  });
+  ov.addEventListener("pointermove", function(e){
+    if(!g || !pts[e.pointerId]) return;
+    pts[e.pointerId] = {x: e.clientX, y: e.clientY};
+    var l = list(), c = l.reduce(function(a, p){ return [a[0] + p.x / l.length, a[1] + p.y / l.length]; }, [0, 0]);
+    var s = g.box0[2];
+    if(l.length > 1 && g.d0 > 10) s = Math.max(0.2, Math.min(1, g.box0[2] * Math.hypot(l[0].x - l[1].x, l[0].y - l[1].y) / g.d0));
+    var x = Math.max(0, Math.min(1, g.box0[0] + (c[0] - g.c0[0]) / g.w)), y = Math.max(0, Math.min(1, g.box0[1] + (c[1] - g.c0[1]) / g.h));
+    if(Math.abs(c[0] - g.c0[0]) + Math.abs(c[1] - g.c0[1]) > 4 || s !== g.box0[2]) g.moved = true;
+    if(s > 0.97 && l.length > 1) s = 1;
+    ED.bLive = {ref: g.b.ref, box: [x, y, s]}; brollSync();
+  });
+  function end(e){
+    if(!pts[e.pointerId]) return;
+    delete pts[e.pointerId];
+    if(list().length){ start(); return; }                       /* one finger left after a pinch: go on from here */
+    var done = g; g = null; ED.bGest = null;
+    if(!done || !ED.bLive || !done.moved) return;
+    var bx = ED.bLive.box;
+    if(bx[2] >= 0.99){ bx[0] = 0.5; bx[1] = 0.5; bx[2] = 1; }     /* full screen again: centred */
+    var was = done.b.box || [0.5, 0.5, 1];
+    if(Math.abs(was[0] - bx[0]) < 0.005 && Math.abs(was[1] - bx[1]) < 0.005 && Math.abs(was[2] - bx[2]) < 0.005){ ED.bLive = null; return brollSync(); }
+    instant("frame", done.b.ref, bx.map(function(v){ return v.toFixed(3); }).join(","));
+  }
+  ov.addEventListener("pointerup", end); ov.addEventListener("pointercancel", end);
 }
 /* captions, titles and the simple picture effects, drawn over the preview at the current time */
 /* the changed spot: the playhead goes there, that moment plays once, and the playhead comes back to it */
@@ -2762,6 +2837,7 @@ function playMoment(a, b){
 }
 function endMoment(){ var back = ED.stop.back; pause(); ED.t = back; place(); seekTo(back); }
 function effects(){
+  try{ brollSync(); }catch(x){}
   var box = $("pbox"), v = $("ev"), over = $("efx");
   if(!box || !v) return;
   if(!over){ over = el("div", "position: absolute; inset: 0; pointer-events: none; display: flex; flex-direction: column; align-items: center; text-align: center; font-weight: 800; color: #FFF3C4; text-shadow: 0 0 4px #000, 0 2px 4px #000;"); over.id = "efx"; box.appendChild(over); }

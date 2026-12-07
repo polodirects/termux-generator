@@ -135,6 +135,10 @@ def blocks(data, freezes, speeds):
                 out[-1]["strength"] = round((g["zoom"] - 1) / 0.1 if kind == "punch" else g["zoom"] / 0.15, 2)
         elif kind == "reaction":
             add("photo", kind, "Reaction", at, end or at + 3.0, ref=ref)
+        elif kind == "broll":
+            add("photo", kind, "B-roll", at, end, ref=ref)
+            out[-1].update(clip=g.get("clip"), src=float(g.get("src") or 0.0), box=[float(g.get("bx", 0.5)), float(g.get("by", 0.5)), float(g.get("bs", 1.0))],
+                           photo=str(g.get("file", "")).lower().endswith((".jpg", ".jpeg", ".png", ".webp")))
         else:
             add("photo", kind, {"broll": "B-roll", "namepop": "Name pop", "sourcecard": "Source", "tier": "Tier board"}.get(kind)
                 or ("Clip" if str(g.get("file", "")).lower().endswith((".mp4", ".mov", ".webm", ".gif")) else "Photo"), at, end, ref=ref)

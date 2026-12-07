@@ -102,7 +102,9 @@ def load(spec):
             g["type"] = "media"; g["full"] = True; g.setdefault("src", 0.0)
             if not os.path.exists(g["file"]):
                 sys.exit(f"broll: missing file {g['file']}")
-            if BRL["pan_images"] and os.path.splitext(g["file"])[1].lower() in (".png", ".jpg", ".jpeg", ".webp"):
+            if float(g.get("bs", 1.0)) < 0.99 or abs(float(g.get("bx", 0.5)) - 0.5) > 0.01 or abs(float(g.get("by", 0.5)) - 0.5) > 0.01:
+                g["box"] = (float(g.get("bx", 0.5)), float(g.get("by", 0.5)), min(1.0, max(0.2, float(g.get("bs", 1.0)))))
+            if BRL["pan_images"] and not g.get("box") and os.path.splitext(g["file"])[1].lower() in (".png", ".jpg", ".jpeg", ".webp"):
                 g["type"] = "photopan"
         if g["type"] == "reaction":      # a small clip or picture in a corner, a blurred copy of itself behind it
             reaction(g)
@@ -971,6 +973,9 @@ def add_overlays(gags, inputs, f, vlabel, alabel, tmp):
                       f"setsar=1[rf{k}];[rg{k}][rf{k}]overlay=(W-w)/2:(H-h)/2:shortest=1,format=rgba")
         elif g.get("full"):
             graph += f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,format=rgba"
+            if g.get("box"):                                     # moved or made smaller in the app: a frame-shaped window
+                bw, bh = max(2, round(W * g["box"][2] / 2) * 2), max(2, round(H * g["box"][2] / 2) * 2)
+                graph += f",scale={bw}:{bh}"
         else:
             graph += f"scale={g.get('maxw', GW)}:{g.get('maxh', GH)}:force_original_aspect_ratio=decrease,setsar=1,format=rgba"
         if g["img"] and g.get("caption"):
@@ -992,6 +997,8 @@ def add_overlays(gags, inputs, f, vlabel, alabel, tmp):
             cur = f"[d{k}]"
         if r:
             f.append(f"{cur}[g{k}]overlay=x='{g['cx']}*W-w/2':y='{g['cy']}*H-h/2':eof_action=pass:enable='between(t,{A:.3f},{E:.3f})'[o{k}]")
+        elif g.get("box"):
+            f.append(f"{cur}[g{k}]overlay=x='{g['box'][0]}*W-w/2':y='{g['box'][1]}*H-h/2':eof_action=pass:enable='between(t,{A:.3f},{E:.3f})'[o{k}]")
         elif g["type"] == "media" and not g.get("full") and "cx" in g:
             # positioned picture: centre at (cx, cy) fractions, slides in from the nearer edge
             cx, cy = g["cx"], g.get("cy", 0.5)

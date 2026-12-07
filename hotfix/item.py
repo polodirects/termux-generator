@@ -134,6 +134,14 @@ def change_item(work, ref, do, args):
             also_sound(work, sub, lambda d: d[sub].__setitem__(i, list(items[i])) if i < len(d[sub]) else None)
         save(path, data)
         return to
+    if do == "frame" and key == "gags" and x.get("type") == "broll":     # args: centre x, centre y (0-1), size (1 = full screen)
+        s = min(1.0, max(0.2, float(args[2])))
+        x["bx"], x["by"], x["bs"] = round(min(1.0, max(0.0, float(args[0]))), 3), round(min(1.0, max(0.0, float(args[1]))), 3), round(s, 3)
+        if s >= 0.99 and abs(x["bx"] - 0.5) < 0.01 and abs(x["by"] - 0.5) < 0.01:
+            for k_ in ("bx", "by", "bs"):
+                x.pop(k_, None)
+        save(path, data)
+        return x["at"]
     if do in ("span", "split") and key == "gags" and x.get("type") == "broll":
         clip_len = None
         if x.get("src") is not None:
@@ -508,7 +516,7 @@ def apply(work, ref, do, args):
     else:
         moved = []
         HAND.record(work, lambda: moved.append(change_item(work, ref, do, args)))
-        if do in ("nudge", "span", "split"):               # its id carries the time, which changed
+        if do in ("nudge", "span", "split", "frame"):               # its id carries the time, which changed
             source, index, _ = ref.split(":")
             ref = "%s:%s:%.3f" % (source, index, moved[0])
     after = look(work)

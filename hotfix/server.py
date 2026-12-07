@@ -1684,6 +1684,15 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=chat.warm, daemon=True).start()
             return self.send_json(pick.listing())
 
+        if path == "/api/broll/file":                       # a clip given to this video, for the preview
+            import broll
+            video, ident = (q.get("video") or [""])[0], (q.get("id") or [""])[0]
+            work = editor.workdir(video) if SAFE_NAME.match(video) else None
+            f = next((x for x in broll.read(work)["files"] if x["id"] == ident), None) if work and os.path.isdir(work) else None
+            if not f or not broll.ok_file(f["path"]):
+                return self.send_json({"error": "not found"}, 404)
+            return self.send_file(f["path"])
+
         if path == "/api/media":
             file, kind = (q.get("path") or [""])[0], (q.get("kind") or [""])[0]
             if not pick.allowed(file, kind):

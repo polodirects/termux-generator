@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.25",
+ "version": "1.63.26",
  "about": {
-  "en": "Better hooks: the story card gives you 3 hook choices and you can swap with one tap. The app learns from the hooks you pick.",
-  "es": "Mejores ganchos: la tarjeta te da 3 opciones de gancho y puedes cambiarlo con un toque. La app aprende de los ganchos que eliges."
+  "en": "Story cuts no longer leave silent gaps when your pauses setting is on.",
+  "es": "Los cortes de historia ya no dejan silencios cuando tienes activado cortar pausas."
  },
- "file": "pocket-editor-kit-1.63.25.tar.gz",
- "sha256": "8cf48c8be9af82dd2ea72695757d647a726048d677e6399ebc67c8690b4c1ef4",
- "size": 993539
+ "file": "pocket-editor-kit-1.63.26.tar.gz",
+ "sha256": "cf231d10337fd60e2eb59cd70803dedd17e321cddec887cdb3f92cfd50bdc5bd",
+ "size": 993586
 }

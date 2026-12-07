@@ -134,6 +134,32 @@ def change_item(work, ref, do, args):
             also_sound(work, sub, lambda d: d[sub].__setitem__(i, list(items[i])) if i < len(d[sub]) else None)
         save(path, data)
         return to
+    if do in ("span", "split") and key == "gags" and x.get("type") == "broll":
+        clip_len = None
+        if x.get("src") is not None:
+            import broll
+            clip_len = (broll.look(x["file"]) or {}).get("length")
+        if do == "span":                                   # args: start, end (as the timeline shows), seconds more into the clip
+            a, b = base_time(work, float(args[0])), base_time(work, float(args[1]))
+            if b - a < 0.3:
+                raise No("a clip needs at least 0.3 seconds")
+            if x.get("src") is not None:
+                x["src"] = round(max(0.0, float(x["src"]) + float(args[2])), 3)
+                if clip_len:
+                    b = min(b, a + max(0.3, clip_len - x["src"]))
+            x["at"], x["dur"] = round(a, 3), round(min(30.0, b - a), 3)
+            save(path, data)
+            return x["at"]
+        cut = base_time(work, float(args[0])) - float(x["at"])     # split: at this time of the timeline
+        if not 0.3 <= cut <= float(x.get("dur") or 3.0) - 0.3:
+            raise No("move the line inside the clip, not at its ends")
+        rest = dict(x, at=round(float(x["at"]) + cut, 3), dur=round(float(x.get("dur") or 3.0) - cut, 3))
+        if x.get("src") is not None:
+            rest["src"] = round(float(x["src"]) + cut, 3)
+        x["dur"] = round(cut, 3)
+        data.append(rest)
+        save(path, data)
+        return x["at"]
     if do == "remove":
         if key == "fx" and sub in ("endshrink", "fadeout"):
             del data[sub]
@@ -482,7 +508,7 @@ def apply(work, ref, do, args):
     else:
         moved = []
         HAND.record(work, lambda: moved.append(change_item(work, ref, do, args)))
-        if do == "nudge":                                  # its id carries the time, which changed
+        if do in ("nudge", "span", "split"):               # its id carries the time, which changed
             source, index, _ = ref.split(":")
             ref = "%s:%s:%.3f" % (source, index, moved[0])
     after = look(work)

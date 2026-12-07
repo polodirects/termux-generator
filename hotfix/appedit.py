@@ -14,7 +14,7 @@ COLORS = ("#FFD400", "#7AD9B6", "#FF6B6B", "#FFFFFF")
 SETS = {"stronger": ("strength", 1.25), "softer": ("strength", 0.8), "bigger": ("size", 1.25), "smaller": ("size", 0.8),
         "louder": ("volume", 4), "quieter": ("volume", -4)}
 MOVES = {"up": (0, -0.06), "down": (0, 0.06), "left": (-0.08, 0), "right": (0.08, 0)}       # a name card: this much of the frame
-DOES = ("remove", "shorter", "longer", "off", "on", "words", "color", "faster", "earlier", "later", "follow", "unfollow") + tuple(SETS) + tuple(MOVES)
+DOES = ("remove", "shorter", "longer", "off", "on", "words", "color", "faster", "earlier", "later", "follow", "unfollow") + tuple(SETS) + tuple(MOVES) + ("span", "split")
 
 
 def clock(t):
@@ -65,6 +65,10 @@ def run(work, ref, do, text=""):
         mark = item.apply(work, ref, SETS[do][0], [str(SETS[do][1])])
     elif do in MOVES:
         mark = item.apply(work, ref, "position", [str(v) for v in MOVES[do]])
+    elif do == "span":                                     # a b-roll clip dragged or trimmed: "start,end,shift"
+        mark = item.apply(work, ref, "span", [str(float(v)) for v in str(text).split(",")[:3]])
+    elif do == "split":                                    # at this time of the timeline
+        mark = item.apply(work, ref, "split", [str(float(text))])
     elif do in ("follow", "unfollow"):
         mark = item.apply(work, ref, "follow", ["on" if do == "follow" else "off"])
     else:

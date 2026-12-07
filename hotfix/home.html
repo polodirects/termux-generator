@@ -3189,6 +3189,26 @@ function voTool(what){
   if(what === "left" || what === "right") return voEdit("move", [t.id, what === "left" ? "-0.2" : "+0.2"]);
   if(what === "more"){ voOpen(ED.video); }
 }
+function brollDrag(e, btn, b, f, w0){                   /* a clip over the video: the middle moves it, the handles trim it */
+  var edge = e.target && e.target.getAttribute && e.target.getAttribute("data-edge"), x0 = e.clientX, left0 = parseFloat(btn.style.left), d = 0, moved = false, len = b.end - b.start;
+  e.preventDefault(); e.stopPropagation(); pause();
+  try{ btn.setPointerCapture(e.pointerId); }catch(x){}
+  ED.drag = true;
+  btn.onpointermove = function(ev){
+    d = (ev.clientX - x0) / PPS; if(Math.abs(ev.clientX - x0) > 4) moved = true;
+    if(!edge){ d = Math.max(-b.start, Math.min(duration() - b.end, d)); btn.style.left = (left0 + d * PPS) + "px"; }
+    else if(edge === "end"){ d = Math.max(0.3 - len, Math.min(duration() - b.end, d)); btn.style.width = Math.max(8, w0 + d * PPS) + "px"; }
+    else { d = Math.max(-b.start, Math.min(len - 0.3, d)); btn.style.left = (left0 + d * PPS) + "px"; btn.style.width = Math.max(8, w0 - d * PPS) + "px"; }
+  };
+  btn.onpointerup = btn.onpointercancel = function(){
+    btn.onpointermove = btn.onpointerup = btn.onpointercancel = null; ED.drag = false;
+    if(!moved){ ED.sig = ""; return update(); }
+    ED.voDragged = Date.now();
+    var a = b.start, z = b.end, shift = 0;
+    if(!edge){ a += d; z += d; } else if(edge === "end") z += d; else { a += d; shift = d; }
+    instant("span", f.ref, [a.toFixed(3), z.toFixed(3), shift.toFixed(3)].join(","));
+  };
+}
 function voDrag(e, b, t, w0){                          /* yellow handles: trim; the middle: move along the timeline */
   var edge = e.target && e.target.getAttribute && e.target.getAttribute("data-edge"), x0 = e.clientX, left0 = parseFloat(b.style.left), d = 0, moved = false;
   e.preventDefault(); e.stopPropagation(); pause();
@@ -3519,6 +3539,7 @@ function drawTimeline(all){
   s.textContent = "";
   var rows = [["text", '<span style="font-weight: 800; font-size: 14px;">T</span>'], ["photo", svg(18, '<rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M3 16l5-5 4 4 3-3 6 6"></path>')], ["sound", svg(18, '<path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle>')], ["captions", '<span style="font-weight: 800; font-size: 11px;">CC</span>'], ["fx", svg(18, '<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"></path>')], ["cut", svg(18, '<path d="M11 5L6 9H2v6h4l5 4z"></path><path d="M15.5 8.5a5 5 0 0 1 0 7"></path>')]];
   if(cut_) rows.unshift(rows.pop());                                /* the pieces to cut are always in sight */
+  if(cut_){ var ph = rows.filter(function(r){ return r[0] === "photo"; })[0]; rows = [ph].concat(rows.filter(function(r){ return r[0] !== "photo"; })); }   /* clips over the video: right above it */
   if(ED.piece != null && !(cut_ && E.pieces[ED.piece])) ED.piece = null;
   rows.forEach(function(r){
     var cut = r[0] === "cut", cc = r[0] === "captions", h = cut ? 58 : cc ? 28 : 40, lanes = [];
@@ -3589,6 +3610,15 @@ function drawTimeline(all){
       var btn = el("button", css); btn.setAttribute("data-e", "block"); if(refOf(b)) btn.setAttribute("data-ref", refOf(b)); btn.setAttribute("data-id", b.id); btn.setAttribute("data-layer", b.layer); btn.setAttribute("aria-pressed", on);
       btn.appendChild(el("span", "display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle;", b.label || b.text));
       if(b.guess && !b.answer && !b.needs){ var dot = el("span", "position: absolute; right: 3px; top: 3px; width: 7px; height: 7px; border-radius: 999px; background: #7AD9B6;"); dot.className = "guessdot"; btn.appendChild(dot); }
+      var fb = b.kind === "fx" && E && E.blocks[b.i];
+      if(on && fb && fb.fx === "broll" && fb.ref && !fb.off){          /* clip over the video: drag to move, yellow handles to trim */
+        btn.style.overflow = "visible"; btn.style.touchAction = "none";
+        ["start", "end"].forEach(function(edge){
+          var hd = el("span", "position: absolute; top: -3px; " + (edge === "start" ? "left: -12px;" : "right: -12px;") + " width: 22px; height: 38px; border-radius: 5px; background: #F2C94C; touch-action: none;");
+          hd.setAttribute("data-edge", edge); btn.appendChild(hd);
+        });
+        (function(bb, fbb, w0){ btn.onpointerdown = function(e){ brollDrag(e, btn, bb, fbb, w0); }; })(b, fb, b.w);
+      }
       if(b.kind === "fx" && E && approxTag(E.blocks[b.i])){
         btn.style.lineHeight = "13px";
         var tag = el("span", "display: block; font: 600 9px/11px Inter, sans-serif; opacity: 0.8;", P("preview approx.","vista aprox.")); tag.className = "approx"; btn.appendChild(tag);
@@ -3696,6 +3726,7 @@ function drawTools(){
         : f.layer === "sound" ? [["remove", P("Remove","Quitar")], ["off", P("Turn off","Apagar")], ["quieter", P("Quieter","Más bajo")], ["louder", P("Louder","Más alto")]]
         : (f.layer === "text" ? [["words", P("Edit words","Palabras")]] : []).concat([["remove", P("Remove","Quitar")], ["shorter", P("Shorter","Más corto")], ["longer", P("Longer","Más largo")], ["off", P("Turn off","Apagar")]]))
         .concat(!f.off && f.fx === "custom" ? [["stronger", P("Stronger","Más fuerte")], ["softer", P("Softer","Más suave")], ["color", P("Color","Color")]] : [])
+        .concat(!f.off && f.fx === "broll" ? [["split", P("Split","Dividir")]] : [])
         .concat(!f.off && f.fx === "namecard" ? [["bigger", P("Bigger","Más grande")], ["smaller", P("Smaller","Más chico")], ["color", P("Color","Color")]].concat(f.follow ? [["unfollow", P("Stop following","Dejar de seguir")]] : [["up", P("Up","Arriba")], ["down", P("Down","Abajo")], ["left", P("Left","Izquierda")], ["right", P("Right","Derecha")], ["follow", P("Follow head","Seguir cabeza")]]) : [])
         .concat(f.off ? [] : [["earlier", P("Earlier","Antes")], ["later", P("Later","Después")]]).forEach(function(q){ tool("x:" + q[0], q[1]); });
       tool("ai", P("Ask AI","Preguntar"));
@@ -4124,8 +4155,9 @@ $("ed").onclick = function(e){
   }
   else if(what === "play"){ var v = $("ev"); if(!v) return toast(demo ? L().demo : ED.data && ED.data.preview && !ED.data.preview.failed ? P("Getting the preview ready…","Preparando la vista previa…") : P("No video to play yet.","Todavía no hay video.")); if(edited()){ if(ED.run) pause(); else playEdit(); } else if(v.paused){ var p = v.play(); if(p) p.catch(function(){}); } else v.pause(); }
   else if(what === "cap"){ var ref_ = t.getAttribute("data-ref"), c_ = ED.data.edit.captions.filter(function(c){ return c.ref === ref_; })[0]; pause(); ED.sel = ED.piece = ED.ref = null; ED.moving = false; ED.mark = null; ED.cap = ED.cap === ref_ ? null : ref_; if(ED.cap && c_ && !(ED.t >= c_.start && ED.t < c_.end)){ ED.t = c_.start; seekTo(c_.start); } update(); place(); effects(); }
-  else if(what === "block"){ ED.piece = ED.cap = null; ED.sel = t.getAttribute("data-id"); pick(null); ED.ref = refOf(selected()); ED.moving = false; var s = selected(); pause(); ED.t = s.start; seekTo(s.start); update(); place(); if(s.needs || s.kind === "removed" || s.kind === "restored") answerCard(s); }
+  else if(what === "block"){ if(Date.now() - (ED.voDragged || 0) < 500) return; ED.piece = ED.cap = null; ED.sel = t.getAttribute("data-id"); pick(null); ED.ref = refOf(selected()); ED.moving = false; var s = selected(); pause(); ED.t = s.start; seekTo(s.start); update(); place(); if(s.needs || s.kind === "removed" || s.kind === "restored") answerCard(s); }
   else if(["split","undo","redo","delete","starthere","endhere"].indexOf(what) >= 0) handTap(what);
+  else if(what === "x:split"){ var sp = aboutNow(); if(sp) instant("split", sp.ref, ED.t.toFixed(3)); }
   else if(what.indexOf("x:") === 0){ var on_ = aboutNow(); if(on_) instant(what.slice(2), on_.ref); }
   else if(what.indexOf("trim:") === 0){ var tp = what.split(":"); trimPiece(tp[1], parseFloat(tp[2])); }
   else if(what === "capclip"){ var pc = ED.piece != null && ED.data.edit.pieces[ED.piece]; if(pc) barSend(pc.captions ? P("remove captions from this clip","quita los subtítulos de esta parte") : P("add captions to this clip","pon subtítulos en esta parte")); }

@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.24",
+ "version": "1.63.25",
  "about": {
-  "en": "Story cuts now keep whole thoughts in the order you said them, and the story card shows the words you'll hear. New: name cards, and per-clip volume.",
-  "es": "Los cortes de historia ahora mantienen ideas completas en el orden en que las dijiste, y la tarjeta muestra lo que vas a oír. Nuevo: tarjetas de nombre y volumen por parte."
+  "en": "Better hooks: the story card gives you 3 hook choices and you can swap with one tap. The app learns from the hooks you pick.",
+  "es": "Mejores ganchos: la tarjeta te da 3 opciones de gancho y puedes cambiarlo con un toque. La app aprende de los ganchos que eliges."
  },
- "file": "pocket-editor-kit-1.63.24.tar.gz",
- "sha256": "09e6073a4740a17e47b4d2df21ed1d223c378f013e86012b41a3ddbe2ba26b08",
- "size": 989937
+ "file": "pocket-editor-kit-1.63.25.tar.gz",
+ "sha256": "8cf48c8be9af82dd2ea72695757d647a726048d677e6399ebc67c8690b4c1ef4",
+ "size": 993539
 }

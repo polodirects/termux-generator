@@ -43,6 +43,15 @@ def ok_file(path):
     real = os.path.realpath(path)
     if not os.path.isfile(real) or not kind_of(real):
         return False
+    folder = os.path.dirname(real)
+    if os.path.basename(folder) == "broll":                 # a copy the app made when they picked it (work/<video>/broll/<file>)
+        import editor
+        work = os.path.dirname(folder)
+        try:
+            if os.path.realpath(editor.workdir(os.path.basename(work))) == work:
+                return True
+        except Exception:
+            pass
     for base in pick.bases():
         root = os.path.realpath(base)
         if real.startswith(root + os.sep):
@@ -171,6 +180,24 @@ def add_folder(work, folder):
     names = sorted(os.listdir(path))
     files = [os.path.join(path, x) for x in names if kind_of(x) and not x.startswith(".")]
     return add(work, files), os.path.basename(path)
+
+
+def upload_name(work, name, ctype):
+    """Where a picked file is kept: work/<video>/broll/<safe name with the right ending>."""
+    import re
+    base = re.sub(r"[^A-Za-z0-9._-]", "_", os.path.basename(str(name)))[:60] or "clip"
+    if not kind_of(base):
+        ext = ".jpg" if "jpeg" in ctype or "jpg" in ctype else ".png" if "png" in ctype else ".webp" if "webp" in ctype \
+            else ".mov" if "quicktime" in ctype else ".webm" if "webm" in ctype else ".mp4" if "video" in ctype else ".jpg"
+        base += ext
+    folder = os.path.join(work, "broll")
+    os.makedirs(folder, exist_ok=True)
+    stem, ext = os.path.splitext(base)
+    dest, k = os.path.join(folder, base), 1
+    while os.path.exists(dest):
+        k += 1
+        dest = os.path.join(folder, "%s-%d%s" % (stem, k, ext))
+    return dest
 
 
 def find(name, size, date):

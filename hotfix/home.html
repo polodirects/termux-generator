@@ -2937,6 +2937,43 @@ function instant(act, ref, text){
     });
   }).catch(function(){ mine.saving = false; toast(P("That didn't save. Try again.","No se guardó. Intenta otra vez.")); loadEditor(); });
 }
+/* The Clips button: the phone's own gallery opens; what they pick goes over the video at the line, full screen, no AI.
+   Then they move it, pinch it or trim it like any clip. */
+function clipsPick(){
+  var mine = ED;
+  if(demo) return toast(L().demo);
+  if(!mine || !mine.data || !mine.data.edit) return toast(L().soon);
+  if(mine.orig) return toast(P("Turn off Show original first.","Quita Ver original primero."));
+  pause();
+  var inp = $("cfile");
+  if(!inp){ inp = document.createElement("input"); inp.type = "file"; inp.id = "cfile"; inp.accept = "video/*,image/*"; inp.multiple = true; inp.hidden = true; document.body.appendChild(inp); }
+  inp.onchange = function(){
+    var files = Array.prototype.slice.call(inp.files || []).slice(0, 10); inp.value = "";
+    if(!files.length) return toast(P("Nothing came back from the gallery.","No llegó nada de la galería."));
+    var at = mine.t, last = null, k = 0, bad = 0;
+    function next(){
+      if(ED !== mine) return;
+      if(k >= files.length){
+        mine.saving = false;
+        return api("/api/editor?video=" + encodeURIComponent(mine.video)).then(function(d){
+          if(ED !== mine) return;
+          mine.data = d; mine.sel = mine.piece = mine.cap = mine.ref = null; mine.moving = false; mine.sig = "";
+          if(last) land(last); else update();
+          toast(bad ? P("Some didn't work. The rest are on the video.","Algunos no funcionaron. Los demás están en el video.") : P("On the video. Tap it to move or resize it.","En el video. Tócalo para moverlo o cambiar su tamaño."));
+        });
+      }
+      var f = files[k++];
+      toast((files.length > 1 ? P("Adding ","Agregando ") + k + "/" + files.length + "…" : P("Adding…","Agregando…")));
+      fetch("/api/broll/upload?video=" + encodeURIComponent(mine.video) + "&name=" + encodeURIComponent(f.name || "clip") + "&at=" + at.toFixed(3),
+            {method:"POST", headers:{"Content-Type":f.type || "application/octet-stream", "X-PE-Upload":"1"}, body:f})
+        .then(function(r){ return r.json(); })
+        .then(function(r){ if(r.ok && r.mark){ last = r.mark; at = r.mark.end; } else { bad++; logError("clip upload: " + (r.why || "?")); } next(); })
+        .catch(function(e){ bad++; logError("clip upload: " + e); next(); });
+    }
+    mine.saving = true; next();
+  };
+  inp.click();
+}
 /* Clips to lay over this video (b-roll): picked from the phone or a whole folder; the AI places them where they fit */
 function clipsSheet(){
   var mine = ED;
@@ -4251,7 +4288,7 @@ $("ed").onclick = function(e){
   else if(what === "why") whySheet();
   else if(what === "vo"){ eRecPanel(); }
   else if(what === "name"){ nameSheet(); }
-  else if(what === "clips"){ clipsSheet(); }
+  else if(what === "clips"){ clipsPick(); }
   else if(what === "votake"){ if(Date.now() - (ED.voDragged || 0) < 500) return; pause(); var vid = Number(t.getAttribute("data-id")); ED.voSel = ED.voSel === vid ? null : vid; ED.piece = ED.cap = ED.sel = null; update(); }
   else if(what === "unselect"){ if(ED.moving) ED.moving = false; else ED.sel = ED.ref = null; ED.piece = ED.cap = ED.mark = null; ED.voSel = null; update(); }
   else if(what.indexOf("vt:") === 0){ voTool(what.slice(3)); }

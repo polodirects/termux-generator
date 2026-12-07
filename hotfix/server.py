@@ -1839,9 +1839,55 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"ok": False, "why": "cut", "message": "The recording was cut off. Try again."}, 400)
         self.send_json({"ok": True, "file": dest})
 
+    def broll_upload(self):
+        """A photo or clip picked in the phone's gallery: kept with the video, laid over it at the line, no AI."""
+        import broll
+        if not self.unlocked():
+            return self.locked_out()
+        local = ("localhost", "127.0.0.1")
+        host = urllib.parse.urlparse("//" + (self.headers.get("Host") or "")).hostname
+        origin = self.headers.get("Origin")
+        if not (host in local and (not origin or urllib.parse.urlparse(origin).hostname in local) and self.headers.get("X-PE-Upload")):
+            return self.send_json({"error": "not allowed"}, 403)
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        video, name = (q.get("video") or [""])[0], (q.get("name") or ["clip"])[0]
+        n = int(self.headers.get("Content-Length") or 0)
+        work = editor.workdir(video) if SAFE_NAME.match(video) else None
+        if not work or not os.path.isdir(work) or n <= 0 or n > 2 * 1024 * 1024 * 1024:
+            return self.send_json({"ok": False, "why": "bad"}, 400)
+        dest = broll.upload_name(work, name, (self.headers.get("Content-Type") or "").lower())
+        left = n
+        with open(dest, "wb") as f:
+            while left > 0:
+                chunk = self.rfile.read(min(1 << 20, left))
+                if not chunk:
+                    break
+                f.write(chunk)
+                left -= len(chunk)
+        if left:
+            os.remove(dest)
+            return self.send_json({"ok": False, "why": "cut"}, 400)
+        if livejob.live_job():
+            return self.send_json({"ok": False, "why": "rendering"})
+        try:
+            at = float((q.get("at") or ["0"])[0])
+            with LOCK:
+                broll.add(work, [dest])
+                ident = next(x["id"] for x in broll.read(work)["files"] if os.path.realpath(x["path"]) == os.path.realpath(dest))
+                info = broll.look(dest)
+                secs = 3.0 if broll.kind_of(dest) == "photo" else min(4.0, info.get("length") or 4.0)
+                mark = broll.place(work, ident, at, secs)
+                item.HAND.tag(work, "put a %s over the video at %d:%02d" % (broll.kind_of(dest), mark["start"] // 60, mark["start"] % 60))
+                plan_hand_cuts(video, work)
+        except (broll.No, item.No, ValueError, OSError, StopIteration, KeyError, TypeError) as e:
+            return self.send_json({"ok": False, "why": str(e)})
+        self.send_json({"ok": True, "mark": mark})
+
     def do_POST(self):
         if urllib.parse.urlparse(self.path).path == "/api/voiceover/upload":      # a recording from the panel: raw sound, not JSON
             return self.voiceover_upload()
+        if urllib.parse.urlparse(self.path).path == "/api/broll/upload":
+            return self.broll_upload()
         try:
             n = int(self.headers.get("Content-Length") or 0)
             if n > refs.MOST * refs.BIGGEST * 2:

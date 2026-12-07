@@ -9,6 +9,7 @@
                        The video plays the hook first, then everything else in the order it was said, then the ending
                        <extra>: other stretches that serve the story (like 20-26,40-44), MOST important first
                        The tool finishes sentences, drops repeats and adds linking lines by itself
+                       --hooks 88,120-121: 2 more hook choices (line numbers), shown on the card so they can swap with one tap
                        --moments 1,4,7: moments WITHOUT words (a throw, a hit, a reaction) from the "Moments" list of "read", M-numbers
                        as listed, most important first: the cut keeps each one with a little before and after
   story.py cut  "<video>"                       after their yes: makes the cut from the card
@@ -170,6 +171,7 @@ def same_words(x, y):
 
 def no_repeats(rows, lines, used):
     """Drop a line that repeats another kept line: the longer one stays (it says more), in the shorter one's part."""
+    first = {k: list(v) for k, v in lines.items()}
     lines = {k: list(v) for k, v in lines.items()}
     used = list(used)
     for n in sorted(used, key=lambda n: len(rows[n - 1]["text"])):
@@ -184,10 +186,47 @@ def no_repeats(rows, lines, used):
                             lines[k] = [x for x in lines[k] if x != m]
                     lines[k] = [x for i, x in enumerate(lines[k]) if x not in lines[k][:i]]
                 break
-    for k in lines:                                   # a part may not end up empty
+    for k in lines:                                   # a part never ends up empty: then the repeat stays (hook said again at the end)
         if not lines[k]:
-            raise No("two parts of the card are the same line")
+            lines[k] = first[k]
+            used = sorted(set(used) | set(first[k]))
     return lines, used
+
+
+HOOK_RULES = """HOW TO PICK THE HOOK (the first 2-5 seconds decide if people keep watching):
+- It can come from ANYWHERE in the recording: often the best one is minutes in, said in the moment.
+- Pick the line with the most feeling or surprise: a confession, a strong opinion, a reveal, a funny or shocking line,
+  a question the video answers. Lines marked LOUD were said with more energy than usual: look at those first.
+- It must make sense with NO context: no "y", "pero", "and", "so", "that", "he/she" pointing at something not said yet.
+- Never a greeting, an intro ("hoy les voy a...", "so today"), filler, or a line that only sets the scene.
+- Short: one sentence, 2-6 seconds. It may tease the ending but not give away the payoff.
+- Give 2 MORE choices with --hooks (different kinds: one emotional, one surprising or funny), so they can swap with a tap.
+- Their notes below win: if they changed a hook before, pick like they did."""
+
+LEAD = re.compile(r"^\W*(y|e|pero|pues|entonces|and|but|so|then|because|porque|que|eso|that|this|he|she|they|él|ella|ellos)\b", re.I)
+
+
+def energy(work, rows):
+    """How strongly each line was said, from the voice's loudness (work/<video>/audio.wav): 0..1 by rank. None if no audio."""
+    import wave
+    try:
+        import numpy as np
+        with wave.open(os.path.join(work, "audio.wav")) as f:
+            rate, n, wide, ch = f.getframerate(), f.getnframes(), f.getsampwidth(), f.getnchannels()
+            if wide != 2:
+                return None
+            a = np.frombuffer(f.readframes(n), dtype=np.int16)[::ch].astype(np.float32)
+    except Exception:
+        return None
+    out = []
+    for r in rows:
+        x = a[int(r["a"] * rate):int(r["b"] * rate)]
+        out.append(float(np.sqrt(np.mean(x * x))) if len(x) else 0.0)
+    order = sorted(range(len(out)), key=lambda i: out[i])
+    rank = [0.0] * len(out)
+    for k, i in enumerate(order):
+        rank[i] = k / max(1, len(out) - 1)
+    return rank
 
 
 def pace():
@@ -238,7 +277,7 @@ def spanish():
     return ((jobs.read(os.path.join(jobs.KIT, "style.json"), {}) or {}).get("language")) in ("es", "Spanish", "Español", 2)
 
 
-def make_card(video, args, most, moments=None):
+def make_card(video, args, most, moments=None, hooks=()):
     server, work, words, rows = material(video)
     if len(args) not in (6, 7):
         print(__doc__)
@@ -255,6 +294,15 @@ def make_card(video, args, most, moments=None):
     gone = [n for n in core + extra if hand_cut(rows[n - 1], mine["cuts"])]
     if gone:
         raise No("the user cut line(s) %s by hand: leave them out" % ", ".join(map(str, gone)))
+    others = []
+    for h in hooks:                                          # other hook choices: each one line or a stretch like 120-121
+        try:
+            got = finish(rows, numbers(h, len(rows)))
+        except No:
+            continue
+        if got and got != picked[0] and not any(hand_cut(rows[n - 1], mine["cuts"]) for n in got) and got not in others:
+            others.append(got)
+    warn = [n for n in [picked[0][0]] + [o[0] for o in others] if LEAD.match(rows[n - 1]["text"])]
     picked = [finish(rows, p) for p in picked]
     extra = [n for n in finish(rows, extra) if n not in {n for p in picked for n in p}]
     core = [n for p in picked for n in p]
@@ -274,7 +322,22 @@ def make_card(video, args, most, moments=None):
     store(video, {"state": "waiting", "at": time.time(), "about": about, "for": who, "takeaway": take, "max": most,
                   "lines": {k: p for (k, _, _), p in zip(PARTS, picked)}, "extra": extra, "questions": old.get("questions", 0),
                   "moments": [{k: m[k] for k in ("n", "t", "a", "b", "kind")} for m in chosen],
-                  "shape": {k: [rows[n - 1]["text"] for n in p] for (k, _, _), p in zip(PARTS, picked)}})
+                  "shape": {k: [rows[n - 1]["text"] for n in p] for (k, _, _), p in zip(PARTS, picked)},
+                  "hooks": [{"lines": o, "text": " ".join(rows[n - 1]["text"] for n in o)} for o in others[:2]]})
+    script_of(video, words, rows, mine, most)
+    if warn:
+        print("NOTE: hook line(s) %s start by pointing at something said before (and/but/so/he...): check they make sense alone."
+              % ", ".join(map(str, warn)))
+    es = spanish()
+    answer = ("Tu tarjeta de historia está lista. Toca Sí, es eso, o Arreglarla." if es
+              else "Your story card is ready. Tap Yes, that's it, or Fix it.")
+    talk.main(["reply" if askchat.waiting(video) else "say", video, answer])     # the app shows the card at once
+    print("ok: the card is in the app and they have been told. Core length %.1f s. END YOUR TURN now: no other command, "
+          "no summary. Wait for \"Story card for %s: ...\"." % (need, video))
+
+
+def script_of(video, words, rows, mine, most):
+    """What they will hear, in order, saved on the card (lines said one after another read as one paragraph)."""
     try:                                                     # what they will hear, word for word, before they say yes
         lines, used = choose(words, rows, load(video), mine, most)
         script = []
@@ -285,13 +348,27 @@ def make_card(video, args, most, moments=None):
                 script.append(rows[n - 1]["text"])
         store(video, dict(load(video), script=script))
     except No:
-        pass
-    es = spanish()
-    answer = ("Tu tarjeta de historia está lista. Toca Sí, es eso, o Arreglarla." if es
-              else "Your story card is ready. Tap Yes, that's it, or Fix it.")
-    talk.main(["reply" if askchat.waiting(video) else "say", video, answer])     # the app shows the card at once
-    print("ok: the card is in the app and they have been told. Core length %.1f s. END YOUR TURN now: no other command, "
-          "no summary. Wait for \"Story card for %s: ...\"." % (need, video))
+        card = load(video)
+        card.pop("script", None)                          # never show an old script
+        store(video, card)
+
+
+def swap_hook(video, i):
+    """They tapped another hook on the card: it becomes the hook, the old one goes into its place in the list. No AI."""
+    server, work, words, rows = material(video)
+    card = load(video)
+    hooks = card.get("hooks") or []
+    if card.get("state") != "waiting" or not 0 <= i < len(hooks):
+        raise No("that hook is not on the card")
+    new, old = hooks[i]["lines"], card["lines"]["hook"]
+    lines = dict(card["lines"], hook=new)
+    for k in ("point", "ending"):
+        lines[k] = [n for n in lines[k] if n not in new] or card["lines"][k]
+    hooks[i] = {"lines": old, "text": " ".join(rows[n - 1]["text"] for n in old)}
+    store(video, dict(card, lines=lines, hooks=hooks, at=time.time(), extra=[n for n in card.get("extra", []) if n not in new],
+                      shape=dict(card.get("shape") or {}, hook=[rows[n - 1]["text"] for n in new])))
+    script_of(video, words, rows, HAND.hand(work), card.get("max"))
+    return hooks[i]["text"], " ".join(rows[n - 1]["text"] for n in new)
 
 
 def choose(words, rows, card, mine, most, fillers=True, held=0.0):
@@ -413,6 +490,14 @@ def main(argv):
         except (ValueError, IndexError):
             print(__doc__)
             return 2
+    hooks = []
+    if "--hooks" in argv:
+        i = argv.index("--hooks")
+        try:
+            hooks, argv = [h for h in argv[i + 1].split(",") if h.strip()], argv[:i] + argv[i + 2:]
+        except IndexError:
+            print(__doc__)
+            return 2
     moments = None
     if "--moments" in argv:
         i = argv.index("--moments")
@@ -437,9 +522,12 @@ def main(argv):
                 print("They arranged the clips by hand: their order stays.")
             print("What they changed before (their style pack's notes; follow them):")
             print("\n".join(learn.for_video(video)) or "- nothing yet")
-            print("Transcript, %d lines (number, start, seconds, words):" % len(rows))
+            print(HOOK_RULES)
+            loud = energy(work, rows)
+            print("Transcript, %d lines (number, start, seconds, words; LOUD = said with more energy than 85%% of the video):" % len(rows))
             for n, r in enumerate(rows, 1):
-                print("%3d %6.1f %4.1fs %s%s" % (n, r["a"], r["b"] - r["a"], "[THEY CUT THIS, do not use] " if hand_cut(r, mine["cuts"]) else "", r["text"]))
+                print("%3d %6.1f %4.1fs %s%s%s" % (n, r["a"], r["b"] - r["a"], "LOUD " if loud and loud[n - 1] >= 0.85 and r["b"] - r["a"] > 0.8 else "",
+                                                   "[THEY CUT THIS, do not use] " if hand_cut(r, mine["cuts"]) else "", r["text"]))
             try:
                 import moments as MOM
                 print()
@@ -458,7 +546,7 @@ def main(argv):
             store(video, dict(card, state="asking", questions=asked + 1, at=time.time()))
             print("STOP and wait for the answer.")
         elif do == "card":
-            make_card(video, args, most, moments)
+            make_card(video, args, most, moments, hooks)
         elif do == "cut":
             make_cut(video, app)
         else:

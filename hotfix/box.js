@@ -61,6 +61,7 @@
     send(path, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)})
       .then(function(r){ return r.json(); }).then(function(r){
         busy = false;
+        if(r.ok && r.again){ now = null; return check(true, true); }          /* the same card, with the new hook */
         if(r.ok){ now = null; bar.hidden = true; room(false); close(); return setTimeout(check, 2500); }
         document.getElementById("boxsaid").textContent = P("That didn't go through. Try again.", "No llegó. Intenta otra vez.");
         check(true);

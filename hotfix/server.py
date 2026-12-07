@@ -644,6 +644,13 @@ def story_answer(body):
     video, answer = str(body.get("video") or ""), body.get("answer")
     text = " ".join(str(body.get("text") or "").split())[:300]
     fail = {"ok": False, "why": "missing", "message": ""}
+    if SAFE_NAME.match(video) and re.match(r"^hook[01]$", str(answer or "")):     # another hook: the app swaps it, no AI
+        try:
+            old, new = story.swap_hook(video, int(answer[4:]))
+        except (story.No, ValueError, OSError, KeyError, IndexError, TypeError):
+            return fail
+        learned(learn.note, video, 'picked another hook: "%s" instead of "%s"' % (new[:120], old[:120]), "story")
+        return {"ok": True, "again": True}
     if not SAFE_NAME.match(video) or answer not in ("yes", "fix") or (answer == "fix" and not text):
         return fail
     card = story.load(video)

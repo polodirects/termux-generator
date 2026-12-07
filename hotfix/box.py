@@ -204,11 +204,16 @@ def look(force=False):
             rows.append(["Moments", "Momentos", ", ".join("%s %s" % (clock(m["t"]), m["kind"]) for m in c["moments"])])
         if c.get("max"):
             rows.append(["Length", "Duración", "%g s max" % c["max"]])
+        hooks = c.get("hooks") or []
+        for j, h in enumerate(hooks):
+            rows.append(["Other hook %d" % (j + 2), "Otro gancho %d" % (j + 2), h["text"]])
         if c.get("script"):                                  # the words they will hear, in order: a bad cut shows here
             rows.append(["What you'll hear", "Lo que vas a oír", "\n".join("· " + t for t in c["script"])])
         return {"id": "story-%s-%d" % (video, c.get("at", 0)), "story": video, "rows": rows, "kind": "story", "why": "",
                 "en": "Is this your story?", "es": "¿Es esta tu historia?",
-                "buttons": [button("yes", "Yes, that's it", "Sí, es eso", True), button("fix", "Fix it", "Arreglarla")]}
+                "buttons": [button("yes", "Yes, that's it", "Sí, es eso", True)]
+                + [button("hook%d" % j, "Use other hook %d" % (j + 2), "Usar otro gancho %d" % (j + 2)) for j in range(len(hooks))]
+                + [button("fix", "Fix it", "Arreglarla")]}
     ask = next((a for a in talk.read()["asks"] if a["answer"] is None), None)
     if ask:
         return {"id": "ask-" + ask["id"], "ask": ask["id"], "kind": "ask", "why": "", "en": ask["q"], "es": ask["q"],

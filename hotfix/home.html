@@ -2946,7 +2946,8 @@ function clipsPick(){
   if(mine.orig) return toast(P("Turn off Show original first.","Quita Ver original primero."));
   pause();
   var inp = $("cfile");
-  if(!inp){ inp = document.createElement("input"); inp.type = "file"; inp.id = "cfile"; inp.accept = "video/*,image/*"; inp.multiple = true; inp.hidden = true; document.body.appendChild(inp); }
+  if(!inp){ inp = document.createElement("input"); inp.type = "file"; inp.id = "cfile"; inp.accept = "video/*,image/*"; inp.hidden = true; document.body.appendChild(inp); }
+  inp.multiple = false;               /* the app hands back only one file from the gallery: picking many came back empty */
   inp.onchange = function(){
     var files = Array.prototype.slice.call(inp.files || []).slice(0, 10); inp.value = "";
     if(!files.length) return toast(P("Nothing came back from the gallery.","No llegó nada de la galería."));

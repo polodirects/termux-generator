@@ -415,7 +415,10 @@ def make_cut(video, app=False):
     extra = [n for n in card.get("extra", []) if not hand_cut(rows[n - 1], mine["cuts"])]
     order = playing(card["lines"], used)
     new = ranges(words, rows, order, mine, fillers)
-    if most:                                                # the limit is a target: keep the quiet around each line (throws, reactions) while it fits
+    keep_quiet = (style.get("cut") or {}).get("cut_pauses") is False      # pauses are cut unless their setting says keep them
+    if not keep_quiet:
+        pass                                                # tight: throws and reactions come in as moments, not as padding
+    elif most:                                              # pauses kept: the quiet around each line stays while it fits
         for pad in reversed(PADS[1:]):
             wide = ranges(words, rows, order, mine, fillers, pad)
             if HAND.length(wide) + held <= most * 0.97:

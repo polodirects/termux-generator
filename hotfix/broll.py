@@ -176,7 +176,7 @@ def add_folder(work, folder):
 def find(name, size, date):
     """Android's picker gives the page a file's name and size, not where it is: find that photo or video on the phone."""
     name = os.path.basename(str(name))
-    if not isinstance(size, int) or size <= 0 or not kind_of(name):
+    if not isinstance(size, int) or size <= 0:             # the gallery often gives a name with no ending (1000028707): size and date decide
         return None
     best, score = None, None
     for base in pick.bases():
@@ -192,7 +192,7 @@ def find(name, size, date):
                     continue
                 if st.st_size != size:
                     continue
-                s = (n != name, abs(st.st_mtime - date) if isinstance(date, (int, float)) else 0)
+                s = (n != name and os.path.splitext(n)[0] != name, abs(st.st_mtime - date) if isinstance(date, (int, float)) else 0)
                 if score is None or s < score:
                     best, score = p, s
     return best

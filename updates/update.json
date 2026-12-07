@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.23",
+ "version": "1.63.24",
  "about": {
-  "en": "Your voice-over now plays with the video, and you can drag, trim, split, delete and change its volume right on the timeline.",
-  "es": "Tu voz en off ahora suena con el video, y puedes arrastrarla, recortarla, dividirla, borrarla y cambiar su volumen en la línea de tiempo."
+  "en": "Story cuts now keep whole thoughts in the order you said them, and the story card shows the words you'll hear. New: name cards, and per-clip volume.",
+  "es": "Los cortes de historia ahora mantienen ideas completas en el orden en que las dijiste, y la tarjeta muestra lo que vas a oír. Nuevo: tarjetas de nombre y volumen por parte."
  },
- "file": "pocket-editor-kit-1.63.23.tar.gz",
- "sha256": "a1e8bff843fdac393fe2b005858dce3b30d301a55b3fc3e71c89dfca45060540",
- "size": 544610
+ "file": "pocket-editor-kit-1.63.24.tar.gz",
+ "sha256": "09e6073a4740a17e47b4d2df21ed1d223c378f013e86012b41a3ddbe2ba26b08",
+ "size": 989937
 }

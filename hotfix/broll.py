@@ -148,6 +148,16 @@ def add(work, paths):
     return new
 
 
+def unplaced(work):
+    """Ids of the clips they gave this video that are not on it yet."""
+    try:
+        with open(os.path.join(work, "gags.json"), encoding="utf-8") as f:
+            used = {g.get("clip") for g in json.load(f) if isinstance(g, dict)}
+    except (OSError, ValueError):
+        used = set()
+    return [f["id"] for f in read(work)["files"] if f["id"] not in used and os.path.isfile(f["path"])]
+
+
 def remove(work, ident):
     with _lock:
         d = read(work)
@@ -416,6 +426,8 @@ def main(argv):
     video = argv[1]
     work = server.editor.workdir(video) if server.SAFE_NAME.match(video) else None
     try:
+        if work and not os.path.isdir(work) and argv[0] == "folder":      # asked before the video is in the app: keep the list ready
+            os.makedirs(work, exist_ok=True)
         if not work or not os.path.isdir(work):
             raise No("there is no video with that name")
         if argv[0] == "list":

@@ -668,6 +668,16 @@ def story_answer(body):
         except subprocess.TimeoutExpired:
             r = None
         if r and not r.returncode:
+            try:                                             # clips they gave this video wait for the cut: the editor places them now
+                import broll
+                waiting = broll.unplaced(work)
+            except Exception:
+                waiting = []
+            if waiting:
+                tell(video, ("Corte hecho para %s. Ahora pon sus clips encima (review/broll.py list, luego broll.py place), "
+                             "y responde con talk.py reply" if es else
+                             "Cut made for %s. Now lay their clips over it (review/broll.py list, then broll.py place), "
+                             "then answer with talk.py reply") % video)
             return {"ok": True, "instant": True}
         print("instant cut not made, asking the editor:", r and r.stdout[-300:])
     if answer == "yes":

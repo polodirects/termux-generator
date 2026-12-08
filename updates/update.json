@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.26",
+ "version": "1.63.27",
  "about": {
-  "en": "Story cuts no longer leave silent gaps when your pauses setting is on.",
-  "es": "Los cortes de historia ya no dejan silencios cuando tienes activado cortar pausas."
+  "en": "New Overlay button: put photos and videos over your video, move, resize and trim them. The AI can use a whole folder. Fewer approval questions.",
+  "es": "Nuevo botón Superponer: pon fotos y videos encima de tu video, muévelos, cambia su tamaño y recórtalos. La IA puede usar una carpeta entera. Menos preguntas de aprobación."
  },
- "file": "pocket-editor-kit-1.63.26.tar.gz",
- "sha256": "cf231d10337fd60e2eb59cd70803dedd17e321cddec887cdb3f92cfd50bdc5bd",
- "size": 993586
+ "file": "pocket-editor-kit-1.63.27.tar.gz",
+ "sha256": "f28b58efc6990bfca1ccefa0e66eb3bfeeaece6e4327696820bb67f684e4ebf6",
+ "size": 1010954
 }

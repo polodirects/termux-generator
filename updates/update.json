@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.27",
+ "version": "1.63.28",
  "about": {
-  "en": "New Overlay button: put photos and videos over your video, move, resize and trim them. The AI can use a whole folder. Fewer approval questions.",
-  "es": "Nuevo botón Superponer: pon fotos y videos encima de tu video, muévelos, cambia su tamaño y recórtalos. La IA puede usar una carpeta entera. Menos preguntas de aprobación."
+  "en": "New paperclip on the Pick screen: add a plan, script, PDF or any file, and the AI reads it first to build your story.",
+  "es": "Nuevo clip en la pantalla de elegir: agrega un plan, guion, PDF o cualquier archivo, y la IA lo lee primero para armar tu historia."
  },
- "file": "pocket-editor-kit-1.63.27.tar.gz",
- "sha256": "f28b58efc6990bfca1ccefa0e66eb3bfeeaece6e4327696820bb67f684e4ebf6",
- "size": 1010954
+ "file": "pocket-editor-kit-1.63.28.tar.gz",
+ "sha256": "d8dc47c9309f64f5a2997262f2e428190a6b557f4999f79c95129d8933af7049",
+ "size": 1012719
 }

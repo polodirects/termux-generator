@@ -312,7 +312,7 @@ function drawHome(){
   if(!home) return;
   $("badge").hidden = false; $("badge").textContent = home.inbox_count;
   var live = job.state === "rendering" ? job : null;
-  var sig = JSON.stringify([lang, ED.voSel, JSON.stringify(ED.vo || []), home.recent, live && [live.video, live.percent]]);
+  var sig = JSON.stringify([lang, ED && ED.voSel, JSON.stringify((ED && ED.vo) || []), home.recent, live && [live.video, live.percent]]);
   if(sig === drawn) return;                       // redraw only on change, so scrolling the row is not undone
   var fresh = !drawn;                             // first draw (or back on this tab): the tiles slide in one after another
   drawn = sig;
@@ -2795,13 +2795,13 @@ function follow(){
     if(run.k + 1 >= segs.length){ if(ED.stop) return endMoment(); ED.t = ED.data.edit.length; pause(); place(); effects(); return; }
     enter(run.k + 1);
   }
-  place(); effects(); if(!EREC || EREC.state !== "rec") voSync(); brollSync(); requestAnimationFrame(follow);
+  place(); effects(); if(!EREC || EREC.state !== "rec") voSync(); try{ brollSync(); }catch(x){} requestAnimationFrame(follow);
 }
 /* clips over the video, in the preview: the clip shows (and plays) where it is on the timeline. When it is picked on the
    timeline, one finger moves it and two fingers make it bigger or smaller; letting go saves it (Undo takes it back). */
 function brollSync(){
   var pb = $("pbox"); if(!ED || !pb) return;
-  var E = ED.data && ED.data.edit, list = E && !ED.orig ? E.blocks.filter(function(b){ return b.fx === "broll" && !b.off && b.clip && b.ref; }) : [];
+  var E = ED.data && ED.data.edit, list = E && !ED.orig ? (E.blocks || []).filter(function(b){ return b.fx === "broll" && !b.off && b.clip && b.ref; }) : [];
   var on = ED.bGest ? ED.bGest.b : list.filter(function(b){ return ED.t >= b.start && ED.t < b.end; }).pop();
   var ov = $("bov");
   if(!ov){ ov = document.createElement("div"); ov.id = "bov"; ov.style.cssText = "position: absolute; z-index: 2; overflow: hidden; touch-action: none; box-sizing: border-box;"; ov.hidden = true; pb.appendChild(ov); brollTouch(ov); }

@@ -369,6 +369,17 @@ def start_edit(body):
     except OSError:
         pass
     asked = " ".join("".join(c if c.isprintable() else " " for c in str(body.get("ask") or "")).split())[:ASK_MOST]
+    files = []
+    if body.get("files"):                                    # the paperclip: a plan, a script, a PDF... read before anything
+        import attach
+        try:
+            os.makedirs(editor.workdir(name), exist_ok=True)
+            files = attach.move(body.get("files"), editor.workdir(name))
+        except OSError:
+            files = []
+    if files:
+        asked = (asked + " [They attached these files: READ THEM FIRST, they say what the video is about and what they "
+                 "want to say, and follow them for the story card: %s]" % ", ".join(files)).strip()
     try:
         pack, shape = packs.choose(body.get("pack"), body.get("format"))
         packs.remember(name, pack, shape, asked)             # before the message: the tools look it up by video
@@ -1904,7 +1915,26 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"ok": False, "why": str(e)})
         self.send_json({"ok": True, "mark": mark})
 
+    def attach_upload(self):
+        """A file from the paperclip in the Pick screen, kept until the edit starts."""
+        import attach
+        if not self.unlocked():
+            return self.locked_out()
+        local = ("localhost", "127.0.0.1")
+        host = urllib.parse.urlparse("//" + (self.headers.get("Host") or "")).hostname
+        origin = self.headers.get("Origin")
+        if not (host in local and (not origin or urllib.parse.urlparse(origin).hostname in local) and self.headers.get("X-PE-Upload")):
+            return self.send_json({"error": "not allowed"}, 403)
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        try:
+            got = attach.save((q.get("name") or ["file"])[0], self.rfile, int(self.headers.get("Content-Length") or 0))
+        except (attach.Bad, OSError, ValueError) as e:
+            return self.send_json({"ok": False, "why": str(e)})
+        self.send_json(dict(got, ok=True))
+
     def do_POST(self):
+        if urllib.parse.urlparse(self.path).path == "/api/attach/upload":
+            return self.attach_upload()
         if urllib.parse.urlparse(self.path).path == "/api/voiceover/upload":      # a recording from the panel: raw sound, not JSON
             return self.voiceover_upload()
         if urllib.parse.urlparse(self.path).path == "/api/broll/upload":
@@ -1921,7 +1951,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.unlocked():
             return self.locked_out()
 
-        if path in ("/api/setup", "/api/settings", "/api/help", "/api/start-edit", "/api/pick/find", "/api/chat", "/api/say", "/api/request/undo", "/api/request/cancel", "/api/effects/use", "/api/check", "/api/manual", "/api/manual/help", "/api/refs/delete", "/api/projects/delete", "/api/export", "/api/answer", "/api/story", "/api/learn", "/api/gap", "/api/hand", "/api/namecard", "/api/broll", "/api/clipvol", "/api/happy", "/api/retry", "/api/task/cancel", "/api/box", "/api/open-video", "/api/video-path", "/api/clientlog", "/api/plan/rule", "/api/packs", "/api/model", "/api/mic-match", "/api/timeline", "/api/voiceover", "/api/devlink", "/api/login/start", "/api/login/code", "/api/onboard/done", "/api/onboard/open", "/api/update/check", "/api/update/apply", "/api/backup", "/api/words/redo") or path.startswith("/api/clean/"):
+        if path in ("/api/setup", "/api/settings", "/api/help", "/api/start-edit", "/api/pick/find", "/api/chat", "/api/say", "/api/request/undo", "/api/request/cancel", "/api/effects/use", "/api/check", "/api/manual", "/api/manual/help", "/api/refs/delete", "/api/projects/delete", "/api/export", "/api/answer", "/api/story", "/api/learn", "/api/gap", "/api/hand", "/api/namecard", "/api/broll", "/api/attach/drop", "/api/clipvol", "/api/happy", "/api/retry", "/api/task/cancel", "/api/box", "/api/open-video", "/api/video-path", "/api/clientlog", "/api/plan/rule", "/api/packs", "/api/model", "/api/mic-match", "/api/timeline", "/api/voiceover", "/api/devlink", "/api/login/start", "/api/login/code", "/api/onboard/done", "/api/onboard/open", "/api/update/check", "/api/update/apply", "/api/backup", "/api/words/redo") or path.startswith("/api/clean/"):
             if not self.from_the_panel() or not isinstance(body, dict):
                 return self.send_json({"error": "not allowed"}, 403)
 
@@ -2043,6 +2073,11 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/namecard":                          # a new name card, made by the app: no AI
             return self.send_json(namecard_add(body))
+
+        if path == "/api/attach/drop":                       # the x on a paperclip file
+            import attach
+            attach.drop(str(body.get("id") or ""))
+            return self.send_json({"ok": True})
 
         if path == "/api/broll":                             # the clips and photos to lay over this video
             import broll

@@ -40,6 +40,13 @@ def main():
         if target.startswith("..") or os.path.isabs(target) or not target.endswith(OK_EXT):
             continue
         data = get(RAW % (REPO, sha, name), 30)
+        if data and (target.endswith(".md") or target == "setup/permissions.json") and b"{{" in data:
+            try:                                   # notes with {{BLANKS}} are filled in, like a real update does
+                sys.path.insert(0, KIT)
+                import config
+                data = config.fill(data.decode("utf-8")).encode("utf-8")
+            except Exception:
+                data = None                        # never put a note with blanks on the phone
         if data:
             todo[target] = data
     changed = []

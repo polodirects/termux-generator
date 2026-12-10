@@ -684,11 +684,18 @@ def story_answer(body):
                 waiting = broll.unplaced(work)
             except Exception:
                 waiting = []
-            if waiting:
-                tell(video, ("Corte hecho para %s. Ahora pon sus clips encima (review/broll.py list, luego broll.py place), "
-                             "y responde con talk.py reply" if es else
-                             "Cut made for %s. Now lay their clips over it (review/broll.py list, then broll.py place), "
-                             "then answer with talk.py reply") % video)
+            try:                                             # the editor planned more for after the yes (titles, pictures...)
+                with open(os.path.join(work, "ai-notes.md"), encoding="utf-8") as f:
+                    later = bool(re.search(r"after the yes|after their yes|despu[eé]s del s[ií]", f.read(), re.I))
+            except OSError:
+                later = False
+            if waiting or later:
+                tell(video, ("Corte hecho para %s con la tarjeta de historia. Ahora haz el resto de lo que pidieron: lo que tu nota "
+                             "en ai-notes.md dice para despues del si%s. Luego responde con talk.py reply" if es else
+                             "Cut made for %s from the story card. Now do the rest of what they asked: what your note in "
+                             "ai-notes.md says for after the yes%s. Then answer with talk.py reply") % (
+                    video, (", y sus clips (review/broll.py list, luego broll.py place)" if es else
+                            ", and their clips (review/broll.py list, then broll.py place)") if waiting else ""))
             return {"ok": True, "instant": True}
         print("instant cut not made, asking the editor:", r and r.stdout[-300:])
     if answer == "yes":

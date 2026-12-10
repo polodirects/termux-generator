@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.28",
+ "version": "1.63.29",
  "about": {
-  "en": "New paperclip on the Pick screen: add a plan, script, PDF or any file, and the AI reads it first to build your story.",
-  "es": "Nuevo clip en la pantalla de elegir: agrega un plan, guion, PDF o cualquier archivo, y la IA lo lee primero para armar tu historia."
+  "en": "After you approve the story card, the AI now finishes what you asked: titles, text and pictures. Preview fix for videos with no effects.",
+  "es": "Después de aprobar la tarjeta, la IA ahora termina lo que pediste: títulos, texto e imágenes. Arreglo de la vista previa en videos sin efectos."
  },
- "file": "pocket-editor-kit-1.63.28.tar.gz",
- "sha256": "d8dc47c9309f64f5a2997262f2e428190a6b557f4999f79c95129d8933af7049",
- "size": 1012719
+ "file": "pocket-editor-kit-1.63.29.tar.gz",
+ "sha256": "4c755da949e7ba5e73df823a1d19c46839f0e3dd8a9b162d88596100672fa725",
+ "size": 1013308
 }

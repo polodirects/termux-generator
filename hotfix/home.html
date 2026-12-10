@@ -2762,7 +2762,22 @@ function playEdit(){
   if(ED.t >= ED.data.edit.length - 0.05) ED.t = 0;
   ED.run = {k:0}; playIcon(true); enter(segAt(ED.t)); requestAnimationFrame(follow);
 }
+/* the preview's picture stuck while the sound goes on: found by the decoder's frame count, logged, and kicked once */
+function frozenCheck(){
+  var v = $("ev"); if(!ED || !v || v.paused || !v.getVideoPlaybackQuality) { if(ED) ED.fz = null; return; }
+  var q = v.getVideoPlaybackQuality(), now = Date.now(), f = ED.fz;
+  if(!f || v.currentTime < f.t){ ED.fz = {at: now, t: v.currentTime, n: q.totalVideoFrames, kicks: f ? f.kicks : 0}; return; }
+  if(now - f.at < 1500) return;
+  var moved = v.currentTime - f.t, made = q.totalVideoFrames - f.n;
+  if(moved > 1 && made < 3){
+    logError("preview frozen: video " + ED.video + " t=" + v.currentTime.toFixed(1) + " frames=" + q.totalVideoFrames + " dropped=" + q.droppedVideoFrames +
+             " size=" + v.videoWidth + "x" + v.videoHeight + " ready=" + v.readyState + " src=" + String(v.currentSrc).slice(-40) + " kicks=" + f.kicks);
+    if(f.kicks < 3){ f.kicks++; try{ v.currentTime = v.currentTime + 0.01; }catch(x){} }          /* a tiny seek wakes the decoder */
+  }
+  ED.fz = {at: now, t: v.currentTime, n: q.totalVideoFrames, kicks: f.kicks};
+}
 function follow(){
+  try{ frozenCheck(); }catch(x){}
   var v = $("ev");
   if(!ED || !v) return;
   if(!edited()){ ED.t = v.currentTime; place(); effects(); if(!v.paused) requestAnimationFrame(follow); return; }

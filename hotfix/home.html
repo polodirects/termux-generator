@@ -2644,6 +2644,7 @@ function drawEditor(){
     + '<div id="eviews" style="display: flex; flex-direction: column; gap: 8px;"></div>'
     + '<button id="elivebtn" data-e="live" style="' + row + '"></button>'
     + '<button data-e="myfx" style="' + row + '">' + P("My effects","Mis efectos") + '</button>'
+    + '<button data-e="hooks" style="' + row + '">' + P("Hooks (A/B test)","Ganchos (prueba A/B)") + '</button>'
     + '<button data-e="recent" style="' + row + '">' + P("Recent requests","Pedidos recientes") + '</button>'
     + '<a id="classic" style="' + row + '">' + P("Classic view","Vista clásica") + '</a>'
     + '<div id="eusage" style="padding: 2px 6px; color: #8A9490; font: 500 12px Inter, sans-serif; line-height: 1.4;"></div></div>'
@@ -4311,6 +4312,44 @@ function effectsSheet(){
     });
   }).catch(function(){ toast(failWords("net")); });
 }
+/* A/B test the opening: the story card's hooks, the one in use and the others; a tap recuts it to open on that one */
+function hooksSheet(){
+  var mine = ED;
+  esheet(ehead(P("Hooks","Ganchos")) + '<div id="ehooks" style="flex: 1 1 0; min-height: 160px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;"></div>');
+  $("eov").firstChild.style.height = "70%";
+  var box = $("ehooks");
+  box.appendChild(el("div", SAY, P("One moment…","Un momento…")));
+  post("/api/story", {video: mine.video, answer: "hooks", lang: lang}).then(function(r){
+    if(ED !== mine || !$("ehooks")) return;
+    box.innerHTML = "";
+    if(!r.ok || !r.hooks){ box.appendChild(el("div", SAY, P("This video has no story card yet.","Este video todavía no tiene tarjeta de historia."))); return; }
+    box.appendChild(el("div", "font: 500 13px/1.5 Inter, sans-serif; color: #9A9CA5;", P("Export one version, switch the hook, export again. Each export is a new version (v2, v3...). Undo takes a switch back.","Exporta una versión, cambia el gancho, exporta otra vez. Cada exportación es una versión nueva (v2, v3...). Deshacer quita el cambio.")));
+    var now = el("div", "background: #12201B; border: 1px solid #2FB58A; border-radius: 14px; padding: 12px; font: 500 14px/1.45 Inter, sans-serif;");
+    now.appendChild(el("div", "font: 800 12px Inter, sans-serif; color: #7AD9B6; margin-bottom: 4px;", P("IN USE NOW","EN USO AHORA")));
+    now.appendChild(el("div", "", r.hooks.now)); box.appendChild(now);
+    r.hooks.others.forEach(function(h, k){
+      var c = el("div", "background: #1A1D20; border-radius: 14px; padding: 12px; font: 500 14px/1.45 Inter, sans-serif; display: flex; flex-direction: column; gap: 10px;");
+      c.appendChild(el("div", "font: 800 12px Inter, sans-serif; color: #9A9CA5;", P("HOOK ","GANCHO ") + (k + 2)));
+      c.appendChild(el("div", "", h.text));
+      var b = document.createElement("button"); b.type = "button"; b.textContent = P("Use this hook","Usar este gancho");
+      b.style.cssText = "align-self: flex-start; min-height: 44px; border: 0; border-radius: 999px; padding: 0 18px; background: #2FB58A; color: #04231A; font: 700 14px Inter, sans-serif;";
+      b.onclick = function(){
+        if(mine.saving) return; mine.saving = true; b.textContent = P("Switching…","Cambiando…");
+        post("/api/story", {video: mine.video, answer: "rehook" + h.i, lang: lang}).then(function(x){
+          mine.saving = false;
+          if(!x.ok) return toast(x.why === "rendering" ? P("Wait until the video is made.","Espera a que termine el video.") : P("That didn't work. Try again.","No funcionó. Intenta otra vez."));
+          $("eov").innerHTML = ""; toast(P("The video now opens on that hook. Export to test it.","El video ahora empieza con ese gancho. Exporta para probarlo."));
+          loadEditor();
+        }).catch(function(){ mine.saving = false; toast(failWords("net")); });
+      };
+      c.appendChild(b); box.appendChild(c);
+    });
+    var more = document.createElement("button"); more.type = "button"; more.textContent = P("Ask the AI for more hooks","Pedirle más ganchos a la IA");
+    more.style.cssText = "min-height: 48px; border: 1px solid #2E3438; border-radius: 999px; background: transparent; color: #F2F3F5; font: 700 14px Inter, sans-serif;";
+    more.onclick = function(){ $("eov").innerHTML = ""; var t = $("ptext"); if(t){ t.value = P("Give me 3 more hook choices for an A/B test.","Dame 3 ganchos más para una prueba A/B."); if(t.oninput) t.oninput(); t.focus(); toast(P("Check the words, then send.","Revisa el texto y envíalo.")); } };
+    box.appendChild(more);
+  }).catch(function(){ toast(failWords("net")); });
+}
 function recentSheet(){
   var mine = ED;
   esheet(ehead(P("Recent requests","Pedidos recientes")) + '<div id="erecent" style="flex: 1 1 0; min-height: 160px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;"></div>');
@@ -4474,6 +4513,7 @@ $("ed").onclick = function(e){
   if(what === "close"){ e.preventDefault(); if(!demo && history.state && history.state.editor) history.back(); else closeEditor(); }
   else if(what === "more") menu($("emenu").hidden);
   else if(what === "recent"){ menu(false); recentSheet(); }
+  else if(what === "hooks"){ menu(false); hooksSheet(); }
   else if(what === "myfx"){ menu(false); effectsSheet(); }
   else if(what === "soon") toast(L().soon);
   else if(what === "live"){

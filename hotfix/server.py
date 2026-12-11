@@ -655,6 +655,23 @@ def story_answer(body):
     video, answer = str(body.get("video") or ""), body.get("answer")
     text = " ".join(str(body.get("text") or "").split())[:300]
     fail = {"ok": False, "why": "missing", "message": ""}
+    if SAFE_NAME.match(video) and answer == "hooks":         # the editor's Hooks sheet: what is on the card
+        try:
+            got = story.hooks_of(video)
+        except (story.No, OSError, KeyError, IndexError, TypeError, ValueError):
+            got = None
+        return {"ok": bool(got), "hooks": got}
+    if SAFE_NAME.match(video) and re.match(r"^rehook[0-9]$", str(answer or "")):     # A/B test: open on another hook, no AI
+        if livejob.live_job():
+            return {"ok": False, "why": "rendering"}
+        try:
+            with LOCK:
+                new = story.rehook(video, int(answer[6:]))
+                plan_hand_cuts(video, editor.workdir(video))
+        except (story.No, ValueError, OSError, KeyError, IndexError, TypeError) as e:
+            return {"ok": False, "why": str(e)}
+        learned(learn.note, video, 'tried another hook (A/B test): "%s"' % new[:120], "story")
+        return {"ok": True, "hook": new}
     if SAFE_NAME.match(video) and re.match(r"^hook[01]$", str(answer or "")):     # another hook: the app swaps it, no AI
         try:
             old, new = story.swap_hook(video, int(answer[4:]))

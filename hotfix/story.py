@@ -353,6 +353,56 @@ def script_of(video, words, rows, mine, most):
         store(video, card)
 
 
+def hooks_of(video):
+    """The hook in use and the other choices, with their words, for the Hooks sheet in the editor."""
+    server, work, words, rows = material(video)
+    card = load(video)
+    if not card or not card.get("lines"):
+        return None
+    text = lambda ns: " ".join(rows[n - 1]["text"] for n in ns if 0 < n <= len(rows))
+    return {"state": card.get("state"), "now": text(card["lines"]["hook"]),
+            "others": [{"i": i, "text": text(h["lines"])} for i, h in enumerate(card.get("hooks") or [])]}
+
+
+def rehook(video, i):
+    """A/B test: after the cut, open on another hook. The card's hook and that choice trade places, and the cut is made
+    again by the app (effects move with their clips, Undo takes it back). Returns the new hook's words."""
+    server, work, words, rows = material(video)
+    card = load(video)
+    hooks = card.get("hooks") or []
+    if card.get("state") not in ("yes", "done"):
+        raise No("say yes to the story card first")
+    if not 0 <= i < len(hooks):
+        raise No("that hook is not on the card")
+    new, old = hooks[i]["lines"], card["lines"]["hook"]
+    lines = dict(card["lines"], hook=new)
+    for k in ("point", "ending"):
+        lines[k] = [n for n in lines[k] if n not in new] or card["lines"][k]
+    hooks[i] = {"lines": old, "text": " ".join(rows[n - 1]["text"] for n in old)}
+    store(video, dict(card, lines=lines, hooks=hooks, state="yes", extra=[n for n in card.get("extra", []) if n not in new] + [n for n in old if n not in card.get("extra", [])],
+                      shape=dict(card.get("shape") or {}, hook=[rows[n - 1]["text"] for n in new])))
+    make_cut(video, app=False)
+    HAND.tag(work, "switched the hook to: %s" % " ".join(rows[n - 1]["text"] for n in new)[:120])
+    return " ".join(rows[n - 1]["text"] for n in new)
+
+
+def set_hooks(video, picks):
+    """The AI adds hook choices to a card that has none (an older card): line numbers like 88 or 120-121."""
+    server, work, words, rows = material(video)
+    card = load(video)
+    if not card.get("lines"):
+        raise No("there is no story card for this video")
+    others = []
+    for h in picks:
+        got = finish(rows, numbers(h, len(rows)))
+        if got and got != card["lines"]["hook"] and got not in others:
+            others.append(got)
+    if not others:
+        raise No("no usable hook lines")
+    store(video, dict(card, hooks=[{"lines": o, "text": " ".join(rows[n - 1]["text"] for n in o)} for o in others[:4]]))
+    return len(others[:4])
+
+
 def swap_hook(video, i):
     """They tapped another hook on the card: it becomes the hook, the old one goes into its place in the list. No AI."""
     server, work, words, rows = material(video)
@@ -501,6 +551,14 @@ def main(argv):
         except IndexError:
             print(__doc__)
             return 2
+    if argv[:1] == ["hooks"] and len(argv) == 3:            # more hook choices for an A/B test, shown in the editor's Hooks sheet
+        try:
+            n = set_hooks(argv[1], [h for h in argv[2].split(",") if h.strip()])
+        except No as e:
+            print("NOT DONE: %s" % e)
+            return 1
+        print("ok: %d hook choices are in the app (Hooks in the editor's menu). Tell them with talk.py reply, then END YOUR TURN." % n)
+        return 0
     moments = None
     if "--moments" in argv:
         i = argv.index("--moments")

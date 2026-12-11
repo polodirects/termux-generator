@@ -1728,6 +1728,11 @@ class Handler(BaseHTTPRequestHandler):
             video, ident = (q.get("video") or [""])[0], (q.get("id") or [""])[0]
             work = editor.workdir(video) if SAFE_NAME.match(video) else None
             f = next((x for x in broll.read(work)["files"] if x["id"] == ident), None) if work and os.path.isdir(work) else None
+            want = (q.get("path") or [""])[0]
+            if not f and want and work and os.path.isdir(work):      # a picture the editor put in this video's own folder
+                real, home = os.path.realpath(want), os.path.realpath(work)
+                if real.startswith(home + os.sep) and os.path.isfile(real) and broll.kind_of(real):
+                    return self.send_file(real)
             if not f or not broll.ok_file(f["path"]):
                 return self.send_json({"error": "not found"}, 404)
             return self.send_file(f["path"])

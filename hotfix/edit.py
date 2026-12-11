@@ -135,6 +135,17 @@ def blocks(data, freezes, speeds):
                 out[-1]["strength"] = round((g["zoom"] - 1) / 0.1 if kind == "punch" else g["zoom"] / 0.15, 2)
         elif kind == "reaction":
             add("photo", kind, "Reaction", at, end or at + 3.0, ref=ref)
+        elif kind == "media" and g.get("file"):               # a picture or clip the editor laid on: shown in the preview too
+            add("photo", kind, "Photo", at, end, ref=ref)
+            try:
+                import broll
+                ar = broll.aspect(str(g["file"]))
+            except Exception:
+                ar = 0.5625
+            mw, mh = float(g.get("maxw") or 1080), float(g.get("maxh") or 1920)
+            w = min(mw, mh * ar)
+            out[-1].update(file=str(g["file"]), ar=ar, photo=str(g["file"]).lower().endswith((".jpg", ".jpeg", ".png", ".webp")),
+                           place=[float(g.get("cx", 0.5)), float(g.get("cy", 0.5)), w / 1080.0, (w / ar) / 1920.0])
         elif kind == "broll":
             add("photo", kind, "B-roll", at, end, ref=ref)
             try:

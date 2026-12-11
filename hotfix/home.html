@@ -2795,7 +2795,7 @@ function follow(){
     if(run.k + 1 >= segs.length){ if(ED.stop) return endMoment(); ED.t = ED.data.edit.length; pause(); place(); effects(); return; }
     enter(run.k + 1);
   }
-  place(); effects(); if(!EREC || EREC.state !== "rec") voSync(); try{ brollSync(); }catch(x){} requestAnimationFrame(follow);
+  place(); effects(); if(!EREC || EREC.state !== "rec") voSync(); try{ brollSync(); }catch(x){} try{ mediaSync(); }catch(x){} requestAnimationFrame(follow);
 }
 /* clips over the video, in the preview: the clip shows (and plays) where it is on the timeline. When it is picked on the
    timeline, one finger moves it and two fingers make it bigger or smaller; letting go saves it (Undo takes it back). */
@@ -2847,6 +2847,27 @@ function brollSync(){
     if(playing()){ if(media.paused){ try{ media.currentTime = want; }catch(x){} var pr = media.play(); if(pr && pr.catch) pr.catch(function(){}); } else if(Math.abs(media.currentTime - want) > 0.3){ try{ media.currentTime = want; }catch(x){} } }
     else { if(!media.paused) media.pause(); if(Math.abs(media.currentTime - want) > 0.15){ try{ media.currentTime = want; }catch(x){} } }
   }
+}
+/* pictures and clips the editor laid on (not dragged here): each shows at its place while its time plays */
+function mediaSync(){
+  var pb = $("pbox"); if(!ED || !pb) return;
+  var E = ED.data && ED.data.edit, list = E && !ED.orig ? (E.blocks || []).filter(function(b){ return b.fx === "media" && !b.off && b.file && b.place; }) : [];
+  var on = list.filter(function(b){ return ED.t >= b.start && ED.t < b.end; }), keep = {};
+  on.forEach(function(b, i){
+    var id = "med" + b.ref.replace(/[^a-z0-9]/gi, "_"); keep[id] = 1;
+    var n = $(id);
+    if(!n){
+      n = document.createElement(b.photo ? "img" : "video"); n.id = id; n.alt = "";
+      n.src = "/api/broll/file?video=" + encodeURIComponent(ED.video) + "&path=" + encodeURIComponent(b.file);
+      if(!b.photo){ n.muted = true; n.playsInline = true; n.setAttribute("playsinline", ""); }
+      n.className = "pmedia"; n.style.cssText = "position: absolute; z-index: 1; object-fit: contain; pointer-events: none;";
+    }
+    if(n.parentNode !== pb) pb.appendChild(n);
+    var p = b.place, w = Math.min(1, p[2]), h = Math.min(1, p[3]);
+    n.style.width = (w * 100) + "%"; n.style.height = (h * 100) + "%"; n.style.left = ((p[0] - w / 2) * 100) + "%"; n.style.top = ((p[1] - h / 2) * 100) + "%";
+    if(!b.photo){ var want = ED.t - b.start; if(playing()){ if(n.paused){ try{ n.currentTime = want; }catch(x){} var r = n.play(); if(r && r.catch) r.catch(function(){}); } } else { if(!n.paused) n.pause(); if(Math.abs(n.currentTime - want) > 0.2){ try{ n.currentTime = want; }catch(x){} } } }
+  });
+  [].forEach.call(pb.querySelectorAll(".pmedia"), function(n){ if(!keep[n.id]){ if(n.pause) n.pause(); n.remove(); } });
 }
 function brollTouch(ov){
   var pts = {}, g = null;
@@ -2909,6 +2930,7 @@ function playMoment(a, b){
 function endMoment(){ var back = ED.stop.back; pause(); ED.t = back; place(); seekTo(back); }
 function effects(){
   try{ brollSync(); }catch(x){}
+  try{ mediaSync(); }catch(x){}
   var box = $("pbox"), v = $("ev"), over = $("efx");
   if(!box || !v) return;
   if(!over){ over = el("div", "position: absolute; inset: 0; pointer-events: none; display: flex; flex-direction: column; align-items: center; text-align: center; font-weight: 800; color: #FFF3C4; text-shadow: 0 0 4px #000, 0 2px 4px #000;"); over.id = "efx"; box.appendChild(over); }

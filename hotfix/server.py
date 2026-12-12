@@ -1633,7 +1633,8 @@ class Handler(BaseHTTPRequestHandler):
                 fresh = False
             return self.send_json({"running": bool(d.get("running")) and fresh, "video": d.get("video"), "started": d.get("started"),
                                    "ended": d.get("ended"), "doing": d.get("doing"), "steps": (d.get("steps") or [])[-60:],
-                                   "asked": d.get("asked"), "now": time.time()})
+                                   "asked": d.get("asked"), "now": time.time(),
+                                   "pending": __import__("pending").read()})
 
         if path == "/api/requests":                         # the menu's "Recent requests"
             return self.send_json({"items": asklog.recent(10), "now": time.time()})

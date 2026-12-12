@@ -394,6 +394,11 @@ def run(job):
         return _run(job)
     finally:
         live(running=False, ended=time.time())
+        try:                                                 # the glowing "coming soon" marks go with the request
+            import pending
+            pending.clear(job.get("video"))
+        except Exception:
+            pass
 
 
 def _run(job):

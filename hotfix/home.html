@@ -3857,7 +3857,15 @@ function drawThis(all){
 function approxTag(x){      /* not drawn like the export: either this effect, or this phone can't draw any live */
   return !!(x && x.layer !== "sound" && !x.off && x.fx !== "hook" ? (x.approx || !(window.PELive && PELive.ok())) : x && x.fx === "hook" && !x.off);
 }
+/* the AI's glowing "coming soon" marks for this video, minus any whose real item has landed */
+function pendingBlocks(all){
+  var marks = (window.PE_PENDING || {})[ED && ED.video] || [];
+  return marks.filter(function(m){
+    return !all.some(function(b){ return b.layer === m.layer && !b.pending && Math.abs(b.start - m.a) < 0.4; });   /* its item landed there */
+  }).map(function(m, i){ return {layer: m.layer, start: m.a, end: m.b, label: m.label, pending: true, kind: "pending", id: "pend" + i}; });
+}
 function drawTimeline(all){
+  all = all.concat(pendingBlocks(all));
   var s = $("tline"), pad = s.clientWidth / 2, d = ED.data, E = d.edit, cut_ = edited(), dur = duration(), caps = E ? (ED.orig ? [] : E.captions) : d.captions || [], wide = Math.round(pad * 2 + dur * PPS), top = s.scrollTop;
   s.textContent = "";
   var rows = [["text", '<span style="font-weight: 800; font-size: 14px;">T</span>'], ["photo", svg(18, '<rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M3 16l5-5 4 4 3-3 6 6"></path>')], ["sound", svg(18, '<path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle>')], ["captions", '<span style="font-weight: 800; font-size: 11px;">CC</span>'], ["fx", svg(18, '<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"></path>')], ["cut", svg(18, '<path d="M11 5L6 9H2v6h4l5 4z"></path><path d="M15.5 8.5a5 5 0 0 1 0 7"></path>')]];
@@ -3921,6 +3929,13 @@ function drawTimeline(all){
       });
     });
     mine.forEach(function(b){
+      if(b.pending){                                    /* coming soon: a glowing, breathing block, not tappable */
+        var pm = el("span", "position: absolute; left: " + b.x + "px; top: " + ((cut ? 12 : 3) + b.lane * 40) + "px; width: " + b.w + "px; height: 34px; box-sizing: border-box; border-radius: 8px; padding: 0 10px; display: flex; align-items: center; gap: 6px; font: 700 12px Inter, sans-serif; color: #CFF3E6; white-space: nowrap; overflow: hidden; border: 1px solid rgba(47,181,138,0.7); background: linear-gradient(100deg, rgba(47,181,138,0.10) 20%, rgba(122,217,182,0.42) 45%, rgba(47,181,138,0.10) 70%); background-size: 240px 100%; animation: pendshine 1.4s linear infinite, pendglow 1.6s ease-in-out infinite; pointer-events: none;");
+        pm.innerHTML = '<span style="width: 7px; height: 7px; border-radius: 999px; background: #7AD9B6; flex-shrink: 0;"></span>';
+        pm.appendChild(document.createTextNode(b.label || P("Coming","Viene")));
+        pm.setAttribute("aria-label", P("Coming soon: ","Viene: ") + (b.label || ""));
+        row.appendChild(pm); return;
+      }
       var on = ED.sel === b.id, c = LOOK[b.layer] || LOOK.cut;
       var css = "position: absolute; left: " + b.x + "px; top: " + ((cut ? 12 : 3) + b.lane * 40) + "px; width: " + b.w + "px; height: 34px; box-sizing: border-box; border-radius: 8px; padding: 0 10px; font: 700 12px Inter, sans-serif; text-align: left; white-space: nowrap; overflow: hidden; ";
       var keep = b.kind === "gap" && b.answer === "keep";
@@ -4753,7 +4768,9 @@ if(demo === "render" || demo === "done"){
     "@keyframes aiin{from{transform:translate(-50%,-12px);opacity:0}to{transform:translate(-50%,0);opacity:1}}" +
     "@keyframes aistep{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}" +
     "@keyframes aishine{from{background-position:-220px 0}to{background-position:420px 0}}" +
-    "@keyframes aispin{to{transform:rotate(360deg)}}";
+    "@keyframes aispin{to{transform:rotate(360deg)}}" +
+    "@keyframes pendshine{from{background-position:-240px 0}to{background-position:240px 0}}" +
+    "@keyframes pendglow{0%,100%{box-shadow:0 0 0 0 rgba(47,181,138,0.0)}50%{box-shadow:0 0 14px 2px rgba(47,181,138,0.55)}}";
   document.head.appendChild(css);
   var ICON = {                                   /* simple line icons, drawn in the app's own style */
     search: '<circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path>',
@@ -4847,6 +4864,8 @@ if(demo === "render" || demo === "done"){
   function poll(){
     if(document.hidden) return;
     api("/api/ai/live").then(function(d){
+      var pend = JSON.stringify(d.pending || {});                 /* coming-soon marks changed: redraw the timeline */
+      if(pend !== st.pend){ st.pend = pend; window.PE_PENDING = d.pending || {}; if(ED && ED.data){ ED.sig = ""; try{ update(); }catch(x){} } }
       if(st.on && !d.running) st.end = Date.now();
       st.on = !!d.running; st.d = d; draw();
     }).catch(function(){});

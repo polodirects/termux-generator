@@ -2665,6 +2665,7 @@ function drawEditor(){
     + '<button data-e="myfx" style="' + row + '">' + P("My effects","Mis efectos") + '</button>'
     + '<button data-e="hooks" style="' + row + '">' + P("Hooks (A/B test)","Ganchos (prueba A/B)") + '</button>'
     + '<button data-e="recent" style="' + row + '">' + P("Recent requests","Pedidos recientes") + '</button>'
+    + '<button data-e="enginetest" style="' + row + '">' + P("Engine test (beta)","Prueba de motor (beta)") + '</button>'
     + '<a id="classic" style="' + row + '">' + P("Classic view","Vista clásica") + '</a>'
     + '<div id="eusage" style="padding: 2px 6px; color: #8A9490; font: 500 12px Inter, sans-serif; line-height: 1.4;"></div></div>'
     + '<div id="estage" style="position: relative; height: 50vh; flex-shrink: 0; display: flex; align-items: center; justify-content: center; overflow: hidden;">'
@@ -3750,6 +3751,103 @@ function eRecNativeStop(){
 }
 function eRecStop(){ if(EREC && EREC.native && EREC.state === "rec") return eRecNativeStop();
  var r = EREC; if(!r || !r.mr) return; try{ if(r.mr.state !== "inactive") r.mr.stop(); }catch(e){} }
+/* ENGINE TEST (option 3, step 1): can this phone's browser draw the video with effects and save it fast enough?
+   It draws 10 s of the preview video with a zoom and a text, encodes it on the phone, and sends the timings here. */
+function engineTest(){
+  var src = $("ev") && ($("ev").currentSrc || $("ev").src);
+  var bar = document.createElement("div");
+  bar.style.cssText = "position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; background: #121416; border-top: 1px solid #2B3034; border-radius: 18px 18px 0 0; padding: 16px 16px calc(18px + env(safe-area-inset-bottom)); font: 500 13px/1.5 Inter, sans-serif; color: #F2F3F5; max-height: 70vh; overflow-y: auto;";
+  var log = document.createElement("div"); bar.appendChild(log);
+  var close = document.createElement("button"); close.textContent = P("Close","Cerrar");
+  close.style.cssText = "margin-top: 12px; width: 100%; min-height: 46px; border-radius: 12px; border: 1px solid #2E3438; background: #1A1D1F; color: #F2F3F5; font: 600 14px Inter, sans-serif;";
+  close.onclick = function(){ stop = true; bar.remove(); }; bar.appendChild(close);
+  document.body.appendChild(bar);
+  var R = {ua: navigator.userAgent, cores: navigator.hardwareConcurrency || 0, mem: navigator.deviceMemory || 0}, stop = false;
+  function say(x){ var d = document.createElement("div"); d.textContent = x; log.appendChild(d); bar.scrollTop = bar.scrollHeight; }
+  function wait(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+  say(P("Engine test: keep this screen open (about 1–3 minutes).","Prueba de motor: deja esta pantalla abierta (1–3 minutos)."));
+  if(!src){ say(P("Open a video in the editor first.","Abre un video en el editor primero.")); return; }
+  pause();
+  R.webcodecs = typeof VideoEncoder === "function"; R.decoder = typeof VideoDecoder === "function";
+  R.recorder = typeof MediaRecorder === "function" ? ["video/mp4;codecs=avc1", "video/webm;codecs=h264", "video/webm;codecs=vp8"].filter(function(t){ try{ return MediaRecorder.isTypeSupported(t); }catch(x){ return false; } }) : [];
+  say("WebCodecs: " + (R.webcodecs ? "yes" : "no") + " · MediaRecorder: " + (R.recorder.join(", ") || "no"));
+  var W = 1080, H = 1920, FR = 30, N = 300;
+  (async function(){
+    try{
+      if(R.webcodecs){
+        R.sizes = {};
+        for(const sz of [[1080, 1920], [720, 1280]]){
+          for(const hw of ["prefer-hardware", "prefer-software"]){
+            try{ var c = await VideoEncoder.isConfigSupported({codec: "avc1.640028", width: sz[0], height: sz[1], bitrate: 8e6, framerate: FR, hardwareAcceleration: hw, avc: {format: "annexb"}}); R.sizes[sz.join("x") + " " + hw] = !!c.supported; }
+            catch(x){ R.sizes[sz.join("x") + " " + hw] = "error: " + x.message; }
+          }
+        }
+        say("H.264: " + JSON.stringify(R.sizes));
+        if(!R.sizes["1080x1920 prefer-hardware"] && !R.sizes["1080x1920 prefer-software"]){ W = 720; H = 1280; }
+      }
+      var v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto"; v.crossOrigin = "anonymous"; v.src = src;
+      await new Promise(function(ok, no){ v.onloadeddata = ok; v.onerror = function(){ no(new Error("video did not load")); }; });
+      R.video = v.videoWidth + "x" + v.videoHeight + " " + (v.duration || 0).toFixed(1) + "s";
+      N = Math.min(N, Math.floor((v.duration || 10) * FR) - 2);
+      var cv = document.createElement("canvas"); cv.width = W; cv.height = H; var g = cv.getContext("2d");
+      function draw(t){
+        g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
+        var z = t > 3 && t < 6 ? 1 + 0.2 * Math.sin(Math.PI * (t - 3) / 3) : 1;          /* a zoom in and out, 3 s to 6 s */
+        var s = Math.max(W / v.videoWidth, H / v.videoHeight) * z, dw = v.videoWidth * s, dh = v.videoHeight * s;
+        g.drawImage(v, (W - dw) / 2, (H - dh) * 0.4, dw, dh);
+        g.font = "800 " + Math.round(W * 0.08) + "px Inter, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+        g.shadowColor = "rgba(0,0,0,0.6)"; g.shadowBlur = 12; g.shadowOffsetY = 4; g.fillStyle = "#FFFFFF";
+        g.fillText("Engine test " + t.toFixed(1), W / 2, H * 0.5); g.shadowColor = "transparent";
+      }
+      /* 1) step through frames by seeking: how an export works (any speed, every frame) */
+      var chunks = [], enc = null, encErr = null, t0 = performance.now(), drawMs = 0, seekMs = 0, encMs = 0;
+      if(R.webcodecs){
+        enc = new VideoEncoder({output: function(ch){ var b = new Uint8Array(ch.byteLength); ch.copyTo(b); chunks.push(b); }, error: function(e){ encErr = e.message; }});
+        enc.configure({codec: "avc1.640028", width: W, height: H, bitrate: 8e6, framerate: FR, hardwareAcceleration: R.sizes[W + "x" + H + " prefer-hardware"] ? "prefer-hardware" : "prefer-software", avc: {format: "annexb"}});
+      }
+      for(var i = 0; i < N && !stop; i++){
+        var t = i / FR, a = performance.now();
+        await new Promise(function(ok){ var done = false; v.onseeked = function(){ if(!done){ done = true; ok(); } }; v.currentTime = t; setTimeout(function(){ if(!done){ done = true; ok(); } }, 1500); });
+        var b = performance.now(); seekMs += b - a;
+        draw(t); var c2 = performance.now(); drawMs += c2 - b;
+        if(enc){ var fr = new VideoFrame(cv, {timestamp: Math.round(t * 1e6)}); enc.encode(fr, {keyFrame: i % 60 === 0}); fr.close(); while(enc.encodeQueueSize > 8) await wait(5); }
+        encMs += performance.now() - c2;
+        if(i % 30 === 29) say(P("Frame ","Cuadro ") + (i + 1) + "/" + N + " · " + ((performance.now() - t0) / 1000).toFixed(1) + " s");
+      }
+      if(enc){ await enc.flush(); enc.close(); }
+      var total = (performance.now() - t0) / 1000;
+      R.size = W + "x" + H; R.frames = N; R.total_s = +total.toFixed(1); R.video_s = +(N / FR).toFixed(1);
+      R.speed = +((N / FR) / total).toFixed(2); R.ms_seek = +(seekMs / N).toFixed(1); R.ms_draw = +(drawMs / N).toFixed(1); R.ms_encode = +(encMs / N).toFixed(1); R.encode_error = encErr;
+      say(P("Done: ","Listo: ") + R.video_s + P(" s of video in "," s de video en ") + R.total_s + " s (" + R.speed + "x). " + P("Per frame: seek ","Por cuadro: buscar ") + R.ms_seek + " ms, draw " + R.ms_draw + " ms, encode " + R.ms_encode + " ms");
+      /* 2) playing in real time: how many frames the phone gives while it plays */
+      var got = 0; v.currentTime = 0; await wait(300);
+      if(v.requestVideoFrameCallback){ var cb = function(){ got++; if(!v.paused) v.requestVideoFrameCallback(cb); }; v.requestVideoFrameCallback(cb); }
+      try{ await v.play(); }catch(x){}
+      await wait(3000); v.pause(); R.realtime_fps_3s = +(got / 3).toFixed(1);
+      say(P("Playing live: ","Reproduciendo en vivo: ") + R.realtime_fps_3s + " fps");
+      /* 3) the original recording (full quality): can the browser read it, and how fast is a seek? */
+      var orig = ED && ED.data && ED.data.source_path;
+      if(orig){
+        try{
+          var o = document.createElement("video"); o.muted = true; o.preload = "auto";
+          o.src = "/api/broll/file?video=" + encodeURIComponent(ED.video) + "&path=" + encodeURIComponent(orig);
+          await new Promise(function(ok, no){ o.onloadeddata = ok; o.onerror = function(){ no(new Error("original did not load: " + (o.error && o.error.code))); }; setTimeout(function(){ no(new Error("original timed out")); }, 20000); });
+          var oa = performance.now(), on = 0;
+          for(var k = 0; k < 30; k++){ await new Promise(function(ok){ var d = false; o.onseeked = function(){ if(!d){ d = true; ok(); } }; o.currentTime = 1 + k / FR; setTimeout(function(){ if(!d){ d = true; ok(); } }, 1500); }); g.drawImage(o, 0, 0, 64, 64); on++; }
+          R.original = o.videoWidth + "x" + o.videoHeight + " " + (o.duration || 0).toFixed(1) + "s, seek " + ((performance.now() - oa) / on).toFixed(1) + " ms/frame";
+        }catch(e){ R.original = "no: " + (e && e.message); }
+        say(P("Original recording: ","Grabación original: ") + R.original);
+      }
+      var blob = new Blob(chunks, {type: "application/octet-stream"});
+      say(P("Sending the result…","Enviando el resultado…"));
+      var r = await fetch("/api/enginetest?report=" + encodeURIComponent(JSON.stringify(R)), {method: "POST", headers: {"X-PE-Upload": "1"}, body: blob}).then(function(x){ return x.json(); });
+      say(r && r.ok ? P("Sent. Tell Claude the test is done.","Enviado. Dile a Claude que la prueba terminó.") : P("Could not send.","No se pudo enviar."));
+    }catch(e){
+      R.error = String(e && e.message || e); say("Error: " + R.error);
+      try{ await fetch("/api/enginetest?report=" + encodeURIComponent(JSON.stringify(R)), {method: "POST", headers: {"X-PE-Upload": "1"}, body: new Blob([])}); }catch(x){}
+    }
+  })();
+}
 /* THE SHORTCUTS SHEET: groups of one-tap tools. To change it later: add, remove or move a line.
    run: what the tap does (leave it out and the tile says "Coming soon"). */
 var SHORTCUTS = [
@@ -4876,6 +4974,7 @@ $("ed").onclick = function(e){
   if(what === "close"){ e.preventDefault(); if(!demo && history.state && history.state.editor) history.back(); else closeEditor(); }
   else if(what === "more") menu($("emenu").hidden);
   else if(what === "recent"){ menu(false); recentSheet(); }
+  else if(what === "enginetest"){ menu(false); engineTest(); }
   else if(what === "hooks"){ menu(false); hooksSheet(); }
   else if(what === "myfx"){ menu(false); effectsSheet(); }
   else if(what === "soon") toast(L().soon);

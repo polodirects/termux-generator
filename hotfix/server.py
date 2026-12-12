@@ -2167,7 +2167,45 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"ok": False, "why": str(e)})
         self.send_json(dict(got, ok=True))
 
+    def engine_upload(self):
+        """The engine test (option 3): the phone's own encoded video (raw H.264) and its timings. Kept in data/ to check."""
+        if not self.unlocked():
+            return self.locked_out()
+        local = ("localhost", "127.0.0.1")
+        host = urllib.parse.urlparse("//" + (self.headers.get("Host") or "")).hostname
+        if host not in local or not self.headers.get("X-PE-Upload"):
+            return self.send_json({"error": "not allowed"}, 403)
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > 200 * 1024 * 1024:
+            return self.send_json({"ok": False, "why": "too big"})
+        raw, mp4 = os.path.join(DATA, "enginetest.h264"), os.path.join(DATA, "enginetest.mp4")
+        with open(raw, "wb") as f:
+            left = n
+            while left > 0:
+                b = self.rfile.read(min(left, 1 << 20))
+                if not b:
+                    break
+                f.write(b)
+                left -= len(b)
+        try:
+            report = json.loads((q.get("report") or ["{}"])[0])
+        except ValueError:
+            report = {}
+        probe = ""
+        try:
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "h264", "-r", "30", "-i", raw, "-c", "copy", mp4], capture_output=True, timeout=120)
+            probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,width,height,nb_frames,r_frame_rate:format=duration,size",
+                                    "-of", "json", mp4], capture_output=True, text=True, timeout=60).stdout
+        except (OSError, subprocess.SubprocessError) as e:
+            probe = str(e)
+        report.update(bytes=n, probe=probe, at=time.strftime("%Y-%m-%d %H:%M:%S"))
+        write_json(os.path.join(DATA, "enginetest.json"), report)
+        self.send_json({"ok": True, "probe": probe})
+
     def do_POST(self):
+        if urllib.parse.urlparse(self.path).path == "/api/enginetest":
+            return self.engine_upload()
         if urllib.parse.urlparse(self.path).path == "/api/attach/upload":
             return self.attach_upload()
         if urllib.parse.urlparse(self.path).path == "/api/voiceover/upload":      # a recording from the panel: raw sound, not JSON

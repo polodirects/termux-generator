@@ -2384,8 +2384,37 @@ class Handler(BaseHTTPRequestHandler):
                 a, b = float(body["a"]), float(body["b"])
             except (KeyError, TypeError, ValueError):
                 return self.send_json({"ok": False, "why": "missing"}, 400)
-            if not work or not os.path.isdir(work) or op not in ("mute", "up", "down") or b <= a:
+            if not work or not os.path.isdir(work) or op not in ("mute", "up", "down", "set", "get") or b <= a:
                 return self.send_json({"ok": False, "why": "missing"}, 400)
+            if op in ("set", "get"):                        # the Volume panel: one exact level, for one clip or a list of clips
+                try:
+                    spans = [(float(x[0]), float(x[1])) for x in (body.get("spans") or [[a, b]])][:400]
+                    gain = max(0.0, min(2.0, float(body.get("gain", 1))))
+                except (TypeError, ValueError, IndexError):
+                    return self.send_json({"ok": False, "why": "missing"}, 400)
+                f = os.path.join(work, "clipvol.json")
+                with LOCK:
+                    rows = read_json(f, [])
+                    rows = rows if isinstance(rows, list) else []
+
+                    def holds(r, m):
+                        try:
+                            return float(r[0]) <= m < float(r[1])
+                        except (TypeError, ValueError, IndexError):
+                            return False
+                    if op == "get":
+                        m = (a + b) / 2
+                        g = next((float(r[2]) for r in rows if holds(r, m)), 1.0)
+                        return self.send_json({"ok": True, "gain": g})
+                    if livejob.live_job():
+                        return self.send_json({"ok": False, "why": "rendering"})
+                    for x0, x1 in spans:
+                        m = (x0 + x1) / 2
+                        rows = [r for r in rows if not holds(r, m)]
+                        if abs(gain - 1) >= 0.01:
+                            rows.append([round(x0, 3), round(x1, 3), round(gain, 2)])
+                    write_json(f, rows)
+                return self.send_json({"ok": True, "gain": round(gain, 2)})
             if livejob.live_job():
                 return self.send_json({"ok": False, "why": "rendering"})
             with LOCK:

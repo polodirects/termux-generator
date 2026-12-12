@@ -2632,6 +2632,23 @@ if(window.visualViewport){ visualViewport.addEventListener("resize", viewChanged
 window.addEventListener("resize", viewChanged);
 document.addEventListener("focusin", function(){ keyboard(); setTimeout(keyboard, 300); });
 document.addEventListener("focusout", function(){ setTimeout(viewChanged, 60); setTimeout(viewChanged, 400); });
+/* THE MAIN TOOLBAR, left to right. To change it later: reorder, remove or add a line (e = the action, dim = grey until it can be used). */
+var TOOLBAR = [
+  {e:"play",    id:"eplay",  en:"Play",    es:"Ver",     icon:""},
+  {e:"split",   id:"esplit", en:"Split",   es:"Dividir", dim:true, icon:'<circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="18" r="3"></circle><path d="M8 16L18 4M16 16L6 4"></path>'},
+  {e:"tdelete", id:"edel",   en:"Delete",  es:"Borrar",  dim:true, icon:'<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"></path>'},
+  {e:"volume",  id:"evol",   en:"Volume",  es:"Volumen", icon:'<path d="M11 5L6 9H2v6h4l5 4z"></path><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"></path>'},
+  {e:"vo",      id:"evo",    en:"Record",  es:"Grabar",  icon:'<rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path>'},
+  {e:"name",    id:"ename",  en:"Name",    es:"Nombre",  icon:'<rect x="3" y="7" width="18" height="10" rx="3"></rect><path d="M7 12h6"></path>'},
+  {e:"clips",   id:"eclips", en:"Overlay", es:"Capa",    icon:'<rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M3 9h18M8 5v4M16 5v4"></path>'}
+];
+function toolbarHtml(){
+  return TOOLBAR.map(function(t){
+    return '<button id="' + t.id + '" data-e="' + t.e + '" aria-label="' + P(t.en, t.es) + '" style="flex: 0 0 54px; height: 54px; border: 0; background: transparent; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: ' + (t.dim ? "#4C5055" : "#F2F3F5") + ';">'
+      + '<span class="tic" style="display: flex; height: 22px; align-items: center;">' + (t.icon ? svg(22, t.icon) : "") + '</span>'
+      + '<span style="font: 500 11px Inter, sans-serif; white-space: nowrap;">' + P(t.en, t.es) + '</span></button>';
+  }).join("");
+}
 var TOOLBTN = "width: 44px; height: 44px; border: 0; background: transparent; padding: 0; display: flex; align-items: center; justify-content: center; ";
 function drawEditor(){
   var icon = "flex-shrink: 0; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #F2F3F5; ";
@@ -2651,12 +2668,8 @@ function drawEditor(){
     + '<div id="estage" style="position: relative; height: 50vh; flex-shrink: 0; display: flex; align-items: center; justify-content: center; overflow: hidden;">'
     + '<div id="pbox" style="height: 100%; aspect-ratio: 9 / 16; border-radius: 6px; background: linear-gradient(170deg, #3A3F3C 0%, #23282A 55%, #151819 100%); position: relative; overflow: hidden;"></div>'
     + '<button id="eorig" data-e="orig" hidden style="position: absolute; left: 8px; top: 8px; z-index: 3; min-height: 40px; border-radius: 999px; border: 1px solid #2FB58A; background: #0F2A22; color: #7AD9B6; padding: 0 14px; font: 700 12px Inter, sans-serif;">' + P("Original · Back to my edit","Original · Volver a mi edición") + '</button></div>'
-    + '<div id="ectl" style="height: 44px; flex-shrink: 0; padding: 0 10px; display: flex; align-items: center; justify-content: space-between;"><div style="display: flex; gap: 2px;">'
-    + '<button id="eplay" data-e="play" aria-label="' + L().play + '" style="' + TOOLBTN + 'color: #F2F3F5;"></button>'
-    + '<button id="esplit" data-e="split" aria-label="' + P("Split","Dividir") + '" style="' + TOOLBTN + 'color: #4C5055;">' + svg(22, '<circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="18" r="3"></circle><path d="M8 16L18 4M16 16L6 4"></path>') + '</button>'
-    + '<button id="evo" data-e="vo" aria-label="' + P("Voice-over","Voz en off") + '" style="' + TOOLBTN + 'color: #F2F3F5;">' + svg(22, '<rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path>') + '</button>'
-    + '<button id="ename" data-e="name" aria-label="' + P("Name card","Tarjeta de nombre") + '" style="' + TOOLBTN + 'color: #F2F3F5;">' + svg(22, '<rect x="3" y="7" width="18" height="10" rx="3"></rect><path d="M7 12h6"></path>') + '</button>'
-    + '<button id="eclips" data-e="clips" aria-label="' + P("Overlay","Superponer") + '" style="' + TOOLBTN + 'color: #F2F3F5;">' + svg(22, '<rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M3 9h18M8 5v4M16 5v4"></path>') + '</button>'
+    + '<div id="ectl" style="height: 56px; flex-shrink: 0; padding: 0 6px 0 4px; display: flex; align-items: center; justify-content: space-between; gap: 4px;"><div id="etbar" style="display: flex; gap: 0; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 86%, transparent); mask-image: linear-gradient(90deg, #000 86%, transparent); padding-right: 24px;">'
+    + toolbarHtml()
     + '</div><div style="display: flex; gap: 2px;">'
     + '<button id="eundo" data-e="undo" aria-label="' + P("Undo","Deshacer") + '" aria-disabled="true" style="' + TOOLBTN + 'color: #4C5055;">' + svg(22, '<path d="M9 14L4 9l5-5"></path><path d="M4 9h11a5 5 0 0 1 0 10h-3"></path>') + '</button>'
     + '<button id="eredo" data-e="redo" aria-label="' + P("Redo","Rehacer") + '" aria-disabled="true" style="' + TOOLBTN + 'color: #4C5055;">' + svg(22, '<path d="M15 14l5-5-5-5"></path><path d="M20 9H9a5 5 0 0 0 0 10h3"></path>') + '</button></div></div>'
@@ -2700,7 +2713,7 @@ function liveRedraw(){
   ED.sig = ""; if(ED.data){ update(); effects(); }
 }
 if(window.PELive) PELive.changed = function(why){ if(!ED) return; toast(liveLine(why)); liveRedraw(); };
-function playIcon(on){ var b = $("eplay"); if(b) b.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' + (on ? '<path d="M7 4h4v16H7zM13 4h4v16h-4z"></path>' : '<path d="M7 4l13 8-13 8z"></path>') + '</svg>'; }
+function playIcon(on){ var b = $("eplay"); b = b && (b.querySelector(".tic") || b); if(b) b.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' + (on ? '<path d="M7 4h4v16H7zM13 4h4v16h-4z"></path>' : '<path d="M7 4l13 8-13 8z"></path>') + '</svg>'; }
 function duration(){
   var v = $("ev"), d = ED.data;
   if(d.edit) return ED.orig ? d.edit.source_length : d.edit.length;
@@ -3466,6 +3479,7 @@ function handButtons(){
   var E = ED.data.edit;
   function set(id, on){ var b = $(id); if(!b) return; b.style.color = on ? "#F2F3F5" : "#4C5055"; b.setAttribute("aria-disabled", !on); }
   set("esplit", edited()); set("eundo", E && E.undo); set("eredo", E && E.redo);
+  set("edel", (edited() && ED.piece != null) || ED.sel != null || ED.cap != null || ED.voSel != null);
 }
 /* the moment of the edited video where this moment of the recording is (or the join where it was cut out) */
 function finalAt(src){
@@ -3705,6 +3719,66 @@ function eRecNativeStop(){
 }
 function eRecStop(){ if(EREC && EREC.native && EREC.state === "rec") return eRecNativeStop();
  var r = EREC; if(!r || !r.mr) return; try{ if(r.mr.state !== "inactive") r.mr.stop(); }catch(e){} }
+/* Delete on the toolbar: whatever is picked (a clip, an item, a caption, a voice-over take) */
+function toolDelete(){
+  if(!ED || !ED.data) return;
+  if(ED.voSel != null && voTake()) return voTool("delete");
+  if(edited() && ED.piece != null) return handTap("delete");
+  var on_ = (ED.sel != null || ED.cap != null) && aboutNow();
+  if(on_ && on_.ref) return instant("remove", on_.ref);
+  toast(ED.sel != null ? P("This one is removed from its card. Tap it to answer.","Este se quita desde su tarjeta. Tócalo para responder.") : P("Tap something on the timeline first, then Delete.","Toca algo en la línea de tiempo y luego Borrar."));
+}
+/* the Volume panel: a real number on a slider, for the picked clip or the whole video */
+function volumeSheet(){
+  var mine = ED, E = mine && mine.data && mine.data.edit;
+  if(demo) return toast(L().demo);
+  if(!E || !E.pieces || !E.pieces.length) return toast(P("Volume works once the video is cut.","El volumen funciona cuando el video ya está cortado."));
+  if(mine.orig) return toast(P("Turn off Show original first.","Quita Ver original primero."));
+  pause();
+  var old = $("volbar"); if(old){ old.remove(); return; }
+  var one = mine.piece != null ? E.pieces[mine.piece] : null, whole = !one, pct = 100;
+  var bar = document.createElement("div"); bar.id = "volbar";
+  bar.style.cssText = "position: fixed; left: 0; right: 0; bottom: 0; z-index: 55; background: #121416; border-top: 1px solid #2B3034; border-radius: 18px 18px 0 0; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); font-family: Inter, sans-serif; color: #F2F3F5;";
+  bar.innerHTML = '<div style="display: flex; align-items: center; gap: 10px;"><div style="flex: 1; min-width: 0;"><div id="voltitle" style="font: 700 15px Inter, sans-serif;"></div><div id="volsub" style="font: 500 12px Inter, sans-serif; color: #8E9196; margin-top: 2px;"></div></div>'
+    + '<div id="volpct" style="font: 700 24px Inter, sans-serif; font-variant-numeric: tabular-nums;">100%</div>'
+    + '<button id="volx" aria-label="' + L().close + '" style="width: 40px; height: 40px; border: 0; border-radius: 999px; background: #26292C; color: #F2F3F5;">' + svg(18, '<path d="M6 6l12 12M18 6L6 18"></path>', ' style="stroke-width:2.2"') + '</button></div>'
+    + '<input id="volrange" type="range" min="0" max="200" step="5" value="100" aria-label="' + P("Volume","Volumen") + '" style="width: 100%; margin: 18px 0 4px; accent-color: #2FB58A; height: 28px;">'
+    + '<div style="display: flex; justify-content: space-between; font: 500 11px Inter, sans-serif; color: #7E838A;"><span>' + P("Silent","Silencio") + '</span><span>' + P("Normal 100%","Normal 100%") + '</span><span>' + P("Double","Doble") + '</span></div>'
+    + '<div style="display: flex; gap: 8px; margin-top: 14px;">'
+    + '<button data-v="0" style="flex: 1; min-height: 44px; border-radius: 12px; border: 1px solid #2E3438; background: #1A1D1F; color: #F2F3F5; font: 600 13px Inter, sans-serif;">' + P("Mute","Silenciar") + '</button>'
+    + '<button data-v="100" style="flex: 1; min-height: 44px; border-radius: 12px; border: 1px solid #2E3438; background: #1A1D1F; color: #F2F3F5; font: 600 13px Inter, sans-serif;">' + P("Normal","Normal") + '</button>'
+    + '<button id="volwhole" style="flex: 1.3; min-height: 44px; border-radius: 12px; border: 1px solid #2E3438; background: #1A1D1F; color: #F2F3F5; font: 600 13px Inter, sans-serif;"></button></div>'
+    + '<div style="font: 500 11px/1.4 Inter, sans-serif; color: #7E838A; margin-top: 10px;">' + P("You hear the change in the exported video.","El cambio se oye en el video exportado.") + '</div>';
+  document.body.appendChild(bar);
+  var rng = $("volrange"), timer = null;
+  function spans(){ return whole ? E.pieces.map(function(p){ return p.src; }) : [one.src]; }
+  function label(){
+    var n = whole ? null : mine.piece + 1;
+    $("voltitle").textContent = whole ? P("Whole video volume","Volumen de todo el video") : P("Clip " + n + " volume","Volumen de la parte " + n);
+    $("volsub").textContent = whole ? P("Every clip","Todas las partes") : P("Only this clip","Solo esta parte");
+    var w = $("volwhole"); w.textContent = whole ? (one ? P("Only clip " + (mine.piece + 1),"Solo la parte " + (mine.piece + 1)) : P("Whole video","Todo el video")) : P("Whole video","Todo el video");
+    w.style.borderColor = whole ? "#2FB58A" : "#2E3438"; w.style.background = whole ? "#0F2A22" : "#1A1D1F"; w.style.color = whole ? "#7AD9B6" : "#F2F3F5";
+  }
+  function show(v){ pct = v; rng.value = v; $("volpct").textContent = v === 0 ? P("Muted","Mudo") : v + "%"; }
+  function save(){
+    clearTimeout(timer);
+    timer = setTimeout(function(){
+      var sp = spans();
+      post("/api/clipvol", {video:mine.video, do:"set", a:sp[0][0], b:sp[0][1], spans:sp, gain:pct / 100}).then(function(r){
+        if(r.ok === false) toast(r.why === "rendering" ? P("Wait until the video is made.","Espera a que termine el video.") : P("That didn't work. Try again.","No funcionó. Intenta otra vez."));
+      }).catch(function(){ toast(P("That didn't save. Try again.","No se guardó. Intenta otra vez.")); });
+    }, 350);
+  }
+  function load(){
+    var sp = spans()[0];
+    post("/api/clipvol", {video:mine.video, do:"get", a:sp[0], b:sp[1]}).then(function(r){ if(r.ok !== false && $("volbar") === bar) show(Math.round((r.gain == null ? 1 : r.gain) * 100)); }).catch(function(){});
+  }
+  rng.oninput = function(){ show(Number(rng.value)); save(); };
+  Array.prototype.forEach.call(bar.querySelectorAll("[data-v]"), function(b){ b.onclick = function(){ show(Number(b.getAttribute("data-v"))); save(); }; });
+  $("volwhole").onclick = function(){ if(!one) return; whole = !whole; label(); load(); };
+  $("volx").onclick = function(){ bar.remove(); };
+  label(); show(100); load();
+}
 function clipVol(op){
   var mine = ED, pc = mine.data && mine.data.edit && mine.piece != null && mine.data.edit.pieces[mine.piece];
   if(demo) return toast(L().demo);
@@ -4096,15 +4170,12 @@ function drawTools(){
   } else if(edited() && ED.piece != null){
     var u = el("button", "flex: 0 0 40px; height: 40px; margin: 3px; padding: 0; border-radius: 999px; border: 0; background: #26292C; color: #F2F3F5; display: flex; align-items: center; justify-content: center;");
     u.innerHTML = svg(20, '<path d="M6 9l6 6 6-6"></path>', ' style="stroke-width:2.4"'); u.setAttribute("data-e", "unselect"); u.setAttribute("aria-label", L().close); nav.appendChild(u);
-    tool("delete", P("Delete","Borrar"));
-    [["trim:end:-0.2", P("End \u22120.2s","Final \u22120.2s")], ["trim:end:0.2", P("End +0.2s","Final +0.2s")], ["trim:start:-0.2", P("Start \u22120.2s","Inicio \u22120.2s")], ["trim:start:0.2", P("Start +0.2s","Inicio +0.2s")]].forEach(function(q){ tool(q[0], q[1]); });
     var last = ED.data.edit.pieces.length - 1;
     tool("mearlier", P("Move earlier","Mover antes"), ED.piece > 0 ? "" : P("This is already the first clip.","Ya es la primera parte."));
     tool("mlater", P("Move later","Mover después"), ED.piece < last ? "" : P("This is already the last clip.","Ya es la última parte."));
     var has = !!ED.data.edit.pieces[ED.piece].captions;
     tool("capclip", has ? P("Captions: On","Subtítulos: Sí") : P("Captions: Off","Subtítulos: No"));
     nav.lastChild.setAttribute("aria-pressed", has); if(has){ nav.lastChild.style.borderColor = "#2FB58A"; nav.lastChild.style.background = "#0F2A22"; }
-    tool("vmute", P("Mute clip","Silenciar parte")); tool("vup", P("Louder","Más fuerte")); tool("vdown", P("Softer","Más suave"));
   } else if(edited()) [["starthere", P("Start here","Empezar aquí")], ["endhere", P("End here","Terminar aquí")]].forEach(function(q){
     var t = el("button", "flex: 1 1 0; min-height: 48px; border-radius: 999px; border: 1px solid #2E3438; background: #121416; color: #F2F3F5; font: 700 14px Inter, sans-serif; margin: 0 4px;", q[1]); t.setAttribute("data-e", q[0]); nav.appendChild(t); });
   else [["Cut","Cortar"],["Audio","Audio"],["Text","Texto"],["Overlay","Capa"],["Captions","Subtítulos"],["Versions","Versiones"]].forEach(function(t){ tool("soon", P(t[0], t[1]), L().soon); });
@@ -4563,6 +4634,8 @@ $("ed").onclick = function(e){
   else if(what === "vo"){ eRecPanel(); }
   else if(what === "name"){ nameSheet(); }
   else if(what === "clips"){ overlayBar(); }
+  else if(what === "tdelete"){ toolDelete(); }
+  else if(what === "volume"){ volumeSheet(); }
   else if(what === "votake"){ if(Date.now() - (ED.voDragged || 0) < 500) return; pause(); var vid = Number(t.getAttribute("data-id")); ED.voSel = ED.voSel === vid ? null : vid; ED.piece = ED.cap = ED.sel = null; update(); }
   else if(what === "unselect"){ if(ED.moving) ED.moving = false; else ED.sel = ED.ref = null; ED.piece = ED.cap = ED.mark = null; ED.voSel = null; update(); }
   else if(what.indexOf("vt:") === 0){ voTool(what.slice(3)); }

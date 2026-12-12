@@ -2637,9 +2637,9 @@ var TOOLBAR = [
   {e:"play",    id:"eplay",  en:"Play",    es:"Ver",     icon:""},
   {e:"split",   id:"esplit", en:"Split",   es:"Dividir", dim:true, icon:'<circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="18" r="3"></circle><path d="M8 16L18 4M16 16L6 4"></path>'},
   {e:"tdelete", id:"edel",   en:"Delete",  es:"Borrar",  dim:true, icon:'<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"></path>'},
+  {e:"zoom",    id:"ezoom",  en:"Zoom",    es:"Zoom",    icon:'<circle cx="10.5" cy="10.5" r="6.5"></circle><path d="M15.5 15.5L21 21M10.5 7.5v6M7.5 10.5h6"></path>'},
   {e:"volume",  id:"evol",   en:"Volume",  es:"Volumen", icon:'<path d="M11 5L6 9H2v6h4l5 4z"></path><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"></path>'},
   {e:"vo",      id:"evo",    en:"Record",  es:"Grabar",  icon:'<rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path>'},
-  {e:"name",    id:"ename",  en:"Name",    es:"Nombre",  icon:'<rect x="3" y="7" width="18" height="10" rx="3"></rect><path d="M7 12h6"></path>'},
   {e:"clips",   id:"eclips", en:"Overlay", es:"Capa",    icon:'<rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M3 9h18M8 5v4M16 5v4"></path>'}
 ];
 function toolbarHtml(){
@@ -2796,6 +2796,7 @@ function follow(){
   if(!ED || !v) return;
   if(!edited()){ ED.t = v.currentTime; place(); effects(); if(!v.paused) requestAnimationFrame(follow); return; }
   var run = ED.run; if(!run) return;
+  previewVolume(v);
   var segs = ED.data.edit.segments, s = segs[run.k], done = false;
   if(ED.stop && ED.t >= ED.stop.at - 0.03) return endMoment();
   if(!s){ pause(); return; }
@@ -3719,6 +3720,68 @@ function eRecNativeStop(){
 }
 function eRecStop(){ if(EREC && EREC.native && EREC.state === "rec") return eRecNativeStop();
  var r = EREC; if(!r || !r.mr) return; try{ if(r.mr.state !== "inactive") r.mr.stop(); }catch(e){} }
+/* the Zoom panel: a zoom on the face where the line is: the kind, how strong, how long, then Add */
+function zoomSheet(){
+  var mine = ED;
+  if(demo) return toast(L().demo);
+  if(!mine || !mine.data || !mine.data.edit) return toast(P("Zoom works once the video is cut.","El zoom funciona cuando el video ya está cortado."));
+  if(mine.orig) return toast(P("Turn off Show original first.","Quita Ver original primero."));
+  pause();
+  var old = $("zoombar"); if(old){ old.remove(); return; }
+  var st = {shape:"inout", amt:20, dur:2}, at = mine.t;
+  var pill = "flex: 1; min-height: 44px; border-radius: 12px; border: 1px solid #2E3438; background: #1A1D1F; color: #F2F3F5; font: 600 13px Inter, sans-serif;";
+  var bar = document.createElement("div"); bar.id = "zoombar";
+  bar.style.cssText = "position: fixed; left: 0; right: 0; bottom: 0; z-index: 55; background: #121416; border-top: 1px solid #2B3034; border-radius: 18px 18px 0 0; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); font-family: Inter, sans-serif; color: #F2F3F5;";
+  bar.innerHTML = '<div style="display: flex; align-items: center; gap: 10px;"><div style="flex: 1; min-width: 0;"><div style="font: 700 15px Inter, sans-serif;">' + P("Zoom at ","Zoom en ") + clock(at) + '</div><div style="font: 500 12px Inter, sans-serif; color: #8E9196; margin-top: 2px;">' + P("On the face, from the line","En la cara, desde la línea") + '</div></div>'
+    + '<div id="zoomx" style="font: 700 24px Inter, sans-serif; font-variant-numeric: tabular-nums;"></div>'
+    + '<button id="zoomclose" aria-label="' + L().close + '" style="width: 40px; height: 40px; border: 0; border-radius: 999px; background: #26292C; color: #F2F3F5;">' + svg(18, '<path d="M6 6l12 12M18 6L6 18"></path>', ' style="stroke-width:2.2"') + '</button></div>'
+    + '<div style="display: flex; gap: 8px; margin-top: 14px;">'
+    + '<button data-z="in" style="' + pill + '">' + P("Push in","Acercar") + '</button>'
+    + '<button data-z="out" style="' + pill + '">' + P("Pull out","Alejar") + '</button>'
+    + '<button data-z="inout" style="' + pill + '">' + P("In, then out","Entra y sale") + '</button></div>'
+    + '<input id="zoomrange" type="range" min="5" max="50" step="5" value="20" aria-label="' + P("How strong","Qué tan fuerte") + '" style="width: 100%; margin: 16px 0 4px; accent-color: #2FB58A; height: 28px;">'
+    + '<div style="display: flex; justify-content: space-between; font: 500 11px Inter, sans-serif; color: #7E838A;"><span>' + P("Subtle","Suave") + '</span><span>' + P("Strong","Fuerte") + '</span></div>'
+    + '<div style="display: flex; gap: 8px; margin-top: 14px; align-items: center;"><span style="font: 500 12px Inter, sans-serif; color: #8E9196; margin-right: 4px;">' + P("Length","Duración") + '</span>'
+    + '<button data-d="1" style="' + pill + '">1 s</button><button data-d="2" style="' + pill + '">2 s</button><button data-d="3" style="' + pill + '">3 s</button></div>'
+    + '<button id="zoomadd" style="width: 100%; min-height: 50px; margin-top: 14px; border: 0; border-radius: 14px; background: #2FB58A; color: #04231A; font: 800 15px Inter, sans-serif;">' + P("Add zoom","Agregar zoom") + '</button>';
+  document.body.appendChild(bar);
+  function on(b, yes){ b.style.borderColor = yes ? "#2FB58A" : "#2E3438"; b.style.background = yes ? "#0F2A22" : "#1A1D1F"; b.style.color = yes ? "#7AD9B6" : "#F2F3F5"; }
+  function draw(){
+    Array.prototype.forEach.call(bar.querySelectorAll("[data-z]"), function(b){ on(b, b.getAttribute("data-z") === st.shape); });
+    Array.prototype.forEach.call(bar.querySelectorAll("[data-d]"), function(b){ on(b, Number(b.getAttribute("data-d")) === st.dur); });
+    $("zoomx").textContent = (1 + st.amt / 100).toFixed(2).replace(/0$/, "") + "x";
+  }
+  Array.prototype.forEach.call(bar.querySelectorAll("[data-z]"), function(b){ b.onclick = function(){ st.shape = b.getAttribute("data-z"); draw(); }; });
+  Array.prototype.forEach.call(bar.querySelectorAll("[data-d]"), function(b){ b.onclick = function(){ st.dur = Number(b.getAttribute("data-d")); draw(); }; });
+  $("zoomrange").oninput = function(){ st.amt = Number(this.value); draw(); };
+  $("zoomclose").onclick = function(){ bar.remove(); };
+  $("zoomadd").onclick = function(){
+    if(mine.saving) return; mine.saving = true;
+    post("/api/zoomfx", {video:mine.video, at:Math.round(at * 1000) / 1000, shape:st.shape, amount:st.amt / 100, dur:st.dur}).then(function(r){
+      if(!r.ok){ mine.saving = false; return toast(r.why === "rendering" ? P("Wait until the video is made.","Espera a que termine el video.") : P("That didn't work. Try again.","No funcionó. Intenta otra vez.")); }
+      bar.remove();
+      return api("/api/editor?video=" + encodeURIComponent(mine.video)).then(function(d){
+        mine.saving = false; if(ED !== mine) return;
+        mine.data = d; mine.sel = mine.piece = mine.cap = mine.ref = null; mine.moving = false; mine.sig = "";
+        if(r.mark) land(r.mark); else update();
+        toast(P("Zoom added. Undo takes it back.","Zoom agregado. Deshacer lo quita."));
+      });
+    }).catch(function(){ mine.saving = false; toast(P("That didn't save. Try again.","No se guardó. Intenta otra vez.")); });
+  };
+  draw();
+}
+/* the preview plays each clip at the level set in the Volume panel (up to 100%: a phone can't play louder than the file) */
+function volsLoad(mine){
+  if(!mine || mine.volsAsked) return; mine.volsAsked = true;
+  post("/api/clipvol", {video:mine.video, do:"get", a:0, b:1, all:true}).then(function(r){ mine.vols = (r && r.rows) || []; }).catch(function(){ mine.vols = []; });
+}
+function previewVolume(v){
+  if(!ED.vols){ volsLoad(ED); return; }
+  var t = v.currentTime, g = 1;
+  for(var i = 0; i < ED.vols.length; i++){ var r = ED.vols[i]; if(t >= r[0] && t < r[1]){ g = r[2]; break; } }
+  g = Math.max(0, Math.min(1, g));
+  if(Math.abs(v.volume - g) > 0.01) v.volume = g;
+}
 /* Delete on the toolbar: whatever is picked (a clip, an item, a caption, a voice-over take) */
 function toolDelete(){
   if(!ED || !ED.data) return;
@@ -3748,7 +3811,7 @@ function volumeSheet(){
     + '<button data-v="0" style="flex: 1; min-height: 44px; border-radius: 12px; border: 1px solid #2E3438; background: #1A1D1F; color: #F2F3F5; font: 600 13px Inter, sans-serif;">' + P("Mute","Silenciar") + '</button>'
     + '<button data-v="100" style="flex: 1; min-height: 44px; border-radius: 12px; border: 1px solid #2E3438; background: #1A1D1F; color: #F2F3F5; font: 600 13px Inter, sans-serif;">' + P("Normal","Normal") + '</button>'
     + '<button id="volwhole" style="flex: 1.3; min-height: 44px; border-radius: 12px; border: 1px solid #2E3438; background: #1A1D1F; color: #F2F3F5; font: 600 13px Inter, sans-serif;"></button></div>'
-    + '<div style="font: 500 11px/1.4 Inter, sans-serif; color: #7E838A; margin-top: 10px;">' + P("You hear the change in the exported video.","El cambio se oye en el video exportado.") + '</div>';
+    + '<div style="font: 500 11px/1.4 Inter, sans-serif; color: #7E838A; margin-top: 10px;">' + P("Press play to hear it. Above 100% is louder only in the exported video.","Dale play para oírlo. Arriba de 100% suena más fuerte solo en el video exportado.") + '</div>';
   document.body.appendChild(bar);
   var rng = $("volrange"), timer = null;
   function spans(){ return whole ? E.pieces.map(function(p){ return p.src; }) : [one.src]; }
@@ -3765,7 +3828,8 @@ function volumeSheet(){
     timer = setTimeout(function(){
       var sp = spans();
       post("/api/clipvol", {video:mine.video, do:"set", a:sp[0][0], b:sp[0][1], spans:sp, gain:pct / 100}).then(function(r){
-        if(r.ok === false) toast(r.why === "rendering" ? P("Wait until the video is made.","Espera a que termine el video.") : P("That didn't work. Try again.","No funcionó. Intenta otra vez."));
+        if(r.ok === false) return toast(r.why === "rendering" ? P("Wait until the video is made.","Espera a que termine el video.") : P("That didn't work. Try again.","No funcionó. Intenta otra vez."));
+        mine.volsAsked = false; mine.vols = null; volsLoad(mine);        /* the preview plays the new level right away */
       }).catch(function(){ toast(P("That didn't save. Try again.","No se guardó. Intenta otra vez.")); });
     }, 350);
   }
@@ -4636,6 +4700,7 @@ $("ed").onclick = function(e){
   else if(what === "clips"){ overlayBar(); }
   else if(what === "tdelete"){ toolDelete(); }
   else if(what === "volume"){ volumeSheet(); }
+  else if(what === "zoom"){ zoomSheet(); }
   else if(what === "votake"){ if(Date.now() - (ED.voDragged || 0) < 500) return; pause(); var vid = Number(t.getAttribute("data-id")); ED.voSel = ED.voSel === vid ? null : vid; ED.piece = ED.cap = ED.sel = null; update(); }
   else if(what === "unselect"){ if(ED.moving) ED.moving = false; else ED.sel = ED.ref = null; ED.piece = ED.cap = ED.mark = null; ED.voSel = null; update(); }
   else if(what.indexOf("vt:") === 0){ voTool(what.slice(3)); }

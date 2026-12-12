@@ -630,6 +630,28 @@ def namecard_add(body):
     return {"ok": True, "mark": mark}
 
 
+def zoom_add(body):
+    """A new zoom from the toolbar's Zoom panel: no AI, with Undo."""
+    video = str(body.get("video") or "")
+    work = editor.workdir(video) if SAFE_NAME.match(video) else None
+    if not work or not os.path.isdir(work):
+        return {"ok": False, "why": "missing"}
+    if livejob.live_job():
+        return {"ok": False, "why": "rendering"}
+    try:
+        at, amount, dur = float(body.get("at")), float(body.get("amount", 0.2)), float(body.get("dur", 2))
+    except (TypeError, ValueError):
+        return {"ok": False, "why": "no time"}
+    with LOCK:
+        try:
+            mark = item.add_zoom(work, at, str(body.get("shape") or "inout"), amount, dur)
+            item.HAND.tag(work, "added a zoom at %d:%02d" % (mark["start"] // 60, mark["start"] % 60))
+        except (item.No, ValueError, TypeError, KeyError, IndexError, OSError) as e:
+            return {"ok": False, "why": str(e)}
+        plan_hand_cuts(video, work)
+    return {"ok": True, "mark": mark}
+
+
 def story_note(video, text):
     """For a request for a new cut: the transcript is put in a file ahead, so the editor needs one command, not two."""
     if not re.search(r"best (parts|moments|bits)|highlights|\brecut|shorten|\bmax\w* \d+|\d+ ?(s|sec|seconds|segundos)\b.*max|mejores (partes|momentos)|recorta", text, re.I):
@@ -2000,7 +2022,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.unlocked():
             return self.locked_out()
 
-        if path in ("/api/setup", "/api/settings", "/api/help", "/api/start-edit", "/api/pick/find", "/api/chat", "/api/say", "/api/request/undo", "/api/request/cancel", "/api/effects/use", "/api/check", "/api/manual", "/api/manual/help", "/api/refs/delete", "/api/projects/delete", "/api/export", "/api/answer", "/api/story", "/api/learn", "/api/gap", "/api/hand", "/api/namecard", "/api/broll", "/api/attach/drop", "/api/clipvol", "/api/happy", "/api/retry", "/api/task/cancel", "/api/box", "/api/open-video", "/api/video-path", "/api/clientlog", "/api/plan/rule", "/api/packs", "/api/model", "/api/mic-match", "/api/timeline", "/api/voiceover", "/api/devlink", "/api/login/start", "/api/login/code", "/api/onboard/done", "/api/onboard/open", "/api/update/check", "/api/update/apply", "/api/backup", "/api/words/redo") or path.startswith("/api/clean/"):
+        if path in ("/api/setup", "/api/settings", "/api/help", "/api/start-edit", "/api/pick/find", "/api/chat", "/api/say", "/api/request/undo", "/api/request/cancel", "/api/effects/use", "/api/check", "/api/manual", "/api/manual/help", "/api/refs/delete", "/api/projects/delete", "/api/export", "/api/answer", "/api/story", "/api/learn", "/api/gap", "/api/hand", "/api/namecard", "/api/zoomfx", "/api/broll", "/api/attach/drop", "/api/clipvol", "/api/happy", "/api/retry", "/api/task/cancel", "/api/box", "/api/open-video", "/api/video-path", "/api/clientlog", "/api/plan/rule", "/api/packs", "/api/model", "/api/mic-match", "/api/timeline", "/api/voiceover", "/api/devlink", "/api/login/start", "/api/login/code", "/api/onboard/done", "/api/onboard/open", "/api/update/check", "/api/update/apply", "/api/backup", "/api/words/redo") or path.startswith("/api/clean/"):
             if not self.from_the_panel() or not isinstance(body, dict):
                 return self.send_json({"error": "not allowed"}, 403)
 
@@ -2119,6 +2141,9 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/item":                              # an instant edit: no AI
             return self.send_json(item_edit(body))
+
+        if path == "/api/zoomfx":                            # a new zoom from the Zoom panel: no AI
+            return self.send_json(zoom_add(body))
 
         if path == "/api/namecard":                          # a new name card, made by the app: no AI
             return self.send_json(namecard_add(body))
@@ -2402,6 +2427,8 @@ class Handler(BaseHTTPRequestHandler):
                             return float(r[0]) <= m < float(r[1])
                         except (TypeError, ValueError, IndexError):
                             return False
+                    if body.get("all"):                     # every level, for the preview to play them
+                        return self.send_json({"ok": True, "rows": rows})
                     if op == "get":
                         m = (a + b) / 2
                         g = next((float(r[2]) for r in rows if holds(r, m)), 1.0)

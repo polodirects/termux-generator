@@ -17,16 +17,41 @@ sys.argv = [os.path.join(HERE, "gags.py")]
 import gags  # noqa: E402
 
 # the effects the one engine draws so far: gags.json type -> engine.js effect id (keep in step with engine.js)
-SUPPORTED = {"sharpzoom": "zoom", "text": "textpop", "slam": "textpop", "media": "media", "broll": "media"}
+SUPPORTED = {"sharpzoom": "zoom", "redzoom": "zoom", "punch": "punch", "namecard": "namecard",
+             "text": "textpop", "slam": "textpop", "media": "media", "broll": "media"}
 
 
 def zoom_item(g):
     fc = gags.get_face()
     ramp, hold, out = g.get("ramp", gags.RZ_RAMP), g.get("hold", gags.RZ_HOLD), g.get("out", gags.RZ_SMOOTH_OUT)
     A = g["at"]
-    return {"fx": "zoom", "a": A, "t0": max(0.0, A - gags.RZ_LEAD), "end": A + ramp + hold + out, "ramp": ramp, "hold": hold, "out": out,
-            "z": g.get("zoom", gags.RZ_ZOOM), "smooth": bool(g.get("smooth", False)),
-            "ax": g.get("ax", fc["cx"] / gags.W if fc else 0.5), "ay": g.get("ay", fc["cy"] / gags.H if fc else gags.RZ_AY)}
+    it = {"fx": "zoom", "a": A, "t0": max(0.0, A - gags.RZ_LEAD), "end": A + ramp + hold + out, "ramp": ramp, "hold": hold, "out": out,
+          "z": g.get("zoom", gags.RZ_ZOOM), "smooth": bool(g.get("smooth", False)),
+          "ax": g.get("ax", fc["cx"] / gags.W if fc else 0.5), "ay": g.get("ay", fc["cy"] / gags.H if fc else gags.RZ_AY)}
+    if g["type"] == "redzoom":                              # color zoom: the zoom plus a red tint that fades in (and out)
+        it.update(tint=g.get("tint", gags.RZ_TINT), tint_fade=gags.RZ_FADE, tg=gags.ZM["tint_green"], tb=gags.ZM["tint_blue"], tr=gags.ZM["tint_red_add"])
+    return it
+
+
+def punch_item(g):
+    """Punch-in: a hard cut to a closer frame on the face, and back (gags.py punch_filters)."""
+    fc = gags.get_face()
+    W, H, z = gags.W, gags.H, g["zoom"]
+    return {"fx": "punch", "a": g["at"], "end": g["at"] + g["dur"] - 0.001, "zw": int(W * z / 2) * 2, "zh": int(H * z / 2) * 2,
+            "ax": g.get("ax", fc["cx"] / W if fc else 0.5), "ay": g.get("ay", fc["cy"] / H if fc else gags.PUN["aim_y"])}
+
+
+def namecard_item(g, work):
+    """The name card: the export's own label picture, fading and moving like namecard_frames."""
+    card, size = gags.namecard_card(g)
+    d = os.path.join(work, "pops")
+    os.makedirs(d, exist_ok=True)
+    name = "eng_%s_%dx%d.png" % (hashlib.sha1(card.tobytes()).hexdigest()[:16], card.width, card.height)
+    if not os.path.isfile(os.path.join(d, name)):
+        card.save(os.path.join(d, name))
+    path = sorted([float(a), float(x), float(y)] for a, x, y in (g.get("path") or []))
+    return {"fx": "namecard", "a": g["at"], "end": g["at"] + g["dur"], "dur": g["dur"], "png": name, "w": card.width, "h": card.height,
+            "size": size, "path": path, "cx": float(g.get("cx", 0.3)), "cy": float(g.get("cy", 0.25)), "ref": "gags:%d" % g["_i"]}
 
 
 def text_item(g, work):
@@ -230,10 +255,48 @@ def finish_layer(work):
             ang = rng.uniform(-1, 1) * amp * 0.06 * k
             moves.append([i, round(float(dx), 3), round(float(dy), 3), round(float(ang), 4)])
         shakes.append(moves)
+    W, H = gags.W, gags.H
+    media = []                                              # pictures and clips the last step uses (flashes, stickers)
+    flashes = []
+    for a, n, p in cfg.get("flashes", []):
+        clip = str(p).lower().endswith((".mp4", ".mov", ".webm", ".gif"))
+        if os.path.isfile(p):
+            flashes.append([float(a), int(n), p, clip])
+            media.append({"file": p, "photo": not clip})
+    stickers = []
+    for st in cfg.get("stickers", []):
+        if os.path.isfile(st.get("file", "")):
+            clip = st["file"].lower().endswith((".mp4", ".mov", ".webm", ".gif"))
+            stickers.append({"a": st["a"], "b": st["b"], "file": st["file"], "cx": st["cx"], "cy": st["cy"],
+                             "w": st.get("w", FX["sticker"]["width"]), "wobble": st.get("wobble", FX["sticker"]["wobble"])})
+            media.append({"file": st["file"], "photo": not clip})
+    runs = []                                               # running words: the export's own word pictures (tt_pass.py)
+    if cfg.get("runwords"):
+        from PIL import Image, ImageDraw
+        RUNW = FX["running_words"]
+        font = kit.font("captions", int(H * RUNW["size"]))
+        TEXT, EDGE = kit.color(FX["text_color"]), kit.color(FX["stroke_color"])
+        d = os.path.join(work, "pops")
+        os.makedirs(d, exist_ok=True)
+        for t0, dur, text in cfg["runwords"]:
+            pad = 12
+            tw, th = int(font.getlength(text)) + 2 * pad, int(font.size * 1.5)
+            im = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
+            ImageDraw.Draw(im).text((tw // 2, th // 2), text, font=font, fill=TEXT, anchor="mm", stroke_width=max(3, font.size // 14), stroke_fill=EDGE)
+            name = "eng_%s_%dx%d.png" % (hashlib.sha1(im.tobytes()).hexdigest()[:16], tw, th)
+            if not os.path.isfile(os.path.join(d, name)):
+                im.save(os.path.join(d, name))
+            runs.append({"a": t0, "b": t0 + dur, "png": name, "x": (W - tw) // 2, "y": int(H * cfg.get("run_y", RUNW["y"])) - th // 2, "w": tw, "h": th})
     finish = {"freezes": [[round(float(t), 4), int(n)] for t, n in cfg.get("freezes", [])],
               "shakes": shakes, "shake_zoom": FX["shake_zoom"],
-              "fadeout": list(cfg["fadeout"]) if cfg.get("fadeout") else None}
-    skip = {"freezes", "shakes", "fadeout", "face", "R", "M0", "preset", "crf", "run_y"}
+              "fadeout": list(cfg["fadeout"]) if cfg.get("fadeout") else None,
+              "flashes": flashes, "gray": cfg.get("gray", []),
+              "tint": [[a, b, FX["tints"][k]] for a, b, k in cfg.get("tint", []) if k in FX["tints"]],
+              "minis": cfg.get("minis", []), "mini": FX["mini"],
+              "endshrink": cfg.get("endshrink"), "ends": FX["end_shrink"], "steps": kit.STYLE["signature"]["step_shrink"]["scales"],
+              "stickers": stickers, "sticker": FX["sticker"], "runwords": runs, "media": media}
+    skip = {"freezes", "shakes", "fadeout", "face", "R", "M0", "preset", "crf", "run_y", "flashes", "gray", "tint", "minis",
+            "endshrink", "stickers", "runwords"}
     other = {k for k, v in cfg.items() if v and k not in skip}
     return finish, other
 
@@ -274,8 +337,14 @@ def main():
                 other.add("photopan")
             elif g["type"] == "media":
                 items.append(media_item(g, work))
+            elif g["type"] in ("sharpzoom", "redzoom"):
+                items.append(zoom_item(g))
+            elif g["type"] == "punch":
+                items.append(punch_item(g))
+            elif g["type"] == "namecard":
+                items.append(namecard_item(g, work))
             else:
-                items.append(zoom_item(g) if g["type"] == "sharpzoom" else text_item(g, work))
+                items.append(text_item(g, work))
     if captions is None:
         other.add("captions")
     finish, more = finish_layer(work)

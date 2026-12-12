@@ -2157,6 +2157,12 @@ class Handler(BaseHTTPRequestHandler):
                 real, home = os.path.realpath(want), os.path.realpath(work)
                 if real.startswith(home + os.sep) and os.path.isfile(real) and broll.kind_of(real):
                     return self.send_file(real)
+                listed = False                             # a picture or clip this video's effects point at (flashes, stickers)
+                for name in ("fx.json", "gags.json"):
+                    try: listed = listed or json.dumps(want)[1:-1] in open(os.path.join(work, name), encoding="utf-8").read()
+                    except OSError: pass
+                if listed and os.path.isfile(real) and broll.kind_of(real):
+                    return self.send_file(real)
             if not f or not broll.ok_file(f["path"]):
                 return self.send_json({"error": "not found"}, 404)
             return self.send_file(f["path"])

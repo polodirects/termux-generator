@@ -810,9 +810,9 @@ def text_pop_frames(g, k, tmp):
     return os.path.join(d, "%04d.png")
 
 
-def namecard_frames(g, k, tmp):
-    """A name card as full-frame RGBA PNGs: a dark rounded label with a green bar and the name, fading in and out.
-    g["cx"], g["cy"] = its centre (0-1 of the frame; default left of centre, upper third); g["path"] = [[sec, cx, cy], ...] moves it."""
+def namecard_card(g):
+    """The name card's label picture (dark rounded label, green bar, the name) and its text size. The app's one engine
+    draws this same picture."""
     from PIL import Image, ImageDraw, ImageFont
     size = round(float(g.get("size", 1.0)) * 0.034 * H)
     font = ImageFont.truetype(kit.font_path("text"), size)
@@ -832,6 +832,15 @@ def namecard_frames(g, k, tmp):
     d.rounded_rectangle((0, 0, bar + rad, h - 1), radius=rad, fill=(47, 181, 138, 255))
     d.rectangle((bar, 0, bar + rad + 2, h - 1), fill=(8, 9, 10, 215))
     d.text((bar + padx - l, pady - t), g["text"], font=font, fill=kit.color(g["color"]) if g.get("color") else TEXT)
+    return card, size
+
+
+def namecard_frames(g, k, tmp):
+    """A name card as full-frame RGBA PNGs: a dark rounded label with a green bar and the name, fading in and out.
+    g["cx"], g["cy"] = its centre (0-1 of the frame; default left of centre, upper third); g["path"] = [[sec, cx, cy], ...] moves it."""
+    from PIL import Image
+    card, size = namecard_card(g)
+    w, h = card.size
     path = sorted([float(a), float(x), float(y)] for a, x, y in (g.get("path") or []))
 
     def spot(sec):

@@ -11,6 +11,15 @@
   function define(id, spec){ EFFECTS[id] = spec; }
   function clamp(x){ return Math.max(0, Math.min(1, x)); }
   function smooth(p){ return p * p * (3 - 2 * p); }
+  /* change the frame's pixels directly (black and white, tints): the export does these per pixel too */
+  function pixels(ctx, env, fn){ var im = ctx.getImageData(0, 0, env.W, env.H); fn(im.data); ctx.putImageData(im, 0, 0); }
+  /* the frame made smaller in the middle of black (tt_pass.py mini) */
+  function mini(ctx, env, sc){
+    var w = Math.max(2, Math.floor(env.W * sc)), h = Math.max(2, Math.floor(env.H * sc));
+    var c = env.tmp, g = c.getContext("2d"); g.clearRect(0, 0, env.W, env.H); g.drawImage(ctx.canvas, 0, 0);
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, env.W, env.H); ctx.drawImage(c, Math.floor((env.W - w) / 2), Math.floor((env.H - h) / 2), w, h);
+  }
+  function darken(ctx, env, br){ if(br < 1){ ctx.fillStyle = "rgba(0,0,0," + (1 - br) + ")"; ctx.fillRect(0, 0, env.W, env.H); } }
 
   /* the picture itself, fitted into the frame with black bars, like the export's base (scale down, pad).
      env.rotate: how the recording is turned (a phone video filmed upright is stored sideways with a turn note). */
@@ -96,6 +105,38 @@
     var c = env.tmp, g = c.getContext("2d"); g.clearRect(0, 0, env.W, env.H); g.drawImage(ctx.canvas, 0, 0);
     var nw = env.W * z, nh = env.H * z;
     ctx.drawImage(c, -(nw - env.W) * it.ax, -(nh - env.H) * it.ay, nw, nh);
+    if(it.tint){                                    /* color zoom: blend toward red (R + add, G x tg, B x tb), fading in and out */
+      var k = it.tint * clamp((t - it.t0) / it.tint_fade);
+      if(it.out > 0){ var pt = clamp((t - (A + it.ramp + it.hold)) / it.out); k *= 1 - smooth(pt); }
+      if(k > 0.001) pixels(ctx, env, function(d){
+        for(var i = 0; i < d.length; i += 4){ var r = d[i];
+          d[i] = r * (1 - k) + Math.min(255, r + it.tr) * k; d[i + 1] = d[i + 1] * (1 - k + k * it.tg); d[i + 2] = d[i + 2] * (1 - k + k * it.tb); }
+      });
+    }
+  }});
+
+  /* ---- PUNCH-IN: a hard cut to a closer frame on the face (gags.py punch_filters) ---- */
+  define("punch", {name: "Punch-in", row: "fx", draw: function(ctx, it, t, env){
+    if(t < it.a || t > it.end) return;
+    var c = env.tmp, g = c.getContext("2d"); g.clearRect(0, 0, env.W, env.H); g.drawImage(ctx.canvas, 0, 0);
+    ctx.drawImage(c, -(it.zw - env.W) * it.ax, -(it.zh - env.H) * it.ay, it.zw, it.zh);
+  }});
+
+  /* ---- NAME CARD: the export's label picture, fading in and out, rising a little, moving along its path ---- */
+  define("namecard", {name: "Name card", row: "text", draw: function(ctx, it, t, env){
+    if(t < it.a || t >= it.end) return;
+    var img = env.images[it.png]; if(!img || !img.complete) return;
+    var sec = Math.floor((t - it.a) * env.fps + 1e-6) / env.fps, fade = 0.25;
+    var a = Math.min(1, sec / fade, Math.max(0, (it.dur - sec) / fade)), e = 1 - Math.pow(1 - a, 3);
+    var cx = it.cx, cy = it.cy, P = it.path;
+    if(P && P.length){
+      if(sec <= P[0][0]){ cx = P[0][1]; cy = P[0][2]; }
+      else { cx = P[P.length - 1][1]; cy = P[P.length - 1][2];
+        for(var j = 0; j + 1 < P.length; j++){ if(sec <= P[j + 1][0]){ var u = (sec - P[j][0]) / Math.max(P[j + 1][0] - P[j][0], 1e-6); cx = P[j][1] + (P[j + 1][1] - P[j][1]) * u; cy = P[j][2] + (P[j + 1][2] - P[j][2]) * u; break; } } }
+    }
+    var x = Math.min(Math.max(Math.round(cx * env.W - it.w / 2), 8), env.W - it.w - 8);
+    var y = Math.min(Math.max(Math.round(cy * env.H - it.h / 2 + (1 - e) * it.size * 0.4), 8), env.H - it.h - 8);
+    ctx.save(); ctx.globalAlpha = e; ctx.drawImage(img, x, y); ctx.restore();
   }});
 
   /* ---- TEXT POP and SLAM (gags.py text_pop_frames): the export's own text picture, the export's own scale per frame ---- */
@@ -141,7 +182,14 @@
 
   /* the clips that show at second t, put on their own right second (a promise: the frame is drawn after it) */
   function prepare(env, t){
-    var waits = [];
+    var waits = [], F = env.finish || {};
+    (F.flashes || []).forEach(function(f){
+      if(!f[3] || t < f[0] || t >= f[0] + f[1] / env.fps) return;
+      var v = env.media[f[2]]; if(!v) return;
+      var want = Math.floor((t - f[0]) * env.fps + 1e-6) / env.fps;
+      if(Math.abs(v.currentTime - want) < 0.001) return;
+      waits.push(new Promise(function(ok){ var d = false; v.onseeked = function(){ if(!d){ d = true; ok(); } }; v.currentTime = want; setTimeout(function(){ if(!d){ d = true; ok(); } }, 2000); }));
+    });
     (env.items || []).forEach(function(it){
       if(it.fx !== "media" || it.photo || t < it.a || t > it.end) return;
       var v = env.media[it.file]; if(!v) return;
@@ -153,7 +201,19 @@
   }
   /* load every picture and clip the model uses: urlOf(file) gives the address to load it from */
   function loadMedia(env, urlOf, capUrl){
-    var seen = {}, waits = [];
+    var seen = {}, waits = [], F = env.finish || {};
+    (F.runwords || []).forEach(function(c){
+      var im = new Image(); env.capImages[c.png] = im;
+      waits.push(new Promise(function(ok){ im.onload = im.onerror = ok; setTimeout(ok, 30000); }));
+      im.src = capUrl ? capUrl(c.png) : c.png;
+    });
+    (F.media || []).forEach(function(m0){
+      if(seen[m0.file]) return; seen[m0.file] = 1;
+      var el = document.createElement(m0.photo ? "img" : "video"); if(!m0.photo){ el.muted = true; el.preload = "auto"; }
+      env.media[m0.file] = el;
+      waits.push(new Promise(function(ok){ if(m0.photo) el.onload = el.onerror = ok; else el.onloadeddata = el.onerror = ok; setTimeout(ok, 30000); }));
+      el.src = urlOf(m0.file);
+    });
     (env.captions || []).forEach(function(c){
       var im = new Image(); env.capImages[c.png] = im;
       waits.push(new Promise(function(ok){ im.onload = im.onerror = ok; setTimeout(ok, 30000); }));
@@ -182,7 +242,13 @@
 
   /* ---- THE LAST STEP (tt_pass.py): shake and fade out, drawn over everything, on the cut-timeline frame ---- */
   function finish(ctx, env, tb){
-    var F = env.finish || {}, i = Math.round(tb * env.fps);
+    var F = env.finish || {}, i = Math.round(tb * env.fps), W = env.W, H = env.H;
+    (F.flashes || []).forEach(function(f){                 /* a flash: the whole frame is the picture or clip */
+      if(tb < f[0] || tb >= f[0] + f[1] / env.fps) return;
+      var m = env.media[f[2]]; if(!m) return;
+      var iw = f[3] ? m.videoWidth : m.naturalWidth, ih = f[3] ? m.videoHeight : m.naturalHeight; if(!iw) return;
+      var s = Math.max(W / iw, H / ih), cw = W / s, ch = H / s; ctx.drawImage(m, (iw - cw) / 2, (ih - ch) / 2, cw, ch, 0, 0, W, H);
+    });
     (F.shakes || []).forEach(function(moves){
       for(var k = 0; k < moves.length; k++){
         if(moves[k][0] !== i) continue;
@@ -190,6 +256,46 @@
         ctx.save(); ctx.translate(env.W / 2 + m[1], env.H / 2 + m[2]); ctx.rotate(-m[3] * Math.PI / 180);   /* OpenCV's angle turns the other way */
         ctx.scale(F.shake_zoom, F.shake_zoom); ctx.drawImage(c, -env.W / 2, -env.H / 2); ctx.restore(); break;
       }
+    });
+    var gray = (F.gray || []).some(function(g){ return g[0] <= tb && tb < g[1]; });
+    var tints = (F.tint || []).filter(function(g){ return g[0] <= tb && tb < g[1]; });
+    if(gray || tints.length) pixels(ctx, env, function(d){
+      for(var p = 0; p < d.length; p += 4){
+        var r = d[p], g = d[p + 1], b = d[p + 2];
+        if(gray){ var y = Math.round(0.299 * r + 0.587 * g + 0.114 * b); r = g = b = y; }      /* OpenCV RGB2GRAY */
+        for(var q = 0; q < tints.length; q++){ var m = tints[q][2];
+          var R = r * m[0][0] + g * m[0][1] + b * m[0][2], G = r * m[1][0] + g * m[1][1] + b * m[1][2], B = r * m[2][0] + g * m[2][1] + b * m[2][2];
+          r = Math.floor(Math.min(255, Math.max(0, R))); g = Math.floor(Math.min(255, Math.max(0, G))); b = Math.floor(Math.min(255, Math.max(0, B))); }
+        d[p] = r; d[p + 1] = g; d[p + 2] = b;
+      }
+    });
+    (F.minis || []).forEach(function(m){                   /* black, then a small frame growing back, getting brighter */
+      var ba = m[0], sa = m[1], ea = m[2], M = F.mini;
+      if(ba <= tb && tb < sa){ ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H); }
+      else if(sa <= tb && tb < ea){ mini(ctx, env, M.start_scale + (1 - M.start_scale) * (tb - sa) / (ea - sa)); darken(ctx, env, Math.min(1, M.start_brightness + M.brighten_per_second * (tb - sa))); }
+    });
+    if(F.endshrink){                                       /* the end: shrink and darken, or hard steps down */
+      var ea2 = F.endshrink[0], eb = F.endshrink[1];
+      if(tb >= ea2 && F.endshrink[2] === "steps"){ var S = F.steps, sc = S[Math.min(S.length - 1, Math.floor((tb - ea2) / Math.max(1e-3, eb - ea2) * S.length + 1e-6))]; if(sc < 1) mini(ctx, env, sc); }
+      else if(tb >= ea2){ var kk = Math.min(1, (tb - ea2) / (eb - ea2)); mini(ctx, env, 1 - (1 - F.ends.scale) * kk); darken(ctx, env, 1 - F.ends.darken * kk); }
+    }
+    (F.stickers || []).forEach(function(st){               /* stickers pop in with a wobble, shrink out (tt_pass.py sticker) */
+      if(tb < st.a || tb >= st.b) return;
+      var m = env.media[st.file]; if(!m) return;
+      var iw = m.naturalWidth || m.videoWidth, ih = m.naturalHeight || m.videoHeight; if(!iw) return;
+      var C = F.sticker, k = tb - st.a, dur = st.b - st.a;
+      var sc = k < 0.5 ? 1 + C.pop * Math.exp(-k * 9) * Math.cos(k * 28) : 1;
+      if(dur - k < C.out_seconds) sc *= Math.max(0.01, (dur - k) / C.out_seconds);
+      var ang = st.wobble * Math.sin(k * 14) * Math.exp(-k * 1.2);
+      var cs = Math.max(W / iw, H / ih), cw = W / cs, ch = H / cs;          /* the export first fits the picture to the frame's shape */
+      var w0 = Math.floor(W * st.w), h0 = Math.floor(H * w0 / W), sw = Math.max(2, Math.floor(w0 * sc)), sh = Math.max(2, Math.floor(h0 * sc));
+      var x0 = Math.floor(st.cx * W - sw / 2), y0 = Math.floor(st.cy * H - sh / 2);
+      ctx.save(); ctx.translate(x0 + sw / 2, y0 + sh / 2); ctx.rotate(-ang * Math.PI / 180);
+      ctx.drawImage(m, (iw - cw) / 2, (ih - ch) / 2, cw, ch, -sw / 2, -sh / 2, sw, sh); ctx.restore();
+    });
+    (F.runwords || []).forEach(function(r){                /* running words: the export's own word picture */
+      if(tb < r.a || tb >= r.b) return;
+      var im = env.capImages[r.png]; if(im && im.complete) ctx.drawImage(im, r.x, r.y, r.w, r.h);
     });
     if(F.fadeout && tb >= F.fadeout[0]){
       var k2 = Math.max(0, 1 - (tb - F.fadeout[0]) / (F.fadeout[1] - F.fadeout[0]));

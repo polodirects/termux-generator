@@ -87,8 +87,13 @@
     return Promise.all(waits);
   }
   /* load every picture and clip the model uses: urlOf(file) gives the address to load it from */
-  function loadMedia(env, urlOf){
+  function loadMedia(env, urlOf, capUrl){
     var seen = {}, waits = [];
+    (env.captions || []).forEach(function(c){
+      var im = new Image(); env.capImages[c.png] = im;
+      waits.push(new Promise(function(ok){ im.onload = im.onerror = ok; setTimeout(ok, 30000); }));
+      im.src = capUrl ? capUrl(c.png) : c.png;
+    });
     (env.items || []).forEach(function(it){
       if(it.fx !== "media" || seen[it.file]) return; seen[it.file] = 1;
       var m = document.createElement(it.photo ? "img" : "video");
@@ -100,10 +105,54 @@
     return Promise.all(waits);
   }
 
-  /* one frame: the picture, then every effect in the export's order */
+  /* ---- CAPTIONS (whole video, clip captions, styled text): the export's own caption pictures, burned in under every
+     other effect like the export does. env.capImages[png] are loaded by loadMedia(). ---- */
+  function captions(ctx, env, t){
+    var L = env.captions || [];
+    for(var i = 0; i < L.length; i++){
+      var c = L[i]; if(t < c.a || t >= c.b) continue;
+      var im = env.capImages[c.png]; if(im && im.complete && im.naturalWidth) ctx.drawImage(im, c.x, c.y, c.w, c.h);
+    }
+  }
+
+  /* ---- THE LAST STEP (tt_pass.py): shake and fade out, drawn over everything, on the cut-timeline frame ---- */
+  function finish(ctx, env, tb){
+    var F = env.finish || {}, i = Math.round(tb * env.fps);
+    (F.shakes || []).forEach(function(moves){
+      for(var k = 0; k < moves.length; k++){
+        if(moves[k][0] !== i) continue;
+        var m = moves[k], c = env.tmp, g = c.getContext("2d"); g.clearRect(0, 0, env.W, env.H); g.drawImage(ctx.canvas, 0, 0);
+        ctx.save(); ctx.translate(env.W / 2 + m[1], env.H / 2 + m[2]); ctx.rotate(-m[3] * Math.PI / 180);   /* OpenCV's angle turns the other way */
+        ctx.scale(F.shake_zoom, F.shake_zoom); ctx.drawImage(c, -env.W / 2, -env.H / 2); ctx.restore(); break;
+      }
+    });
+    if(F.fadeout && tb >= F.fadeout[0]){
+      var k2 = Math.max(0, 1 - (tb - F.fadeout[0]) / (F.fadeout[1] - F.fadeout[0]));
+      if(k2 < 1){ ctx.fillStyle = "rgba(0,0,0," + (1 - k2) + ")"; ctx.fillRect(0, 0, env.W, env.H); }
+    }
+  }
+  /* the cut-timeline second shown at second t of the finished video: a freeze holds one frame and pushes the rest later */
+  function baseAt(env, t){
+    var fr = Math.round(t * env.fps), list = ((env.finish || {}).freezes || []).map(function(z){ return [Math.round(z[0] * env.fps), z[1]]; }).sort(function(a, b){ return a[0] - b[0]; });
+    for(var k = 0; k < list.length; k++){
+      var at = list[k][0], n = list[k][1];
+      if(fr <= at) break;
+      if(fr <= at + n) return at / env.fps;           /* inside the hold: the held frame */
+      fr -= n;
+    }
+    return fr / env.fps;
+  }
+  /* how much longer the freezes make the video */
+  function extra(env){ return ((env.finish || {}).freezes || []).reduce(function(s, z){ return s + z[1] / env.fps; }, 0); }
+
+  /* one frame of the finished video at second t: the picture, the captions, every effect in the export's order, then the
+     last step. Everything inside is drawn at the cut-timeline second (freezes hold it). */
   function frame(ctx, env, t, src, sw, sh){
+    var tb = baseAt(env, t);
     base(ctx, env, src, sw, sh);
-    (env.items || []).forEach(function(it){ var e = EFFECTS[it.fx]; if(e) e.draw(ctx, it, t, env); });
+    captions(ctx, env, tb);
+    (env.items || []).forEach(function(it){ var e = EFFECTS[it.fx]; if(e) e.draw(ctx, it, tb, env); });
+    finish(ctx, env, tb);
   }
   /* the recording's second for a second of the edited timeline (segments: [[t0, t1, src0, src1], ...]) */
   function sourceAt(segments, t){
@@ -112,7 +161,7 @@
   }
   function env(model, images){
     var tmp = document.createElement("canvas"); tmp.width = model.w; tmp.height = model.h;
-    return {W: model.w, H: model.h, fps: model.fps, items: model.items, images: images || {}, media: {}, tmp: tmp};
+    return {W: model.w, H: model.h, fps: model.fps, items: model.items, captions: model.captions || [], finish: model.finish || {}, images: images || {}, media: {}, capImages: {}, tmp: tmp};
   }
-  window.PEEngine = {EFFECTS: EFFECTS, define: define, frame: frame, sourceAt: sourceAt, env: env, prepare: prepare, loadMedia: loadMedia};
+  window.PEEngine = {EFFECTS: EFFECTS, define: define, frame: frame, sourceAt: sourceAt, env: env, prepare: prepare, loadMedia: loadMedia, baseAt: baseAt, extra: extra};
 })();

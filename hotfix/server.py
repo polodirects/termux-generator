@@ -1194,6 +1194,25 @@ def direct_steps(video, work):
     return (steps, out) if changed else None
 
 
+def engine_caption_args(work):
+    """The caption options the export will use (as full_steps decides them), for the engine's caption layer."""
+    old = read_json(os.path.join(work, "render.json"), {})
+    steps = old.get("steps") if isinstance(old, dict) else None
+    build = next((x for x in steps or [] if isinstance(x, list) and len(x) > 3 and os.path.basename(str(x[0])) == "build.py"), None)
+    args = [str(a) for a in (build or [])[4:]]
+    files = editor.edit.HAND.files(work)
+    if manual.jobs.read(files["captions"]):
+        return ["--captions", files["captions"]]
+    if "--no-captions" in args:
+        clip = manual.jobs.read(os.path.join(work, "clipcaps.json")) or {}
+        if clip.get("ranges"):
+            none = os.path.join(work, "captions_none.json")
+            write_json(none, [])
+            return ["--captions", none]
+        return ["--no-captions"]
+    return []
+
+
 def engine_source(video, work):
     """(the recording this video is made from, is it landscape) for the one engine."""
     old = read_json(os.path.join(work, "render.json"), {})
@@ -1208,8 +1227,9 @@ def engine_model(video, work):
     """The one engine's model for this video: its effects (engine_model.py), the recording to draw from, and its frame."""
     src, land = engine_source(video, work)
     try:
-        r = subprocess.run([manual.TOOLPY, "-I", os.path.join(manual.KIT, "engine_model.py"), work] + (["landscape"] if land else []),
-                           capture_output=True, text=True, timeout=120)
+        r = subprocess.run([manual.TOOLPY, "-I", os.path.join(manual.KIT, "engine_model.py"), work] + (["landscape"] if land else [])
+                           + (["--src", src] if src else []) + engine_caption_args(work),
+                           capture_output=True, text=True, timeout=300)
         model = json.loads(r.stdout.strip().splitlines()[-1])
     except (OSError, ValueError, IndexError, subprocess.SubprocessError) as e:
         print("engine model:", type(e).__name__, e)
@@ -1921,7 +1941,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/engine/png":                       # a text picture the model made
             video, name = (q.get("video") or [""])[0], (q.get("name") or [""])[0]
             work = editor.workdir(video) if SAFE_NAME.match(video) else None
-            if not work or not re.match(r"^eng_[0-9a-f]{16}_\d+x\d+\.png$", name) or not os.path.isfile(os.path.join(work, "pops", name)):
+            if not work or not re.match(r"^(eng_[0-9a-f]{16}_\d+x\d+|cap_[0-9a-f]{16}/c\d{4})\.png$", name) or not os.path.isfile(os.path.join(work, "pops", name)):
                 return self.send_json({"error": "not found"}, 404)
             return self.send_file(os.path.join(work, "pops", name))
 

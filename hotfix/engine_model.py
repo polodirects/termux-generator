@@ -1,4 +1,4 @@
-"""usage: engine_model.py <workdir> [landscape]   the timeline's effects for the one engine (engine.js), worked out by the
+"""usage: engine_model.py <workdir> [landscape] [--src <recording>] [--captions <file> | --no-captions]   the timeline's effects for the one engine (engine.js), worked out by the
 export's own code (gags.py), so the phone draws them with the same numbers. Prints JSON:
   {"w", "h", "fps", "items": [...in the export's drawing order...], "other": [effect types the engine does not draw yet]}
 Text pictures are saved in <workdir>/pops/."""
@@ -88,9 +88,164 @@ def media_item(g, work):
     return it
 
 
+def opt(k, d=None):
+    return ARGS[ARGS.index(k) + 1] if k in ARGS and ARGS.index(k) + 1 < len(ARGS) else d
+
+
+def caption_list(work, src):
+    """The captions the export burns in, chosen the way build.py chooses them (the Captions switch, a captions file,
+    clip captions, styled text). Times on the cut timeline."""
+    import subprocess
+    import captions as CAP
+    import choices as CHOICES
+    import clipcaps as CLIPCAPS
+    import handcuts as HAND
+    import kit
+    keepf = os.path.join(work, "keep.json")
+    if not src or not os.path.isfile(keepf):
+        return [], None
+    dur = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", src]))
+    keep = [tuple(r) for r in json.load(open(keepf))]
+    keep = CHOICES.apply(work, keep, dur, quiet=True)
+    capfile = opt("--captions")
+    eff = HAND.files(work)
+    eff.update(keep=keepf, captions=capfile if capfile not in (None, "auto") else eff["captions"])
+    keep = [tuple(r) for r in HAND.enforce(work, keep, eff)]
+    nocap = "--no-captions" in ARGS
+    if capfile is None and kit.STYLE.get("add_captions") and not nocap and os.path.exists(os.path.join(work, "words.json")):
+        capfile = "auto"
+    if not kit.STYLE.get("add_captions"):
+        capfile = None
+    caps = []
+    if capfile == "auto":
+        caps = CAP.from_words(json.load(open(os.path.join(work, "words.json"), encoding="utf-8")), keep)
+    elif capfile:
+        caps = CAP.load(capfile)
+    caps = CLIPCAPS.apply(work, keep, caps, bool(kit.STYLE.get("add_captions")) and not nocap) if not nocap else []
+    g = os.path.join(work, "gags.json")
+    styled = CAP.styled_text(json.load(open(g, encoding="utf-8")) if os.path.exists(g) else [])
+    return sorted(caps + styled, key=lambda c: c["start"]), CAP
+
+
+def caption_layer(work, src):
+    """The caption layer drawn by the export's own renderer (libass), only at the moments it changes: a still picture for
+    each stretch where nothing moves, one per frame while a caption animates. Returns [{a, b, png, x, y, w, h}]."""
+    import subprocess
+    import numpy as np
+    from PIL import Image
+    caps, CAP = caption_list(work, src)
+    if not caps:
+        return []
+    W, H, FPS = gags.W, gags.H, gags.FPS
+    length = max(float(c["end"]) for c in caps) + 0.1
+    n_all = int(length * FPS) + 1
+    moving = set()                                          # frames where a caption animates: drawn one by one
+    edges = set()
+    for c in caps:
+        a, b = float(c["start"]), float(c["end"])
+        edges.update((round(a * FPS), round(b * FPS)))
+        look = c.get("look") or {}
+        if CAP.stacked(c):
+            for p in CAP.parts(c, W, H):
+                edges.update((round(p["at"] * FPS), round(p["to"] * FPS)))
+                if look.get("anim") in ("pop", "fade"):
+                    moving.update(range(round(p["at"] * FPS), round((p["at"] + 0.2) * FPS) + 1))
+        elif look.get("anim") in ("fade", "pop", "slide"):
+            moving.update(range(round(a * FPS), round((a + 0.25) * FPS) + 1))
+            if look.get("anim") == "fade":
+                moving.update(range(round((b - 0.2) * FPS), round(b * FPS) + 1))
+    edges.update(moving)
+    cuts = sorted(e for e in edges if 0 <= e <= n_all)
+    runs = []                                               # (first frame, frame after the last, frame to draw)
+    for i, s0 in enumerate(cuts):
+        s1 = cuts[i + 1] if i + 1 < len(cuts) else n_all
+        if s1 > s0:
+            runs.append((s0, s1, s0))
+    ass = os.path.join(work, "pops", "captions_engine.ass")
+    os.makedirs(os.path.dirname(ass), exist_ok=True)
+    if not CAP.write_ass(ass, caps, 0.0, length, W, H):
+        return []
+    key = hashlib.sha1((open(ass, encoding="utf-8").read() + "|%dx%d|%s" % (W, H, [r[2] for r in runs])).encode()).hexdigest()[:16]
+    d = os.path.join(work, "pops", "cap_" + key)
+    done = os.path.join(d, "layer.json")
+    if os.path.isfile(done):
+        return json.load(open(done))
+    os.makedirs(d, exist_ok=True)
+    pick = "+".join("eq(n\\,%d)" % r[2] for r in runs)
+    shots = {}
+    for bg in ("black", "white"):                           # drawn on black and on white: the difference gives the see-through
+        out = os.path.join(d, bg + "_%04d.png")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=%s:s=%dx%d:r=%d:d=%.3f" % (bg, W, H, FPS, length),
+                        "-vf", "format=rgb24,%s,select='%s'" % (CAP.ass_filter(ass), pick), "-fps_mode", "passthrough", out],
+                       check=True, capture_output=True)
+        shots[bg] = [os.path.join(d, bg + "_%04d.png" % (i + 1)) for i in range(len(runs))]
+    layer = []
+    for i, (s0, s1, _) in enumerate(runs):
+        try:
+            k = np.asarray(Image.open(shots["black"][i]).convert("RGB")).astype(np.float32)
+            w = np.asarray(Image.open(shots["white"][i]).convert("RGB")).astype(np.float32)
+        except OSError:
+            continue
+        alpha = np.clip(1.0 - (w - k).mean(axis=2) / 255.0, 0.0, 1.0)
+        ys, xs = np.nonzero(alpha > 0.004)
+        for f in (shots["black"][i], shots["white"][i]):
+            os.remove(f)
+        if not len(xs):
+            continue
+        x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+        a = alpha[y0:y1, x0:x1]
+        rgb = np.clip(k[y0:y1, x0:x1] / np.maximum(a, 1e-3)[:, :, None], 0, 255)
+        img = np.dstack([rgb, a * 255.0]).round().astype(np.uint8)
+        name = "c%04d.png" % i
+        Image.fromarray(img, "RGBA").save(os.path.join(d, name))
+        layer.append({"a": round(s0 / FPS, 4), "b": round(s1 / FPS, 4), "png": "cap_%s/%s" % (key, name),
+                      "x": int(x0), "y": int(y0), "w": int(x1 - x0), "h": int(y1 - y0)})
+    json.dump(layer, open(done, "w"))
+    return layer
+
+
+def finish_layer(work):
+    """The export's last picture step (tt_pass.py, fx.json) for the effects the engine draws so far: freezes (a frame
+    held), shakes (the same random moves per frame, numpy RandomState(frame)) and the fade out. Times are on the cut
+    timeline. Returns (finish, other kinds in fx.json the engine does not draw yet)."""
+    import numpy as np
+    import kit
+    try:
+        cfg = json.load(open(os.path.join(work, "fx.json"), encoding="utf-8"))
+    except (OSError, ValueError):
+        cfg = {}
+    if not isinstance(cfg, dict):
+        cfg = {}
+    FPS, FX = gags.FPS, kit.STYLE["effects"]
+    shakes = []
+    for a, b, amp in cfg.get("shakes", []):
+        moves = []
+        for i in range(int(np.ceil(a * FPS - 1e-9)), int(np.ceil(b * FPS - 1e-9))):
+            t = i / FPS
+            if not (a <= t < b):
+                continue
+            k = 1 - (t - a) / (b - a)
+            rng = np.random.RandomState(i)
+            dx, dy = rng.uniform(-1, 1, 2) * amp * k
+            ang = rng.uniform(-1, 1) * amp * 0.06 * k
+            moves.append([i, round(float(dx), 3), round(float(dy), 3), round(float(ang), 4)])
+        shakes.append(moves)
+    finish = {"freezes": [[round(float(t), 4), int(n)] for t, n in cfg.get("freezes", [])],
+              "shakes": shakes, "shake_zoom": FX["shake_zoom"],
+              "fadeout": list(cfg["fadeout"]) if cfg.get("fadeout") else None}
+    skip = {"freezes", "shakes", "fadeout", "face", "R", "M0", "preset", "crf", "run_y"}
+    other = {k for k, v in cfg.items() if v and k not in skip}
+    return finish, other
+
+
 def main():
     work = ARGS[0]
     gags.FACE_CACHE = os.path.join(work, "face.json")
+    try:
+        captions = caption_layer(work, opt("--src"))
+    except Exception as e:                                  # the video still draws without its captions; the reason is logged
+        print("engine captions:", type(e).__name__, e)
+        captions = None
     path = ARGS[1] if len(ARGS) > 1 and ARGS[1].endswith(".json") else os.path.join(work, "gags.json")
     try:
         raw = json.load(open(path, encoding="utf-8"))
@@ -103,7 +258,8 @@ def main():
         if t in SUPPORTED and g.get("at") is not None and not g.get("look") and not drop:
             keep.append(dict(g, _i=i))
         else:
-            other.add("styled text" if g.get("look") else "picture with words or sound" if t in ("media", "broll") else t)
+            if not g.get("look"):                           # styled text is drawn with the captions
+                other.add("picture with words or sound" if t in ("media", "broll") else t)
     items = []
     if keep:
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
@@ -120,7 +276,12 @@ def main():
                 items.append(media_item(g, work))
             else:
                 items.append(zoom_item(g) if g["type"] == "sharpzoom" else text_item(g, work))
-    return json.dumps({"w": gags.W, "h": gags.H, "fps": gags.FPS, "items": items, "other": sorted(other)})
+    if captions is None:
+        other.add("captions")
+    finish, more = finish_layer(work)
+    other |= more
+    return json.dumps({"w": gags.W, "h": gags.H, "fps": gags.FPS, "captions": captions or [], "items": items, "finish": finish,
+                       "other": sorted(other)})
 
 
 if __name__ == "__main__":

@@ -3780,6 +3780,7 @@ function engineExport(){
       say(P("Loading pictures and clips…","Cargando fotos y videos…"));
       await PEEngine.loadMedia(env, function(f){ return "/api/broll/file?video=" + encodeURIComponent(mine.video) + "&path=" + encodeURIComponent(f); },
                                function(png){ return "/api/engine/png?video=" + encodeURIComponent(mine.video) + "&name=" + encodeURIComponent(png); });
+      var sound = api("/api/engine/sound?video=" + encodeURIComponent(mine.video)).catch(function(){ return {ok: false}; });   /* made while the picture is drawn */
       say(P("Reading the recording…","Leyendo la grabación…"));
       var index = null, reader = null, v = null;
       try{ index = await api("/api/engine/index?video=" + encodeURIComponent(mine.video)); }catch(x){}
@@ -3814,6 +3815,8 @@ function engineExport(){
       await enc.flush(); enc.close(); if(reader) reader.close();
       R.total_s = +((performance.now() - t0) / 1000).toFixed(1); R.speed = +(E.length / R.total_s).toFixed(2); R.encode_error = encErr; R.frames = N;
       say(P("Made ","Hecho: ") + E.length.toFixed(1) + P(" s of video in "," s de video en ") + R.total_s + " s. " + P("Saving…","Guardando…"));
+      var snd = await sound; R.sound = snd && snd.ok ? "engine" + (snd.missing && snd.missing.length ? " (missing: " + snd.missing.join(", ") + ")" : "") : "last export";
+      say(P("Sound: ","Sonido: ") + (snd && snd.ok ? P("made for this edit","hecho para esta edición") : P("could not be made, using the last export's","no se pudo hacer, uso el de la última exportación")));
       var r = await fetch("/api/enginetest?mode=export&video=" + encodeURIComponent(mine.video) + "&report=" + encodeURIComponent(JSON.stringify(R)), {method: "POST", headers: {"X-PE-Upload": "1"}, body: new Blob(chunks)}).then(function(x){ return x.json(); });
       say(r && r.saved ? P("Saved in Movies as ","Guardado en Películas como ") + String(r.saved).split("/").pop() + P(". Compare it with your normal export.",". Compáralo con tu exportación normal.") : P("Could not save.","No se pudo guardar."));
     }catch(e){

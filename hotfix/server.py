@@ -1308,6 +1308,47 @@ def engine_model(video, work):
     return model
 
 
+ENGINE_SOUND_LOCK = threading.Lock()
+
+
+def engine_sound(video, work):
+    """The edit's finished sound for the one engine (engine_sound.py: the export's own sound code), kept in
+    pops/engine_sound.m4a until something that changes the sound changes. Returns {ok, path, missing}."""
+    src, land = engine_source(video, work)
+    if not src:
+        return {"ok": False, "why": "no recording"}
+    old = read_json(os.path.join(work, "render.json"), {})
+    steps = old.get("steps") if isinstance(old, dict) else None
+    build = next((x for x in steps or [] if isinstance(x, list) and len(x) > 3 and os.path.basename(str(x[0])) == "build.py"), None)
+    bargs = [str(a) for a in (build or [])[4:]]
+    extra = []
+    for k in ("--mic", "--mic-offset"):
+        if k in bargs and bargs.index(k) + 1 < len(bargs):
+            extra += [k, bargs[bargs.index(k) + 1]]
+    extra += engine_caption_args(work)
+    stamp = [src, os.path.getsize(src), extra]
+    for n in ("keep.json", "choices.json", "clipvol.json", "fx.json", "cues.json", "sfx_cfg.json", "sync.json", "gags.json"):
+        f = os.path.join(work, n)
+        stamp.append((n, os.path.getmtime(f), os.path.getsize(f)) if os.path.isfile(f) else (n, None))
+    key = __import__("hashlib").sha1(json.dumps(stamp, default=str).encode()).hexdigest()[:16]
+    out, meta = os.path.join(work, "pops", "engine_sound.m4a"), os.path.join(work, "pops", "engine_sound.json")
+    with ENGINE_SOUND_LOCK:
+        m = read_json(meta, {})
+        if m.get("key") == key and os.path.isfile(out):
+            return dict(m, ok=True, path=out)
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        try:
+            r = subprocess.run([manual.TOOLPY, "-I", os.path.join(manual.KIT, "engine_sound.py"), work, src, out] + extra,
+                               capture_output=True, text=True, timeout=600)
+            m = json.loads(r.stdout.strip().splitlines()[-1])
+        except (OSError, ValueError, IndexError, subprocess.SubprocessError) as e:
+            print("engine sound:", type(e).__name__, e, (locals().get("r") and r.stderr[-600:]) or "")
+            return {"ok": False, "why": "sound"}
+        m["key"] = key
+        write_json(meta, m)
+        return dict(m, ok=True, path=out)
+
+
 TEXTPOP_LOCK = threading.Lock()
 
 
@@ -2019,6 +2060,16 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, ValueError, subprocess.SubprocessError) as e:
                 return self.send_json({"ok": False, "why": str(e)})
 
+        if path == "/api/engine/sound":                     # the edit's finished sound, made by the export's own sound code
+            video = (q.get("video") or [""])[0]
+            work = editor.workdir(video) if SAFE_NAME.match(video) else None
+            if not work or not os.path.isdir(work):
+                return self.send_json({"ok": False}, 404)
+            got = engine_sound(video, work)
+            if (q.get("file") or [""])[0] and got.get("ok"):
+                return self.send_file(got["path"])
+            return self.send_json({k: v for k, v in got.items() if k != "path"})
+
         if path == "/api/engine/png":                       # a text picture the model made
             video, name = (q.get("video") or [""])[0], (q.get("name") or [""])[0]
             work = editor.workdir(video) if SAFE_NAME.match(video) else None
@@ -2351,9 +2402,11 @@ class Handler(BaseHTTPRequestHandler):
             probe = str(e)
         video = (q.get("video") or [""])[0]
         if (q.get("mode") or [""])[0] == "export" and SAFE_NAME.match(video):
-            last = vo_base(video)
+            work = editor.workdir(video)
+            snd = engine_sound(video, work) if work and os.path.isdir(work) else {}
+            last = {"path": snd["path"]} if snd.get("ok") else vo_base(video)
             out = os.path.join(config.MOVIES, video + "_engine.mp4")
-            cmd = ["ffmpeg", "-v", "error", "-y", "-i", mp4] + (["-i", last["path"], "-map", "0:v:0", "-map", "1:a:0?", "-c:a", "copy", "-shortest"] if last else []) + ["-c:v", "copy", "-movflags", "+faststart", out]
+            cmd = ["ffmpeg", "-v", "error", "-y", "-i", mp4] + (["-i", last["path"], "-map", "0:v:0", "-map", "1:a:0?", "-c:a", "copy"] if last else []) + ["-c:v", "copy", "-movflags", "+faststart", out]
             try:
                 subprocess.run(cmd, capture_output=True, timeout=300)
                 report["saved"] = out if os.path.isfile(out) else None

@@ -58,6 +58,9 @@ def page_script():
     bad = []
     for page in sorted(glob.glob(os.path.join(HOTFIX, "*.html"))):
         html = open(page, encoding="utf-8").read()
+        for inside in re.findall(r"<script[^>]*\bsrc=[^>]*>(.*?)</script>", html, re.S):
+            if inside.strip():                             # code inside a <script src=...> tag never runs
+                bad.append("%s: code inside a <script src> tag never runs (%s...)" % (os.path.basename(page), inside.strip()[:50]))
         code = "\n;\n".join(re.findall(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", html, re.S))
         if not code.strip():
             continue

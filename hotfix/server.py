@@ -1223,6 +1223,76 @@ def engine_source(video, work):
     return src, land
 
 
+def mov_avcc(path):
+    """The H.264 decoder settings (the avcC box) inside an .mp4/.mov, for the phone's own video decoder. None if absent."""
+    import struct
+    try:
+        with open(path, "rb") as f:
+            size = os.path.getsize(path)
+            pos = 0
+            while pos + 8 <= size:                        # find the "moov" box at the top level (start or end of the file)
+                f.seek(pos)
+                n, kind = struct.unpack(">I4s", f.read(8))
+                head = 8
+                if n == 1:
+                    n = struct.unpack(">Q", f.read(8))[0]
+                    head = 16
+                elif n == 0:
+                    n = size - pos
+                if kind == b"moov":
+                    f.seek(pos + head)
+                    moov = f.read(min(n - head, 64 << 20))
+                    i = moov.find(b"avcC")
+                    if i < 4:
+                        return None
+                    box = struct.unpack(">I", moov[i - 4:i])[0]
+                    return moov[i + 4:i - 4 + box]
+                if n < 8:
+                    return None
+                pos += n
+    except (OSError, struct.error):
+        return None
+    return None
+
+
+ENGINE_INDEX_LOCK = threading.Lock()
+
+
+def engine_index(work, src):
+    """Where each frame of the recording sits in the file (time, place, size, key frame), its decoder settings and how it is
+    turned, so the phone reads it straight through with its own decoder instead of jumping to every frame. Kept in pops/."""
+    import base64
+    st = os.stat(src)
+    key = __import__("hashlib").sha1(("%s|%d|%d" % (src, st.st_size, int(st.st_mtime))).encode()).hexdigest()[:16]
+    cache = os.path.join(work, "pops", "index_%s.json" % key)
+    with ENGINE_INDEX_LOCK:
+        got = read_json(cache, None)
+        if got:
+            return got
+        avcc = mov_avcc(src)
+        info = json.loads(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                                          "stream=codec_name,width,height:stream_side_data=rotation", "-of", "json", src],
+                                         capture_output=True, text=True, timeout=60).stdout or "{}")
+        s0 = (info.get("streams") or [{}])[0]
+        if s0.get("codec_name") != "h264" or not avcc or len(avcc) < 4:
+            got = {"ok": False, "why": "not h264"}
+        else:
+            r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time,dts_time,size,pos,flags",
+                                "-of", "json", src], capture_output=True, text=True, timeout=600)
+            packets = []
+            for p in json.loads(r.stdout or "{}").get("packets", []):
+                try:
+                    packets.append([round(float(p["pts_time"]), 5), int(p["pos"]), int(p["size"]), 1 if "K" in p.get("flags", "") else 0])
+                except (KeyError, ValueError, TypeError):
+                    continue
+            rot = next((int(round(float(d["rotation"]))) for d in s0.get("side_data_list") or [] if "rotation" in d), 0)
+            got = {"ok": bool(packets), "codec": "avc1.%02x%02x%02x" % (avcc[1], avcc[2], avcc[3]), "description": base64.b64encode(avcc).decode(),
+                   "width": int(s0.get("width") or 0), "height": int(s0.get("height") or 0), "rotation": rot, "packets": packets}
+        os.makedirs(os.path.dirname(cache), exist_ok=True)
+        write_json(cache, got)
+        return got
+
+
 def engine_model(video, work):
     """The one engine's model for this video: its effects (engine_model.py), the recording to draw from, and its frame."""
     src, land = engine_source(video, work)
@@ -1937,6 +2007,17 @@ class Handler(BaseHTTPRequestHandler):
             if not src or not os.path.isfile(src):
                 return self.send_json({"error": "not found"}, 404)
             return self.send_file(src)
+
+        if path == "/api/engine/index":                     # where each frame sits in the recording, for the phone's decoder
+            video = (q.get("video") or [""])[0]
+            work = editor.workdir(video) if SAFE_NAME.match(video) else None
+            src = engine_source(video, work)[0] if work and os.path.isdir(work) else None
+            if not src or not os.path.isfile(src):
+                return self.send_json({"ok": False}, 404)
+            try:
+                return self.send_json(engine_index(work, src))
+            except (OSError, ValueError, subprocess.SubprocessError) as e:
+                return self.send_json({"ok": False, "why": str(e)})
 
         if path == "/api/engine/png":                       # a text picture the model made
             video, name = (q.get("video") or [""])[0], (q.get("name") or [""])[0]

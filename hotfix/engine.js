@@ -12,13 +12,78 @@
   function clamp(x){ return Math.max(0, Math.min(1, x)); }
   function smooth(p){ return p * p * (3 - 2 * p); }
 
-  /* the picture itself, fitted into the frame with black bars, like the export's base (scale down, pad) */
+  /* the picture itself, fitted into the frame with black bars, like the export's base (scale down, pad).
+     env.rotate: how the recording is turned (a phone video filmed upright is stored sideways with a turn note). */
   function base(ctx, env, src, sw, sh){
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, env.W, env.H);
     if(!src || !sw || !sh) return;
-    var s = Math.min(env.W / sw, env.H / sh), w = sw * s, h = sh * s;
-    ctx.drawImage(src, (env.W - w) / 2, (env.H - h) / 2, w, h);
+    var r = ((env.rotate || 0) % 360 + 360) % 360, side = r === 90 || r === 270;
+    var dw = side ? sh : sw, dh = side ? sw : sh, s = Math.min(env.W / dw, env.H / dh), w = sw * s, h = sh * s;
+    if(!r){ ctx.drawImage(src, (env.W - w) / 2, (env.H - h) / 2, w, h); return; }
+    ctx.save(); ctx.translate(env.W / 2, env.H / 2); ctx.rotate(-r * Math.PI / 180); ctx.drawImage(src, -w / 2, -h / 2, w, h); ctx.restore();
   }
+
+  /* READER: the recording read straight through by the phone's own video decoder (WebCodecs), instead of jumping the
+     video to every frame. index (from /api/engine/index): {codec, description, packets: [[time, place, size, key]]}.
+     frameAt(seconds) gives the frame shown at that second; it only jumps back to a key frame when the edit jumps. */
+  function Reader(index, url){
+    this.ix = index; this.url = url; this.dec = null; this.out = []; this.cur = null; this.next = 0; this.err = null;
+    this.buf = null; this.bufAt = -1; this.flushed = false;
+    this.keys = []; for(var i = 0; i < index.packets.length; i++) if(index.packets[i][3]) this.keys.push(i);
+    var bin = atob(index.description), d = new Uint8Array(bin.length); for(var k = 0; k < bin.length; k++) d[k] = bin.charCodeAt(k);
+    this.desc = d; this.half = 0.5 / 30;
+  }
+  Reader.supported = async function(index){
+    if(!index || !index.ok || typeof VideoDecoder !== "function") return false;
+    try{ return !!(await VideoDecoder.isConfigSupported({codec: index.codec, codedWidth: index.width, codedHeight: index.height})).supported; }catch(e){ return false; }
+  };
+  Reader.prototype.reset = function(k){
+    var me = this;
+    if(this.dec){ try{ this.dec.close(); }catch(e){} }
+    this.out.forEach(function(f){ f.close(); }); this.out = [];
+    if(this.cur){ this.cur.close(); this.cur = null; }
+    this.dec = new VideoDecoder({output: function(f){ me.out.push(f); }, error: function(e){ me.err = e.message; }});
+    this.dec.configure({codec: this.ix.codec, description: this.desc, codedWidth: this.ix.width, codedHeight: this.ix.height});
+    this.next = k; this.flushed = false;
+  };
+  Reader.prototype.bytes = async function(i){
+    var p = this.ix.packets[i], WIN = 8 << 20;
+    if(!this.buf || p[1] < this.bufAt || p[1] + p[2] > this.bufAt + this.buf.length){
+      var r = await fetch(this.url, {headers: {Range: "bytes=" + p[1] + "-" + (p[1] + Math.max(WIN, p[2]) - 1)}});
+      if(!r.ok) throw new Error("the recording could not be read (" + r.status + ")");
+      this.buf = new Uint8Array(await r.arrayBuffer()); this.bufAt = r.status === 206 ? p[1] : 0;   /* 200: the whole file came */
+    }
+    return this.buf.subarray(p[1] - this.bufAt, p[1] - this.bufAt + p[2]);
+  };
+  Reader.prototype.keyFor = function(t){
+    var P = this.ix.packets, best = this.keys[0] || 0;
+    for(var i = 0; i < this.keys.length; i++){ if(P[this.keys[i]][0] <= t + 1e-4) best = this.keys[i]; else break; }
+    return best;
+  };
+  Reader.prototype.frameAt = async function(t){
+    if(this.err) throw new Error("decoder: " + this.err);
+    var us = (t + this.half) * 1e6, P = this.ix.packets;
+    var known = this.cur ? this.cur.timestamp / 1e6 : -1, lastOut = this.out.length ? this.out[this.out.length - 1].timestamp / 1e6 : known;
+    var k = this.keyFor(t);
+    if(!this.dec || (this.cur && t < known - this.half) || (k > this.next && t > lastOut + 1.0)) this.reset(k);
+    for(var guard = 0; guard < 100000; guard++){
+      while(this.out.length && this.out[0].timestamp <= us){ if(this.cur) this.cur.close(); this.cur = this.out.shift(); }
+      if(this.out.length || (this.flushed && this.dec.decodeQueueSize === 0)) return this.cur;
+      if(this.err) throw new Error("decoder: " + this.err);
+      if(this.next < P.length){
+        if(this.dec.decodeQueueSize < 6){
+          for(var n = 0; n < 4 && this.next < P.length; n++, this.next++){
+            var p = P[this.next], data = await this.bytes(this.next);
+            if(this.err || this.dec.state === "closed") throw new Error("decoder: " + (this.err || "closed"));
+            this.dec.decode(new EncodedVideoChunk({type: p[3] ? "key" : "delta", timestamp: Math.round(p[0] * 1e6), data: data}));
+          }
+        } else await new Promise(function(ok){ setTimeout(ok, 1); });
+      } else if(!this.flushed){ this.flushed = true; await this.dec.flush(); }
+      else return this.cur;
+    }
+    return this.cur;
+  };
+  Reader.prototype.close = function(){ try{ this.dec && this.dec.close(); }catch(e){} this.out.forEach(function(f){ f.close(); }); if(this.cur) this.cur.close(); };
 
   /* ---- ZOOM on the face (gags.py redzoom_filters, "sharpzoom") ---- */
   define("zoom", {name: "Zoom", row: "fx", draw: function(ctx, it, t, env){
@@ -163,5 +228,5 @@
     var tmp = document.createElement("canvas"); tmp.width = model.w; tmp.height = model.h;
     return {W: model.w, H: model.h, fps: model.fps, items: model.items, captions: model.captions || [], finish: model.finish || {}, images: images || {}, media: {}, capImages: {}, tmp: tmp};
   }
-  window.PEEngine = {EFFECTS: EFFECTS, define: define, frame: frame, sourceAt: sourceAt, env: env, prepare: prepare, loadMedia: loadMedia, baseAt: baseAt, extra: extra};
+  window.PEEngine = {EFFECTS: EFFECTS, define: define, frame: frame, sourceAt: sourceAt, env: env, prepare: prepare, loadMedia: loadMedia, baseAt: baseAt, extra: extra, Reader: Reader};
 })();

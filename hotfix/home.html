@@ -3780,9 +3780,18 @@ function engineExport(){
       say(P("Loading pictures and clips…","Cargando fotos y videos…"));
       await PEEngine.loadMedia(env, function(f){ return "/api/broll/file?video=" + encodeURIComponent(mine.video) + "&path=" + encodeURIComponent(f); },
                                function(png){ return "/api/engine/png?video=" + encodeURIComponent(mine.video) + "&name=" + encodeURIComponent(png); });
-      var v = document.createElement("video"); v.muted = true; v.preload = "auto"; v.src = model.source_url;
-      await new Promise(function(ok, no){ v.onloadeddata = ok; v.onerror = function(){ no(new Error("the recording did not load (" + (v.error && v.error.code) + ")")); }; setTimeout(function(){ no(new Error("the recording timed out")); }, 30000); });
-      R.source = v.videoWidth + "x" + v.videoHeight;
+      say(P("Reading the recording…","Leyendo la grabación…"));
+      var index = null, reader = null, v = null;
+      try{ index = await api("/api/engine/index?video=" + encodeURIComponent(mine.video)); }catch(x){}
+      if(await PEEngine.Reader.supported(index)){
+        reader = new PEEngine.Reader(index, model.source_url); env.rotate = index.rotation || 0;
+        R.source = index.width + "x" + index.height + " turned " + env.rotate + ", read straight through";
+      } else {                                  /* the backup: jump the video to every frame (slower) */
+        v = document.createElement("video"); v.muted = true; v.preload = "auto"; v.src = model.source_url;
+        await new Promise(function(ok, no){ v.onloadeddata = ok; v.onerror = function(){ no(new Error("the recording did not load (" + (v.error && v.error.code) + ")")); }; setTimeout(function(){ no(new Error("the recording timed out")); }, 30000); });
+        R.source = v.videoWidth + "x" + v.videoHeight + ", jumping (" + ((index && index.why) || "no decoder") + ")";
+      }
+      say(R.source);
       var cv = document.createElement("canvas"); cv.width = W; cv.height = H; var ctx = cv.getContext("2d");
       var chunks = [], encErr = null, hw = false;
       try{ hw = !!(await VideoEncoder.isConfigSupported({codec: "avc1.640028", width: W, height: H, bitrate: 10e6, framerate: FR, hardwareAcceleration: "prefer-hardware", avc: {format: "annexb"}})).supported; }catch(x){}
@@ -3790,15 +3799,19 @@ function engineExport(){
       enc.configure({codec: "avc1.640028", width: W, height: H, bitrate: 10e6, framerate: FR, hardwareAcceleration: hw ? "prefer-hardware" : "prefer-software", avc: {format: "annexb"}});
       var N = Math.round((E.length + PEEngine.extra(env)) * FR), t0 = performance.now(), last = -1;
       for(var i = 0; i < N && !stop; i++){
-        var t = i / FR, src = PEEngine.sourceAt(E.segments, PEEngine.baseAt(env, t));
-        if(Math.abs(src - last) > 0.001){ await new Promise(function(ok){ var d = false; v.onseeked = function(){ if(!d){ d = true; ok(); } }; v.currentTime = src; setTimeout(function(){ if(!d){ d = true; ok(); } }, 2000); }); last = src; }
+        var t = i / FR, src = PEEngine.sourceAt(E.segments, PEEngine.baseAt(env, t)), pic, pw, ph;
+        if(reader){ pic = await reader.frameAt(src); pw = pic ? pic.displayWidth : 0; ph = pic ? pic.displayHeight : 0; }
+        else {
+          if(Math.abs(src - last) > 0.001){ await new Promise(function(ok){ var d = false; v.onseeked = function(){ if(!d){ d = true; ok(); } }; v.currentTime = src; setTimeout(function(){ if(!d){ d = true; ok(); } }, 2000); }); last = src; }
+          pic = v; pw = v.videoWidth; ph = v.videoHeight;
+        }
         await PEEngine.prepare(env, PEEngine.baseAt(env, t));
-        PEEngine.frame(ctx, env, t, v, v.videoWidth, v.videoHeight);
+        PEEngine.frame(ctx, env, t, pic, pw, ph);
         var fr = new VideoFrame(cv, {timestamp: Math.round(t * 1e6)}); enc.encode(fr, {keyFrame: i % 60 === 0}); fr.close();
         while(enc.encodeQueueSize > 8) await new Promise(function(ok){ setTimeout(ok, 5); });
         if(i % 60 === 59) say(P("Frame ","Cuadro ") + (i + 1) + "/" + N + " · " + ((performance.now() - t0) / 1000).toFixed(0) + " s");
       }
-      await enc.flush(); enc.close();
+      await enc.flush(); enc.close(); if(reader) reader.close();
       R.total_s = +((performance.now() - t0) / 1000).toFixed(1); R.speed = +(E.length / R.total_s).toFixed(2); R.encode_error = encErr; R.frames = N;
       say(P("Made ","Hecho: ") + E.length.toFixed(1) + P(" s of video in "," s de video en ") + R.total_s + " s. " + P("Saving…","Guardando…"));
       var r = await fetch("/api/enginetest?mode=export&video=" + encodeURIComponent(mine.video) + "&report=" + encodeURIComponent(JSON.stringify(R)), {method: "POST", headers: {"X-PE-Upload": "1"}, body: new Blob(chunks)}).then(function(x){ return x.json(); });

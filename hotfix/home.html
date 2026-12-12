@@ -3861,6 +3861,10 @@ function approxTag(x){      /* not drawn like the export: either this effect, or
 function pendingBlocks(all){
   var marks = (window.PE_PENDING || {})[ED && ED.video] || [];
   return marks.filter(function(m){
+    if(m.layer === "captions"){                        /* captions landed: any caption inside its stretch */
+      var dd = ED.data || {}, EE = dd.edit, cs = EE ? (ED.orig ? [] : EE.captions || []) : dd.captions || [];
+      return !cs.some(function(c){ return c.end > m.a && c.start < m.b; });
+    }
     return !all.some(function(b){ return b.layer === m.layer && !b.pending && Math.abs(b.start - m.a) < 0.4; });   /* its item landed there */
   }).map(function(m, i){ return {layer: m.layer, start: m.a, end: m.b, label: m.label, pending: true, kind: "pending", id: "pend" + i}; });
 }
@@ -3875,7 +3879,7 @@ function drawTimeline(all){
   rows.forEach(function(r){
     var cut = r[0] === "cut", cc = r[0] === "captions", h = cut ? 58 : cc ? 28 : 40, lanes = [];
     var mine = all.filter(function(b){ return b.layer === r[0] && !b.whole && !b.hidden; }).sort(function(a, b){ return a.start - b.start; });
-    if(cc && !caps.length) return;
+    if(cc && !caps.length && !mine.length) return;
     if(!cut && !cc && !mine.length) return;                       /* only the tracks that have something */
     mine.forEach(function(b){
       var name = b.label || b.text, least = b.span ? 66 : E ? Math.max(48, Math.min(104, name.length * 7 + 22)) : Math.max(70, Math.min(112, name.length * 7 + 22));
@@ -3930,7 +3934,7 @@ function drawTimeline(all){
     });
     mine.forEach(function(b){
       if(b.pending){                                    /* coming soon: a glowing, breathing block, not tappable */
-        var pm = el("span", "position: absolute; left: " + b.x + "px; top: " + ((cut ? 12 : 3) + b.lane * 40) + "px; width: " + b.w + "px; height: 34px; box-sizing: border-box; border-radius: 8px; padding: 0 10px; display: flex; align-items: center; gap: 6px; font: 700 12px Inter, sans-serif; color: #CFF3E6; white-space: nowrap; overflow: hidden; border: 1px solid rgba(47,181,138,0.7); background: linear-gradient(100deg, rgba(47,181,138,0.10) 20%, rgba(122,217,182,0.42) 45%, rgba(47,181,138,0.10) 70%); background-size: 240px 100%; animation: pendshine 1.4s linear infinite, pendglow 1.6s ease-in-out infinite; pointer-events: none;");
+        var pm = el("span", "position: absolute; left: " + b.x + "px; top: " + ((cut ? 12 : 3) + b.lane * 40) + "px; width: " + b.w + "px; height: " + (cc ? 22 : 34) + "px; box-sizing: border-box; border-radius: " + (cc ? 5 : 8) + "px; padding: 0 10px; display: flex; align-items: center; gap: 6px; font: 700 12px Inter, sans-serif; color: #CFF3E6; white-space: nowrap; overflow: hidden; border: 1px solid rgba(47,181,138,0.7); background: linear-gradient(100deg, rgba(47,181,138,0.10) 20%, rgba(122,217,182,0.42) 45%, rgba(47,181,138,0.10) 70%); background-size: 240px 100%; animation: pendshine 1.4s linear infinite, pendglow 1.6s ease-in-out infinite; pointer-events: none;");
         pm.innerHTML = '<span style="width: 7px; height: 7px; border-radius: 999px; background: #7AD9B6; flex-shrink: 0;"></span>';
         pm.appendChild(document.createTextNode(b.label || P("Coming","Viene")));
         pm.setAttribute("aria-label", P("Coming soon: ","Viene: ") + (b.label || ""));

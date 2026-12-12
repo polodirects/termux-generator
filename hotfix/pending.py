@@ -2,7 +2,7 @@
 will land before it is ready. The AI adds a mark before slow work; the mark goes when the real item lands there, or when
 the AI's request ends.
 
-  python3 review/pending.py add "<video>" photo|text|sound <from> <to> "<what, 2-4 words>"   (seconds as the app shows)
+  python3 review/pending.py add "<video>" photo|text|sound|fx|captions <from> <to> "<what, 2-4 words>"   (seconds as the app shows)
   python3 review/pending.py clear "<video>"
 """
 import json
@@ -12,7 +12,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FILE = os.path.join(HERE, "data", "_pending.json")
-LAYERS = ("photo", "text", "sound")
+LAYERS = ("photo", "text", "sound", "fx", "captions")
 
 
 def read():
@@ -40,7 +40,7 @@ def marks(video):
 
 def add(video, layer, a, b, label):
     if layer not in LAYERS:
-        raise ValueError("layer must be photo, text or sound")
+        raise ValueError("layer must be photo, text, sound, fx or captions")
     a, b = float(a), float(b)
     if b <= a:
         b = a + 2.0

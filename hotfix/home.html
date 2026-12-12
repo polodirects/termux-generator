@@ -4745,8 +4745,6 @@ if(demo === "render" || demo === "done"){
   }).catch(startLive); });
 }
 })();
-</script>
-<script src="/box.js">
 /* "AI is working": a pill on every screen while any AI request runs (also the ones the app sends by itself), with a
    pulsing dot, the time and the latest step. Tap it for every step so far, each with a line icon. */
 (function(){
@@ -4857,6 +4855,8 @@ if(demo === "render" || demo === "done"){
   setInterval(poll, 2000); setInterval(function(){ if(st.d && st.d.running){ st.d.now += 1; draw(); } }, 1000);
   document.addEventListener("visibilitychange", poll); setTimeout(poll, 800);
 })();
+</script>
+<script src="/box.js">
 </script>
 </body>
 </html>

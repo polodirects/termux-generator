@@ -389,7 +389,7 @@ def why_of(*texts):
 def run(job):
     """One AI request, with the live step list around it."""
     live(running=True, video=job.get("video"), started=time.time(), steps=[], doing="", ended=None,
-         asked=str(job.get("msg") or job.get("text") or "")[:160])
+         asked=re.sub(r"^Ask AI about [^:]+:\s*", "", " ".join(str(job.get("text") or "").split(" [")[0].split()))[:160])
     try:
         return _run(job)
     finally:

@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.29",
+ "version": "1.63.30",
  "about": {
-  "en": "After you approve the story card, the AI now finishes what you asked: titles, text and pictures. Preview fix for videos with no effects.",
-  "es": "Después de aprobar la tarjeta, la IA ahora termina lo que pediste: títulos, texto e imágenes. Arreglo de la vista previa en videos sin efectos."
+  "en": "See what the AI is doing: a live pill on every screen with each step. Try different hooks after the cut (A/B test). The preview shows the AI's pictures. The AI follows instructions you say in the vide",
+  "es": "Mira lo que hace la IA: una barra en vivo en cada pantalla con cada paso. Prueba otros ganchos después del corte (prueba A/B). La vista previa muestra las imágenes de la IA. La IA sigue lo que dices e"
  },
- "file": "pocket-editor-kit-1.63.29.tar.gz",
- "sha256": "4c755da949e7ba5e73df823a1d19c46839f0e3dd8a9b162d88596100672fa725",
- "size": 1013308
+ "file": "pocket-editor-kit-1.63.30.tar.gz",
+ "sha256": "e082d98b70d60a0c6732b7f1ff41f980c685fb417e9848b5fe584bfce1480ea0",
+ "size": 1020220
 }

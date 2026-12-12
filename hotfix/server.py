@@ -1258,9 +1258,30 @@ def device_info():
     return out
 
 
+def export_choices(video, out):
+    """The export screen's choices for this video, for jobs.py's outfmt step. Nothing picked (or the usual 1080p, 30, Auto): none."""
+    path = os.path.join(DATA, "_export_out.json")
+    with LOCK:
+        d = read_json(path, {})
+        d = d if isinstance(d, dict) else {}
+        d.pop(video, None)
+        if isinstance(out, dict):
+            try:
+                c = {"res": int(out.get("res", 1080)), "fps": int(out.get("fps", 30)), "mbps": out.get("mbps", "auto")}
+                if c["mbps"] != "auto":
+                    c["mbps"] = max(1, min(50, int(float(c["mbps"]))))
+                if c["res"] in (480, 720, 1080) and c["fps"] in (24, 25, 30) and c != {"res": 1080, "fps": 30, "mbps": "auto"}:
+                    d[video] = c
+            except (TypeError, ValueError):
+                pass
+        write_json(path, d)
+
+
 def export(body):
     """The user's OK for the plan, with their answers: the same words they would type in the chat."""
     video = str(body.get("video") or "")
+    if SAFE_NAME.match(video):
+        export_choices(video, body.get("out"))
     plan = editor.plan_for(video)
     work = editor.workdir(video) if SAFE_NAME.match(video) else None
     if manual.read(work) and not plan:                       # their own project: rendered as it is, no AI

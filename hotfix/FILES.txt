@@ -48,3 +48,6 @@ aihook.py review/aihook.py
 watch.py review/watch.py
 attach.py review/attach.py
 pending.py review/pending.py
+jobs.py
+livejob.py review/livejob.py
+outfmt.py

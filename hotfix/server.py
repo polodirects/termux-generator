@@ -1194,6 +1194,69 @@ def direct_steps(video, work):
     return (steps, out) if changed else None
 
 
+def full_steps(video, work):
+    """The render steps made from the work files as they are now (picture, effects, sounds, captions), with the source and
+    the build options of the last render: an export made in the app needs no AI. None when there is no last render to
+    take the source from."""
+    old = read_json(os.path.join(work, "render.json"), {})
+    steps = old.get("steps") if isinstance(old, dict) else None
+    build = next((x for x in steps or [] if isinstance(x, list) and len(x) > 3 and os.path.basename(str(x[0])) == "build.py"), None)
+    if not build or not os.path.isfile(str(build[2])) or not os.path.isfile(os.path.join(work, "keep.json")):
+        return None
+    files = editor.edit.HAND.files(work)
+    got = {k: manual.jobs.read(files[k]) for k in ("gags", "fx", "cues", "captions")}
+    fx = got["fx"] or {}
+    drawn = any(v for k, v in fx.items() if k not in ("face", "R", "M0"))
+    timed = {k: fx[k] for k in ("freezes", "speeds", "hardcuts") if fx.get(k)}
+    mix = bool(got["cues"] or timed)
+    extra, skip, args = [], {"--keep", "--gags", "--captions"}, [str(a) for a in build[4:]]
+    i = 0
+    while i < len(args):                                   # the last render's own options (mic, size, ...), minus the work files
+        if args[i] in skip:
+            i += 2
+            continue
+        if args[i] != "--no-captions":
+            extra.append(args[i])
+        i += 1
+    out, n = os.path.join(config.MOVIES, video + ".mp4"), 1
+    while os.path.exists(out):
+        n += 1
+        out = os.path.join(config.MOVIES, "%s_v%d.mp4" % (video, n))
+    final = not (drawn or mix)
+    base = out if final else os.path.join(work, "base.mp4")
+    first = ["build.py", work, str(build[2]), base] + extra + ["--keep", files["keep"]]
+    first += ["--gags", files["gags"]] if got["gags"] else []
+    if got["captions"]:
+        first += ["--captions", files["captions"]]
+    elif "--no-captions" in args:                          # the video's captions are off: clip captions still show
+        clip = manual.jobs.read(os.path.join(work, "clipcaps.json")) or {}
+        if clip.get("ranges"):
+            none = os.path.join(work, "captions_none.json")
+            write_json(none, [])
+            first += ["--captions", none]
+        else:
+            first.append("--no-captions")
+    steps = [first]
+    if final:
+        return steps, out
+    picture, sound = base, base
+    if drawn:
+        picture = os.path.join(work, "fx_noaudio.mp4")
+        steps.append(["tt_pass.py", base, files["fx"], picture])
+    if mix:
+        if timed:
+            editor.edit.HAND.write(files["sfx"], dict(manual.jobs.read(files["sfx"]) or {}, **timed))
+        elif not os.path.isfile(files["sfx"]):
+            editor.edit.HAND.write(files["sfx"], {})
+        if not os.path.isfile(files["cues"]):
+            editor.edit.HAND.write(files["cues"], [])
+        sound = os.path.join(work, "mix.wav")
+        steps.append(["sfx_mix.py", base, files["sfx"], files["cues"], sound])
+    steps.append(["ffmpeg", "-v", "error", "-y", "-i", picture, "-i", sound, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
+                  "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", out])
+    return steps, out
+
+
 def start_direct(work, video, steps, out, name="render.json"):
     os.makedirs(config.MOVIES, exist_ok=True)
     path = os.path.join(work, name)
@@ -1297,10 +1360,10 @@ def export(body):
         task.clear()
         return {"ok": True, "direct": True, "old_job": seen.get("id")}
     if (SAFE_NAME.match(video) and work and not livejob.live_job()                      # an edit made in the app: render it here, no AI
-            and (not plan or not plan.get("waiting") or (plan.get("app_cuts") and plan.get("approved")))
+            and (not plan or not plan.get("waiting") or plan.get("app_cuts"))
             and not any(n.get("video") == video and n.get("status") == "open" for n in read_json(NOTES, []))):
         try:
-            got = direct_steps(video, work)
+            got = direct_steps(video, work) or full_steps(video, work)
             seen = livejob.current(videos_with_paths())
             if got and start_direct(work, video, got[0], got[1]):
                 with LOCK:
@@ -1331,8 +1394,8 @@ def export(body):
     text = ("ok, haz el render: %s" if es else "ok, render: %s") % video
     if plan.get("app_cuts"):                                 # first: a long message may be shortened at the end
         hand = ", ".join("%.2f-%.2f" % (a, b) for a, b in plan.get("hand_cuts") or [])
-        text += (". Cambié cortes o efectos en la app: los archivos de trabajo ya tienen los nuevos tiempos. Haz una versión nueva con ellos tal como están (en render.json cambia solo el nombre de salida)" if es
-                 else ". I changed the cuts or effects in the app: the work files are already re-timed. Render a new version with them as they are (in render.json change only the output name)")
+        text += (". Cambié cortes o efectos en la app: los archivos de trabajo ya tienen los nuevos tiempos. Haz una versión nueva con ellos tal como están: usa los pasos de render.json con un nombre de salida nuevo, y agrega cada archivo de trabajo que les falte (gags.json con --gags, fx.json con tt_pass.py, cues.json con sfx_mix.py)" if es
+                 else ". I changed the cuts or effects in the app: the work files are already re-timed. Render a new version with them as they are: use render.json's steps with a new output name, and add every work file they are missing (gags.json with --gags, fx.json with tt_pass.py, cues.json with sfx_mix.py)")
         if hand:
             text += (". Mis cortes a mano (segundos de la grabación), nunca los deshagas: %s" if es
                      else ". My hand cuts (recording seconds), never undo them: %s") % hand

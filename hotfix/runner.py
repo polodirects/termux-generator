@@ -276,13 +276,35 @@ def settings_file():
     return path
 
 
+def keep_runs(most=10):
+    """Before a run overwrites ai-last.jsonl, keep a copy: the last 10 runs, for finding why one was slow."""
+    last, runs = os.path.join(KIT, "logs", "ai-last.jsonl"), os.path.join(KIT, "logs", "ai-runs")
+    try:
+        if os.path.getsize(last) > 0:
+            os.makedirs(runs, exist_ok=True)
+            shutil.copyfile(last, os.path.join(runs, time.strftime("%Y%m%d-%H%M%S", time.localtime(os.path.getmtime(last))) + ".jsonl"))
+            for old in sorted(os.listdir(runs))[:-most]:
+                os.remove(os.path.join(runs, old))
+    except OSError:
+        pass
+
+
+BIG_ASK = re.compile(r"picture|photo|image|internet|folder|clip|story|hook|cut|recut|shorter|longer|best part|imagen|foto|carpeta|historia|corta|recorta", re.I)
+
+
+def small_ask(text):
+    """A short "Ask AI about" request that changes one or two things (a zoom, captions, a title): less thinking."""
+    m = re.match(r"(Ask AI about|Preguntar a la IA sobre) [^:]+: (.*?)( \[|$)", text, re.S)
+    return bool(m) and len(m.group(2)) <= 220 and not BIG_ASK.search(m.group(2))
+
+
 def command(text=""):
     extra = []
     model = os.environ.get("PD_AI_MODEL") or config.C.get("ai.model", "default")   # "default": the account's own
     if model and model != "default":
         extra += ["--model", model]
     effort = config.C.get("ai.effort_quick", "low")
-    if effort and re.search(r"\[(selected item id|item seleccionado)", text) and "pictures attached" not in text and "con imágenes" not in text:
+    if effort and (re.search(r"\[(selected item id|item seleccionado)", text) or small_ask(text)) and "pictures attached" not in text and "con imágenes" not in text:
         extra += ["--effort", effort]                       # a change to one picked item: less thinking, less usage
     return extra_command(extra)
 
@@ -435,6 +457,7 @@ def _run(job):
         threading.Thread(target=fn, daemon=True).start()
     why, said, result, pending, tries, last, seen_any, hint = None, "", None, set(), 0, time.time(), False, None
     os.makedirs(os.path.join(KIT, "logs"), exist_ok=True)
+    keep_runs()
     log = open(os.path.join(KIT, "logs", "ai-last.jsonl"), "wb")      # the last run's stream, for finding a fault
     while True:
         try:

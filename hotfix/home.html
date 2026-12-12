@@ -3777,6 +3777,8 @@ function engineExport(){
       var images = {};
       await Promise.all(model.items.filter(function(it){ return it.png; }).map(function(it){ return new Promise(function(ok){ var im = new Image(); im.onload = im.onerror = ok; im.src = "/api/engine/png?video=" + encodeURIComponent(mine.video) + "&name=" + encodeURIComponent(it.png); images[it.png] = im; }); }));
       var env = PEEngine.env(model, images), W = env.W, H = env.H, FR = env.fps;
+      say(P("Loading pictures and clips…","Cargando fotos y videos…"));
+      await PEEngine.loadMedia(env, function(f){ return "/api/broll/file?video=" + encodeURIComponent(mine.video) + "&path=" + encodeURIComponent(f); });
       var v = document.createElement("video"); v.muted = true; v.preload = "auto"; v.src = model.source_url;
       await new Promise(function(ok, no){ v.onloadeddata = ok; v.onerror = function(){ no(new Error("the recording did not load (" + (v.error && v.error.code) + ")")); }; setTimeout(function(){ no(new Error("the recording timed out")); }, 30000); });
       R.source = v.videoWidth + "x" + v.videoHeight;
@@ -3789,6 +3791,7 @@ function engineExport(){
       for(var i = 0; i < N && !stop; i++){
         var t = i / FR, src = PEEngine.sourceAt(E.segments, t);
         if(Math.abs(src - last) > 0.001){ await new Promise(function(ok){ var d = false; v.onseeked = function(){ if(!d){ d = true; ok(); } }; v.currentTime = src; setTimeout(function(){ if(!d){ d = true; ok(); } }, 2000); }); last = src; }
+        await PEEngine.prepare(env, t);
         PEEngine.frame(ctx, env, t, v, v.videoWidth, v.videoHeight);
         var fr = new VideoFrame(cv, {timestamp: Math.round(t * 1e6)}); enc.encode(fr, {keyFrame: i % 60 === 0}); fr.close();
         while(enc.encodeQueueSize > 8) await new Promise(function(ok){ setTimeout(ok, 5); });

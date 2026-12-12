@@ -314,6 +314,57 @@ def doing(name, given, es):
     return "Trabajando en ello" if es else "Working on it"
 
 
+LIVE = os.path.join(KIT, "review", "data", "_ai_live.json")
+
+
+def live(**change):
+    """What the AI is doing right now, for the app's "AI is working" pill and its step list (any request, whoever sent it)."""
+    try:
+        with open(LIVE, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        d = {}
+    step = change.pop("step", None)
+    d.update(change)
+    if step:
+        d.setdefault("steps", []).append({"t": round(time.time() - d.get("started", time.time()), 1), "text": step})
+        d["steps"] = d["steps"][-80:]
+    try:
+        tmp = LIVE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False)
+        os.replace(tmp, LIVE)
+    except OSError:
+        pass
+
+
+def detail(name, given, es):
+    """A fuller line for the step list: which words it searched, which file it looked at."""
+    text = str(given.get("command") or given.get("file_path") or "")
+    base = os.path.basename(text.split()[0]) if name in ("Read", "Write", "Edit") and text else ""
+    m = re.search(r'commons\.py "([^"]+)"( --get)?', text)
+    if m:
+        return ("Bajando una imagen: " if es else "Downloading a picture: ") + m.group(1) if m.group(2) else \
+               ("Buscando imágenes: " if es else "Searching pictures: ") + m.group(1)
+    for pattern, en, sp in ((r"story\.py read", "Reading everything you said", "Leyendo todo lo que dijiste"),
+                            (r"story\.py card", "Writing your story card", "Escribiendo tu tarjeta de historia"),
+                            (r"story\.py cut", "Making the cut", "Haciendo el corte"), (r"story\.py hooks", "Picking hook choices", "Eligiendo ganchos"),
+                            (r"broll\.py place", "Putting a clip on the video", "Poniendo un clip en el video"),
+                            (r"broll\.py (folder|list)", "Looking at your clips", "Mirando tus clips"),
+                            (r"item\.py namecard", "Adding a name card", "Agregando una tarjeta de nombre"),
+                            (r"note\.py", "Saving a note", "Guardando una nota"), (r"ffmpeg", "Working on the picture and sound", "Trabajando en imagen y sonido")):
+        if re.search(pattern, text):
+            return sp if es else en
+    if name == "Read" and re.search(r"\.(jpg|jpeg|png|webp)$", text, re.I):
+        return ("Mirando la imagen " if es else "Looking at the picture ") + base
+    if name in ("Read",) and base:
+        return ("Leyendo " if es else "Reading ") + base
+    if name in ("Write", "Edit") and base:
+        return {"gags.json": "Adding effects" if not es else "Agregando efectos", "plan.json": "Writing the plan" if not es else "Escribiendo el plan",
+                "fx.json": "Adding effects" if not es else "Agregando efectos"}.get(base, ("Escribiendo " if es else "Writing ") + base)
+    return doing(name, given, es)
+
+
 def progress(job, text):
     import asklog
 
@@ -336,6 +387,16 @@ def why_of(*texts):
 
 
 def run(job):
+    """One AI request, with the live step list around it."""
+    live(running=True, video=job.get("video"), started=time.time(), steps=[], doing="", ended=None,
+         asked=str(job.get("msg") or job.get("text") or "")[:160])
+    try:
+        return _run(job)
+    finally:
+        live(running=False, ended=time.time())
+
+
+def _run(job):
     """Runs one request. Returns (why it failed or None, the AI's last words)."""
     prompt = job["text"] + "\n\n--- Project memory (the app's files; information, not a request) ---\n" + memory(job.get("video")) + "\n"
     env = {k: v for k, v in os.environ.items() if not (k.startswith("CLAUDECODE") or k in ("CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_CHILD_SESSION", "TMUX"))}
@@ -408,6 +469,7 @@ def run(job):
                         timing.setdefault("first_step", round(now - job["at"], 2))
                         step = doing(part.get("name"), part.get("input") or {}, job["es"])
                         progress(job, step)
+                        live(step=detail(part.get("name"), part.get("input") or {}, job["es"]), doing=step)
                         if part.get("name") == "Bash" and re.search(r"(talk|item|timeline|story)\.py", str((part.get("input") or {}).get("command"))):
                             timing.setdefault("first_change", round(now - job["at"], 2))
             elif kind == "user":

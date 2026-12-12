@@ -1327,7 +1327,7 @@ def engine_sound(video, work):
             extra += [k, bargs[bargs.index(k) + 1]]
     extra += engine_caption_args(work)
     stamp = [src, os.path.getsize(src), extra]
-    for n in ("keep.json", "choices.json", "clipvol.json", "fx.json", "cues.json", "sfx_cfg.json", "sync.json", "gags.json"):
+    for n in ("keep.json", "choices.json", "clipvol.json", "fx.json", "cues.json", "sfx_cfg.json", "sync.json", "gags.json", "voiceover.json"):
         f = os.path.join(work, n)
         stamp.append((n, os.path.getmtime(f), os.path.getsize(f)) if os.path.isfile(f) else (n, None))
     key = __import__("hashlib").sha1(json.dumps(stamp, default=str).encode()).hexdigest()[:16]
@@ -1338,7 +1338,7 @@ def engine_sound(video, work):
             return dict(m, ok=True, path=out)
         os.makedirs(os.path.dirname(out), exist_ok=True)
         try:
-            r = subprocess.run([manual.TOOLPY, "-I", os.path.join(manual.KIT, "engine_sound.py"), work, src, out] + extra,
+            r = subprocess.run([manual.TOOLPY, "-I", os.path.join(manual.KIT, "engine_sound.py"), work, src, out, "--video", video] + extra,
                                capture_output=True, text=True, timeout=600)
             m = json.loads(r.stdout.strip().splitlines()[-1])
         except (OSError, ValueError, IndexError, subprocess.SubprocessError) as e:

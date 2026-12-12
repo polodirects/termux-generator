@@ -2,7 +2,9 @@
 The finished sound of the edit for the one engine, made by the export's own sound code, sound only (seconds, not minutes):
   1. the voice: the recording (or the synced mic) cut to the edit, with each clip's volume (chunks.py's audio pass)
   2. sound effects, freezes, speed changes and hard cuts mixed in (sfx_mix.py), when the video has any
-Not here yet (part 2): clips with their own sound, voice-over, volume levelling. Prints JSON {"ok", "missing": [...]}."""
+  3. volume levelling (loudness.py), like the export's last step
+  4. voice-over takes mixed on top (voiceover.py's own mixer), like the export does after it is made (--video <name>)
+Not here yet: clips with their own sound (the video pauses for them). Prints JSON {"ok", "missing": [...]}."""
 import json
 import os
 import subprocess
@@ -93,6 +95,33 @@ def main():
         subprocess.run([sys.executable, "-I", os.path.join(HERE, "sfx_mix.py"), voice, cfgf, cuesf, mix], check=True, stdout=sys.stderr)
         final = os.path.join(tmp, "final.m4a")              # the export's last mux: AAC 192k
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", mix, "-c:a", "aac", "-b:a", "192k", final], check=True)
+    # 3. volume levelling: loudness.py, the export's last step, on the sound alone
+    import contextlib
+    import loudness
+    loud = os.path.join(tmp, "level.m4a")
+    if final.endswith(".m4a"):
+        os.replace(final, loud)
+    else:
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", final, "-c:a", "aac", "-b:a", "192k", loud], check=True)
+    with contextlib.redirect_stdout(sys.stderr):
+        loudness.main(loud)
+    final = loud
+    # 4. voice-over: the takes mixed on top with voiceover.py's own graph (kept, muted or ducked original)
+    video = opt("--video")
+    if video:
+        sys.path.insert(0, os.path.join(HERE, "review"))
+        import voiceover as VO
+        st = VO.load(video)
+        takes = [t for t in st.get("takes") or [] if os.path.exists(t.get("file", ""))]
+        if takes:
+            st = dict(st, takes=takes, video=final, vdur=VO.probe(final)[0])
+            graph, _ = VO.build_graph(st, True)
+            mixed = os.path.join(tmp, "vo.m4a")
+            cmd = ["ffmpeg", "-v", "error", "-y", "-i", final]
+            for t in takes:
+                cmd += ["-i", t["file"]]
+            subprocess.run(cmd + ["-filter_complex", graph, "-map", "[out]", "-c:a", "aac", "-b:a", "192k", "-t", "%.3f" % st["vdur"], mixed], check=True)
+            final = mixed
     os.replace(final, out)
     gl = read(os.path.join(work, "gags.json"), []) or []
     missing = []

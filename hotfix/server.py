@@ -630,6 +630,28 @@ def namecard_add(body):
     return {"ok": True, "mark": mark}
 
 
+def text_add(body):
+    """A new text from the Add button: no AI, with Undo."""
+    video, text = str(body.get("video") or ""), str(body.get("text") or "")[:120]
+    work = editor.workdir(video) if SAFE_NAME.match(video) else None
+    if not work or not os.path.isdir(work):
+        return {"ok": False, "why": "missing"}
+    if livejob.live_job():
+        return {"ok": False, "why": "rendering"}
+    try:
+        at = float(body.get("at"))
+    except (TypeError, ValueError):
+        return {"ok": False, "why": "no time"}
+    with LOCK:
+        try:
+            mark = item.add_text(work, text, at)
+            item.HAND.tag(work, 'added the text "%s" at %d:%02d' % (" ".join(text.split())[:30], mark["start"] // 60, mark["start"] % 60))
+        except (item.No, ValueError, TypeError, KeyError, IndexError, OSError) as e:
+            return {"ok": False, "why": str(e)}
+        plan_hand_cuts(video, work)
+    return {"ok": True, "mark": mark}
+
+
 def zoom_add(body):
     """A new zoom from the toolbar's Zoom panel: no AI, with Undo."""
     video = str(body.get("video") or "")
@@ -2022,7 +2044,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.unlocked():
             return self.locked_out()
 
-        if path in ("/api/setup", "/api/settings", "/api/help", "/api/start-edit", "/api/pick/find", "/api/chat", "/api/say", "/api/request/undo", "/api/request/cancel", "/api/effects/use", "/api/check", "/api/manual", "/api/manual/help", "/api/refs/delete", "/api/projects/delete", "/api/export", "/api/answer", "/api/story", "/api/learn", "/api/gap", "/api/hand", "/api/namecard", "/api/zoomfx", "/api/broll", "/api/attach/drop", "/api/clipvol", "/api/happy", "/api/retry", "/api/task/cancel", "/api/box", "/api/open-video", "/api/video-path", "/api/clientlog", "/api/plan/rule", "/api/packs", "/api/model", "/api/mic-match", "/api/timeline", "/api/voiceover", "/api/devlink", "/api/login/start", "/api/login/code", "/api/onboard/done", "/api/onboard/open", "/api/update/check", "/api/update/apply", "/api/backup", "/api/words/redo") or path.startswith("/api/clean/"):
+        if path in ("/api/setup", "/api/settings", "/api/help", "/api/start-edit", "/api/pick/find", "/api/chat", "/api/say", "/api/request/undo", "/api/request/cancel", "/api/effects/use", "/api/check", "/api/manual", "/api/manual/help", "/api/refs/delete", "/api/projects/delete", "/api/export", "/api/answer", "/api/story", "/api/learn", "/api/gap", "/api/hand", "/api/namecard", "/api/zoomfx", "/api/textfx", "/api/broll", "/api/attach/drop", "/api/clipvol", "/api/happy", "/api/retry", "/api/task/cancel", "/api/box", "/api/open-video", "/api/video-path", "/api/clientlog", "/api/plan/rule", "/api/packs", "/api/model", "/api/mic-match", "/api/timeline", "/api/voiceover", "/api/devlink", "/api/login/start", "/api/login/code", "/api/onboard/done", "/api/onboard/open", "/api/update/check", "/api/update/apply", "/api/backup", "/api/words/redo") or path.startswith("/api/clean/"):
             if not self.from_the_panel() or not isinstance(body, dict):
                 return self.send_json({"error": "not allowed"}, 403)
 
@@ -2141,6 +2163,9 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/item":                              # an instant edit: no AI
             return self.send_json(item_edit(body))
+
+        if path == "/api/textfx":                            # a new text from the Add button: no AI
+            return self.send_json(text_add(body))
 
         if path == "/api/zoomfx":                            # a new zoom from the Zoom panel: no AI
             return self.send_json(zoom_add(body))

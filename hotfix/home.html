@@ -2635,6 +2635,7 @@ document.addEventListener("focusout", function(){ setTimeout(viewChanged, 60); s
 /* THE MAIN TOOLBAR, left to right. To change it later: reorder, remove or add a line (e = the action, dim = grey until it can be used). */
 var TOOLBAR = [
   {e:"play",    id:"eplay",  en:"Play",    es:"Ver",     icon:""},
+  {e:"addsheet",id:"eadd",   en:"Add",     es:"Agregar", icon:'<rect x="3" y="3" width="18" height="18" rx="5"></rect><path d="M12 8v8M8 12h8"></path>'},
   {e:"split",   id:"esplit", en:"Split",   es:"Dividir", dim:true, icon:'<circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="18" r="3"></circle><path d="M8 16L18 4M16 16L6 4"></path>'},
   {e:"tdelete", id:"edel",   en:"Delete",  es:"Borrar",  dim:true, icon:'<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"></path>'},
   {e:"zoom",    id:"ezoom",  en:"Zoom",    es:"Zoom",    icon:'<circle cx="10.5" cy="10.5" r="6.5"></circle><path d="M15.5 15.5L21 21M10.5 7.5v6M7.5 10.5h6"></path>'},
@@ -3720,6 +3721,64 @@ function eRecNativeStop(){
 }
 function eRecStop(){ if(EREC && EREC.native && EREC.state === "rec") return eRecNativeStop();
  var r = EREC; if(!r || !r.mr) return; try{ if(r.mr.state !== "inactive") r.mr.stop(); }catch(e){} }
+/* THE ADD BUTTON: what it offers, in order. To change it later: reorder, remove or add a line. */
+var ADD_ITEMS = [
+  {k:"text",    en:"Text",            es:"Texto",            sub:["Words on the video, from the line","Palabras en el video, desde la línea"], icon:'<path d="M5 6V4h14v2M12 4v16M9 20h6"></path>'},
+  {k:"picture", en:"Picture or clip", es:"Foto o video",     sub:["From your phone, over the video","De tu teléfono, encima del video"], icon:'<rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M3 16l5-5 4 4 3-3 6 6"></path><circle cx="15.5" cy="8.5" r="1.5"></circle>'},
+  {k:"captions",en:"Captions",        es:"Subtítulos",       sub:["What you say, written on screen","Lo que dices, escrito en pantalla"], icon:'<rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M10 10.5a2 2 0 1 0 0 3M17 10.5a2 2 0 1 0 0 3"></path>'},
+  {k:"name",    en:"Name card",       es:"Tarjeta de nombre",sub:["Someone's name, for 3 seconds","El nombre de alguien, 3 segundos"], icon:'<rect x="3" y="7" width="18" height="10" rx="3"></rect><path d="M7 12h6"></path>'},
+  {k:"sound",   en:"Sound",           es:"Sonido",           sub:["Tell the AI which sound (slower)","Dile a la IA qué sonido (más lento)"], icon:'<path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle>'}
+];
+function addSheet(){
+  var mine = ED;
+  if(demo) return toast(L().demo);
+  if(!mine || !mine.data || !mine.data.edit) return toast(P("Add works once the video is cut.","Agregar funciona cuando el video ya está cortado."));
+  if(mine.orig) return toast(P("Turn off Show original first.","Quita Ver original primero."));
+  pause();
+  var old = $("addbar"); if(old){ old.remove(); return; }
+  var bar = document.createElement("div"); bar.id = "addbar";
+  bar.style.cssText = "position: fixed; left: 0; right: 0; bottom: 0; z-index: 55; background: #121416; border-top: 1px solid #2B3034; border-radius: 18px 18px 0 0; padding: 14px 12px calc(14px + env(safe-area-inset-bottom)); font-family: Inter, sans-serif; color: #F2F3F5;";
+  bar.innerHTML = '<div style="display: flex; align-items: center; gap: 10px; padding: 0 4px 8px;"><div style="flex: 1; font: 700 15px Inter, sans-serif;">' + P("Add at ","Agregar en ") + clock(mine.t) + '</div>'
+    + '<button id="addclose" aria-label="' + L().close + '" style="width: 40px; height: 40px; border: 0; border-radius: 999px; background: #26292C; color: #F2F3F5;">' + svg(18, '<path d="M6 6l12 12M18 6L6 18"></path>', ' style="stroke-width:2.2"') + '</button></div>'
+    + ADD_ITEMS.map(function(a){
+      return '<button data-add="' + a.k + '" style="width: 100%; display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 8px 10px; border: 0; border-radius: 14px; background: transparent; color: #F2F3F5; text-align: left;">'
+        + '<span style="flex: 0 0 42px; height: 42px; border-radius: 12px; background: #1A1D1F; border: 1px solid #262A2D; display: flex; align-items: center; justify-content: center; color: #7AD9B6;">' + svg(22, a.icon) + '</span>'
+        + '<span style="flex: 1; min-width: 0;"><span style="display: block; font: 700 15px Inter, sans-serif;">' + P(a.en, a.es) + '</span><span style="display: block; font: 500 12px Inter, sans-serif; color: #8E9196; margin-top: 2px;">' + P(a.sub[0], a.sub[1]) + '</span></span></button>';
+    }).join("");
+  document.body.appendChild(bar);
+  $("addclose").onclick = function(){ bar.remove(); };
+  Array.prototype.forEach.call(bar.querySelectorAll("[data-add]"), function(b){ b.onclick = function(){ bar.remove(); addPick(b.getAttribute("data-add")); }; });
+}
+function addPick(k){
+  var mine = ED;
+  if(k === "picture") return overlayBar();
+  if(k === "name") return nameSheet();
+  if(k === "captions"){
+    var pc = edited() && mine.piece != null && mine.data.edit.pieces[mine.piece];
+    return barSend(pc ? (pc.captions ? P("remove captions from this clip","quita los subtítulos de esta parte") : P("add captions to this clip","pon subtítulos en esta parte")) : P("add captions","pon subtítulos"));
+  }
+  if(k === "sound"){ var box = $("ptext"); if(box){ box.value = P("Add a sound at ","Pon un sonido en ") + clock(mine.t) + ": "; box.dispatchEvent(new Event("input")); box.focus(); } return; }
+  if(k === "text"){
+    typeSheet(P("Text","Texto"), P("Type the words. They show from the line for 2 seconds.","Escribe las palabras. Salen desde la línea por 2 segundos."));
+    wireInput(function(text){ addText(text); });
+    $("etext").focus();
+  }
+}
+function addText(text){
+  var mine = ED;
+  if(!mine || mine.saving) return;
+  mine.saving = true;
+  post("/api/textfx", {video:mine.video, text:text, at:Math.round(mine.t * 1000) / 1000}).then(function(r){
+    if(!r.ok){ mine.saving = false; return toast(r.why === "rendering" ? P("Wait until the video is made.","Espera a que termine el video.") : /^(write|no video)/.test(r.why || "") ? P("Type the words first.","Escribe las palabras primero.") : P("That didn't work. Try again.","No funcionó. Intenta otra vez.")); }
+    stopTyping(false);
+    return api("/api/editor?video=" + encodeURIComponent(mine.video)).then(function(d){
+      mine.saving = false; if(ED !== mine) return;
+      mine.data = d; mine.sel = mine.piece = mine.cap = mine.ref = null; mine.moving = false; mine.sig = "";
+      if(r.mark) land(r.mark); else update();
+      toast(P("Text added. Undo takes it back.","Texto agregado. Deshacer lo quita."));
+    });
+  }).catch(function(){ mine.saving = false; toast(P("That didn't save. Try again.","No se guardó. Intenta otra vez.")); loadEditor(); });
+}
 /* the Zoom panel: a zoom on the face where the line is: the kind, how strong, how long, then Add */
 function zoomSheet(){
   var mine = ED;
@@ -4234,12 +4293,7 @@ function drawTools(){
   } else if(edited() && ED.piece != null){
     var u = el("button", "flex: 0 0 40px; height: 40px; margin: 3px; padding: 0; border-radius: 999px; border: 0; background: #26292C; color: #F2F3F5; display: flex; align-items: center; justify-content: center;");
     u.innerHTML = svg(20, '<path d="M6 9l6 6 6-6"></path>', ' style="stroke-width:2.4"'); u.setAttribute("data-e", "unselect"); u.setAttribute("aria-label", L().close); nav.appendChild(u);
-    var last = ED.data.edit.pieces.length - 1;
-    tool("mearlier", P("Move earlier","Mover antes"), ED.piece > 0 ? "" : P("This is already the first clip.","Ya es la primera parte."));
-    tool("mlater", P("Move later","Mover después"), ED.piece < last ? "" : P("This is already the last clip.","Ya es la última parte."));
-    var has = !!ED.data.edit.pieces[ED.piece].captions;
-    tool("capclip", has ? P("Captions: On","Subtítulos: Sí") : P("Captions: Off","Subtítulos: No"));
-    nav.lastChild.setAttribute("aria-pressed", has); if(has){ nav.lastChild.style.borderColor = "#2FB58A"; nav.lastChild.style.background = "#0F2A22"; }
+    nav.appendChild(el("span", "flex: 1; padding: 0 8px; font: 500 12px/1.35 Inter, sans-serif; color: #8E9196;", P("Clip " + (ED.piece + 1) + " picked. Drag the yellow ends to trim, hold and drag to move. Delete and Volume are on the toolbar.","Parte " + (ED.piece + 1) + " elegida. Arrastra los bordes amarillos para recortar, mantén y arrastra para mover. Borrar y Volumen están arriba.")));
   } else if(edited()) [["starthere", P("Start here","Empezar aquí")], ["endhere", P("End here","Terminar aquí")]].forEach(function(q){
     var t = el("button", "flex: 1 1 0; min-height: 48px; border-radius: 999px; border: 1px solid #2E3438; background: #121416; color: #F2F3F5; font: 700 14px Inter, sans-serif; margin: 0 4px;", q[1]); t.setAttribute("data-e", q[0]); nav.appendChild(t); });
   else [["Cut","Cortar"],["Audio","Audio"],["Text","Texto"],["Overlay","Capa"],["Captions","Subtítulos"],["Versions","Versiones"]].forEach(function(t){ tool("soon", P(t[0], t[1]), L().soon); });
@@ -4701,6 +4755,7 @@ $("ed").onclick = function(e){
   else if(what === "tdelete"){ toolDelete(); }
   else if(what === "volume"){ volumeSheet(); }
   else if(what === "zoom"){ zoomSheet(); }
+  else if(what === "addsheet"){ addSheet(); }
   else if(what === "votake"){ if(Date.now() - (ED.voDragged || 0) < 500) return; pause(); var vid = Number(t.getAttribute("data-id")); ED.voSel = ED.voSel === vid ? null : vid; ED.piece = ED.cap = ED.sel = null; update(); }
   else if(what === "unselect"){ if(ED.moving) ED.moving = false; else ED.sel = ED.ref = null; ED.piece = ED.cap = ED.mark = null; ED.voSel = null; update(); }
   else if(what.indexOf("vt:") === 0){ voTool(what.slice(3)); }

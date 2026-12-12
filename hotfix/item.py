@@ -320,6 +320,36 @@ def add_namecard(work, text, t_final, dur=3.0, cx=0.3, cy=0.25):
     return dict(now, removed=False, was=[now["start"], now["end"]])
 
 
+def add_text(work, text, t_final, dur=2.0):
+    """A text pop on the video at this time of the timeline, made by the app (no AI), with Undo."""
+    text = " ".join(str(text).split())[:80]
+    if not text:
+        raise No("write the text")
+    before = look(work)
+    if not before:
+        raise No("no video yet")
+    t_final = max(0.0, min(float(t_final), before["length"] - 0.5))
+    long = round(min(max(float(dur), 0.5), 30.0, max(0.5, before["length"] - t_final)), 3)
+    at = base_time(work, t_final)
+    path = HAND.files(work)["gags"]
+    made = []
+
+    def put():
+        data = HAND.read(path) or []
+        if not isinstance(data, list):
+            raise No("this video's effects file is not a list")
+        data.append({"type": "text", "text": text, "at": at, "dur": long, "by": "app"})
+        made.append(len(data) - 1)
+        save(path, data)
+
+    HAND.record(work, put)
+    ref = "gags:%d:%.3f" % (made[0], at)
+    now = find(look(work) or {}, ref)
+    if not now:
+        raise No("it could not be shown")
+    return dict(now, removed=False, was=[now["start"], now["end"]])
+
+
 ZOOM_SHAPES = {          # ramp in, hold, ease out (seconds); the hold is what is left of the length
     "in": lambda d: (0.5, max(0.0, d - 0.55), 0.05),        # push in, stays in, quick cut back
     "out": lambda d: (0.05, 0.1, max(0.3, d - 0.15)),       # starts close, slowly pulls back

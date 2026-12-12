@@ -74,6 +74,7 @@ button:active:not(:disabled),a[data-p]:active,a[data-do]:active{transform:scale(
 @keyframes updslide{0%{transform:translateX(-100%)}100%{transform:translateX(290%)}}
 </style>
 <script src="/live.js"></script>
+<script src="/engine.js"></script>
 </head>
 <body>
 
@@ -2666,6 +2667,7 @@ function drawEditor(){
     + '<button data-e="hooks" style="' + row + '">' + P("Hooks (A/B test)","Ganchos (prueba A/B)") + '</button>'
     + '<button data-e="recent" style="' + row + '">' + P("Recent requests","Pedidos recientes") + '</button>'
     + '<button data-e="enginetest" style="' + row + '">' + P("Engine test (beta)","Prueba de motor (beta)") + '</button>'
+    + '<button data-e="engineexport" style="' + row + '">' + P("Engine export (beta)","Exportar con el motor (beta)") + '</button>'
     + '<a id="classic" style="' + row + '">' + P("Classic view","Vista clásica") + '</a>'
     + '<div id="eusage" style="padding: 2px 6px; color: #8A9490; font: 500 12px Inter, sans-serif; line-height: 1.4;"></div></div>'
     + '<div id="estage" style="position: relative; height: 50vh; flex-shrink: 0; display: flex; align-items: center; justify-content: center; overflow: hidden;">'
@@ -3751,6 +3753,58 @@ function eRecNativeStop(){
 }
 function eRecStop(){ if(EREC && EREC.native && EREC.state === "rec") return eRecNativeStop();
  var r = EREC; if(!r || !r.mr) return; try{ if(r.mr.state !== "inactive") r.mr.stop(); }catch(e){} }
+/* ENGINE EXPORT (beta): the whole edited video made by the one engine (engine.js) on the phone, saved as <video>_engine.mp4
+   with the last export's sound, to compare with the normal export. Effects the engine does not draw yet are listed. */
+function engineExport(){
+  var mine = ED, E = mine && mine.data && mine.data.edit;
+  if(!E || !window.PEEngine) return toast(P("Open an edited video first.","Abre un video editado primero."));
+  pause();
+  var bar = document.createElement("div"), stop = false;
+  bar.style.cssText = "position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; background: #121416; border-top: 1px solid #2B3034; border-radius: 18px 18px 0 0; padding: 16px 16px calc(18px + env(safe-area-inset-bottom)); font: 500 13px/1.5 Inter, sans-serif; color: #F2F3F5; max-height: 70vh; overflow-y: auto;";
+  var log = document.createElement("div"); bar.appendChild(log);
+  var close = document.createElement("button"); close.textContent = P("Close","Cerrar");
+  close.style.cssText = "margin-top: 12px; width: 100%; min-height: 46px; border-radius: 12px; border: 1px solid #2E3438; background: #1A1D1F; color: #F2F3F5; font: 600 14px Inter, sans-serif;";
+  close.onclick = function(){ stop = true; bar.remove(); }; bar.appendChild(close); document.body.appendChild(bar);
+  function say(x){ var d = document.createElement("div"); d.textContent = x; log.appendChild(d); bar.scrollTop = bar.scrollHeight; }
+  var R = {video: mine.video, length: E.length};
+  (async function(){
+    try{
+      say(P("Getting the effects…","Preparando los efectos…"));
+      var model = await api("/api/engine/model?video=" + encodeURIComponent(mine.video));
+      if(!model || !model.ok || !model.source_url) throw new Error("no model or no recording");
+      R.items = model.items.length; R.other = model.other;
+      if(model.other.length) say(P("Not in the engine yet (left out of this test): ","Todavía no en el motor (fuera de esta prueba): ") + model.other.join(", "));
+      var images = {};
+      await Promise.all(model.items.filter(function(it){ return it.png; }).map(function(it){ return new Promise(function(ok){ var im = new Image(); im.onload = im.onerror = ok; im.src = "/api/engine/png?video=" + encodeURIComponent(mine.video) + "&name=" + encodeURIComponent(it.png); images[it.png] = im; }); }));
+      var env = PEEngine.env(model, images), W = env.W, H = env.H, FR = env.fps;
+      var v = document.createElement("video"); v.muted = true; v.preload = "auto"; v.src = model.source_url;
+      await new Promise(function(ok, no){ v.onloadeddata = ok; v.onerror = function(){ no(new Error("the recording did not load (" + (v.error && v.error.code) + ")")); }; setTimeout(function(){ no(new Error("the recording timed out")); }, 30000); });
+      R.source = v.videoWidth + "x" + v.videoHeight;
+      var cv = document.createElement("canvas"); cv.width = W; cv.height = H; var ctx = cv.getContext("2d");
+      var chunks = [], encErr = null, hw = false;
+      try{ hw = !!(await VideoEncoder.isConfigSupported({codec: "avc1.640028", width: W, height: H, bitrate: 10e6, framerate: FR, hardwareAcceleration: "prefer-hardware", avc: {format: "annexb"}})).supported; }catch(x){}
+      var enc = new VideoEncoder({output: function(ch){ var b = new Uint8Array(ch.byteLength); ch.copyTo(b); chunks.push(b); }, error: function(e){ encErr = e.message; }});
+      enc.configure({codec: "avc1.640028", width: W, height: H, bitrate: 10e6, framerate: FR, hardwareAcceleration: hw ? "prefer-hardware" : "prefer-software", avc: {format: "annexb"}});
+      var N = Math.round(E.length * FR), t0 = performance.now(), last = -1;
+      for(var i = 0; i < N && !stop; i++){
+        var t = i / FR, src = PEEngine.sourceAt(E.segments, t);
+        if(Math.abs(src - last) > 0.001){ await new Promise(function(ok){ var d = false; v.onseeked = function(){ if(!d){ d = true; ok(); } }; v.currentTime = src; setTimeout(function(){ if(!d){ d = true; ok(); } }, 2000); }); last = src; }
+        PEEngine.frame(ctx, env, t, v, v.videoWidth, v.videoHeight);
+        var fr = new VideoFrame(cv, {timestamp: Math.round(t * 1e6)}); enc.encode(fr, {keyFrame: i % 60 === 0}); fr.close();
+        while(enc.encodeQueueSize > 8) await new Promise(function(ok){ setTimeout(ok, 5); });
+        if(i % 60 === 59) say(P("Frame ","Cuadro ") + (i + 1) + "/" + N + " · " + ((performance.now() - t0) / 1000).toFixed(0) + " s");
+      }
+      await enc.flush(); enc.close();
+      R.total_s = +((performance.now() - t0) / 1000).toFixed(1); R.speed = +(E.length / R.total_s).toFixed(2); R.encode_error = encErr; R.frames = N;
+      say(P("Made ","Hecho: ") + E.length.toFixed(1) + P(" s of video in "," s de video en ") + R.total_s + " s. " + P("Saving…","Guardando…"));
+      var r = await fetch("/api/enginetest?mode=export&video=" + encodeURIComponent(mine.video) + "&report=" + encodeURIComponent(JSON.stringify(R)), {method: "POST", headers: {"X-PE-Upload": "1"}, body: new Blob(chunks)}).then(function(x){ return x.json(); });
+      say(r && r.saved ? P("Saved in Movies as ","Guardado en Películas como ") + String(r.saved).split("/").pop() + P(". Compare it with your normal export.",". Compáralo con tu exportación normal.") : P("Could not save.","No se pudo guardar."));
+    }catch(e){
+      R.error = String(e && e.message || e); say("Error: " + R.error);
+      try{ await fetch("/api/enginetest?report=" + encodeURIComponent(JSON.stringify(R)), {method: "POST", headers: {"X-PE-Upload": "1"}, body: new Blob([])}); }catch(x){}
+    }
+  })();
+}
 /* ENGINE TEST (option 3, step 1): can this phone's browser draw the video with effects and save it fast enough?
    It draws 10 s of the preview video with a zoom and a text, encodes it on the phone, and sends the timings here. */
 function engineTest(){
@@ -4975,6 +5029,7 @@ $("ed").onclick = function(e){
   else if(what === "more") menu($("emenu").hidden);
   else if(what === "recent"){ menu(false); recentSheet(); }
   else if(what === "enginetest"){ menu(false); engineTest(); }
+  else if(what === "engineexport"){ menu(false); engineExport(); }
   else if(what === "hooks"){ menu(false); hooksSheet(); }
   else if(what === "myfx"){ menu(false); effectsSheet(); }
   else if(what === "soon") toast(L().soon);

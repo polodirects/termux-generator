@@ -52,3 +52,5 @@ jobs.py
 livejob.py review/livejob.py
 outfmt.py
 textpop.py
+engine.js review/engine.js
+engine_model.py

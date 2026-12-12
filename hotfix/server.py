@@ -1194,6 +1194,24 @@ def direct_steps(video, work):
     return (steps, out) if changed else None
 
 
+def engine_model(video, work):
+    """The one engine's model for this video: its effects (engine_model.py), the recording to draw from, and its frame."""
+    old = read_json(os.path.join(work, "render.json"), {})
+    steps = old.get("steps") if isinstance(old, dict) else None
+    build = next((x for x in steps or [] if isinstance(x, list) and len(x) > 3 and os.path.basename(str(x[0])) == "build.py"), None)
+    src = str(build[2]) if build and os.path.isfile(str(build[2])) else editor.source_of(video)
+    land = any("landscape" in [str(a) for a in st] for st in (steps or []) if isinstance(st, list)) if build else bool(src) and wide_video(src)
+    try:
+        r = subprocess.run([manual.TOOLPY, "-I", os.path.join(manual.KIT, "engine_model.py"), work] + (["landscape"] if land else []),
+                           capture_output=True, text=True, timeout=120)
+        model = json.loads(r.stdout.strip().splitlines()[-1])
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError) as e:
+        print("engine model:", type(e).__name__, e)
+        return {"ok": False, "why": "model"}
+    model.update(ok=True, source=src, source_url=("/api/broll/file?video=%s&path=%s" % (urllib.parse.quote(video), urllib.parse.quote(src))) if src else None)
+    return model
+
+
 TEXTPOP_LOCK = threading.Lock()
 
 
@@ -1648,7 +1666,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def send_file(self, path, no_store=False):
-        if path.startswith(HERE + os.sep) and path.endswith((".html", ".webmanifest", "sw.js", "box.js", "live.js")):
+        if path.startswith(HERE + os.sep) and path.endswith((".html", ".webmanifest", "sw.js", "box.js", "live.js", "engine.js")):
             return self.send_page(path, no_store)
         try:
             size = os.path.getsize(path)
@@ -1875,6 +1893,23 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/live.js":
             return self.send_file(os.path.join(HERE, "live.js"), no_store=True)
+
+        if path == "/engine.js":                            # the one engine: preview and export draw with it
+            return self.send_file(os.path.join(HERE, "engine.js"), no_store=True)
+
+        if path == "/api/engine/model":                     # the timeline's effects with the export's own numbers
+            video = (q.get("video") or [""])[0]
+            work = editor.workdir(video) if SAFE_NAME.match(video) else None
+            if not work or not os.path.isdir(work):
+                return self.send_json({"ok": False}, 404)
+            return self.send_json(engine_model(video, work))
+
+        if path == "/api/engine/png":                       # a text picture the model made
+            video, name = (q.get("video") or [""])[0], (q.get("name") or [""])[0]
+            work = editor.workdir(video) if SAFE_NAME.match(video) else None
+            if not work or not re.match(r"^eng_[0-9a-f]{16}_\d+x\d+\.png$", name) or not os.path.isfile(os.path.join(work, "pops", name)):
+                return self.send_json({"error": "not found"}, 404)
+            return self.send_file(os.path.join(work, "pops", name))
 
         if path.startswith("/pfont/"):                       # the font the render uses, for the live preview
             parts = path[len("/pfont/"):].split("/")
@@ -2199,9 +2234,20 @@ class Handler(BaseHTTPRequestHandler):
                                     "-of", "json", mp4], capture_output=True, text=True, timeout=60).stdout
         except (OSError, subprocess.SubprocessError) as e:
             probe = str(e)
+        video = (q.get("video") or [""])[0]
+        if (q.get("mode") or [""])[0] == "export" and SAFE_NAME.match(video):
+            last = vo_base(video)
+            out = os.path.join(config.MOVIES, video + "_engine.mp4")
+            cmd = ["ffmpeg", "-v", "error", "-y", "-i", mp4] + (["-i", last["path"], "-map", "0:v:0", "-map", "1:a:0?", "-c:a", "copy", "-shortest"] if last else []) + ["-c:v", "copy", "-movflags", "+faststart", out]
+            try:
+                subprocess.run(cmd, capture_output=True, timeout=300)
+                report["saved"] = out if os.path.isfile(out) else None
+                report["sound_from"] = last["path"] if last else None
+            except (OSError, subprocess.SubprocessError) as e:
+                report["saved"] = "failed: %s" % e
         report.update(bytes=n, probe=probe, at=time.strftime("%Y-%m-%d %H:%M:%S"))
         write_json(os.path.join(DATA, "enginetest.json"), report)
-        self.send_json({"ok": True, "probe": probe})
+        self.send_json({"ok": True, "probe": probe, "saved": report.get("saved")})
 
     def do_POST(self):
         if urllib.parse.urlparse(self.path).path == "/api/enginetest":

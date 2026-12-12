@@ -3741,9 +3741,9 @@ function addSheet(){
   bar.innerHTML = '<div style="display: flex; align-items: center; gap: 10px; padding: 0 4px 8px;"><div style="flex: 1; font: 700 15px Inter, sans-serif;">' + P("Add at ","Agregar en ") + clock(mine.t) + '</div>'
     + '<button id="addclose" aria-label="' + L().close + '" style="width: 40px; height: 40px; border: 0; border-radius: 999px; background: #26292C; color: #F2F3F5;">' + svg(18, '<path d="M6 6l12 12M18 6L6 18"></path>', ' style="stroke-width:2.2"') + '</button></div>'
     + ADD_ITEMS.map(function(a){
-      return '<button data-add="' + a.k + '" style="width: 100%; display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 8px 10px; border: 0; border-radius: 14px; background: transparent; color: #F2F3F5; text-align: left;">'
+      return '<button data-add="' + a.k + '" style="width: 100%; display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 8px 10px; border: 0; border-radius: 14px; background: transparent; color: #F2F3F5; text-align: left;">'
         + '<span style="flex: 0 0 42px; height: 42px; border-radius: 12px; background: #1A1D1F; border: 1px solid #262A2D; display: flex; align-items: center; justify-content: center; color: #7AD9B6;">' + svg(22, a.icon) + '</span>'
-        + '<span style="flex: 1; min-width: 0;"><span style="display: block; font: 700 15px Inter, sans-serif;">' + P(a.en, a.es) + '</span><span style="display: block; font: 500 12px Inter, sans-serif; color: #8E9196; margin-top: 2px;">' + P(a.sub[0], a.sub[1]) + '</span></span></button>';
+        + '<span style="flex: 1; min-width: 0;"><span style="display: block; font: 700 15px Inter, sans-serif;">' + P(a.en, a.es) + '</span></span></button>';
     }).join("");
   document.body.appendChild(bar);
   $("addclose").onclick = function(){ bar.remove(); };

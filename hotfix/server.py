@@ -783,6 +783,10 @@ def ask_ai(body):
     if asklog.cancelled(rid):
         return {"ok": True, "cancelled": True}
     asked = askchat.add(video, "me", text, **more)          # shown at once; taken back if it never arrives
+    try:                                                    # glowing marks right away, where the words say things will land
+        __import__("pending").guess(video, text, body.get("t") or 0, es)
+    except Exception as e:
+        print("pending guess:", e)
     begin_request(video, asked)
     asklog.put(video, rid, text=text, msg=asked, state="sent", es=es)
     how = "" if body.get("about") and not str(body["about"]).startswith("step:") else " [responde con talk.py reply, en una línea corta]" if es else " [answer with talk.py reply, one short line]"
@@ -794,6 +798,11 @@ def ask_ai(body):
             else " [whatever is missing for this (font, layout, animation, effect, setting), build it in this same request as EFFECTS.md says; never say it is missing]")
     how += " [si no cambias nada, di por qué en una frase con talk.py reply]" if es else " [if you change nothing, say why in one sentence with talk.py reply]"
     done = tell(video, ("Preguntar a la IA sobre %s: %s%s%s" if es else "Ask AI about %s: %s%s%s") % (video, text, note, how))
+    if not done["ok"] or asklog.cancelled(rid):
+        try:
+            __import__("pending").drop_auto(video)
+        except Exception:
+            pass
     if not done["ok"]:
         askchat.drop(video, asked)
         asklog.failed(video, rid, done.get("why"), es)

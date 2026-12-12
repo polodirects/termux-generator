@@ -3861,6 +3861,7 @@ function approxTag(x){      /* not drawn like the export: either this effect, or
 function pendingBlocks(all){
   var marks = (window.PE_PENDING || {})[ED && ED.video] || [];
   return marks.filter(function(m){
+    if(m.auto) return true;                            /* the app's instant guess: stays until the AI's own mark or the end */
     if(m.layer === "captions"){                        /* captions landed: any caption inside its stretch */
       var dd = ED.data || {}, EE = dd.edit, cs = EE ? (ED.orig ? [] : EE.captions || []) : dd.captions || [];
       return !cs.some(function(c){ return c.end > m.a && c.start < m.b; });
@@ -4180,6 +4181,7 @@ function barSend(text, again){
   deliver("/api/say", {rid:rid, video:mine.video, text:text, lang:lang, about:about ? about.ref : null, label:about ? about.label : null, t:mine.t, pictures:pics.length ? pics : undefined}, function(){}, over).then(function(r){
     if(over()) return;
     if(!r.ok){ failed(r.why); if(r.why === "gone") loadEditor(); return; }
+    if(window.PE_POLL) window.PE_POLL();
     mine.chatNote = "";
     if(!r.instant){ s.state = "thinking"; s.kind = r.kind; drawBar(); return loadChat(function(){ mine.sending = false; mine.unsent = null; drawBar(); }); }
     return api("/api/editor?video=" + encodeURIComponent(mine.video)).then(function(d){
@@ -4874,6 +4876,7 @@ if(demo === "render" || demo === "done"){
       st.on = !!d.running; st.d = d; draw();
     }).catch(function(){});
   }
+  window.PE_POLL = poll;                                        /* the prompt bar calls it right after sending: marks show at once */
   setInterval(poll, 2000); setInterval(function(){ if(st.d && st.d.running){ st.d.now += 1; draw(); } }, 1000);
   document.addEventListener("visibilitychange", poll); setTimeout(poll, 800);
 })();

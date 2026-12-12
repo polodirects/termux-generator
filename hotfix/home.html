@@ -2636,6 +2636,7 @@ document.addEventListener("focusout", function(){ setTimeout(viewChanged, 60); s
 var TOOLBAR = [
   {e:"play",    id:"eplay",  en:"Play",    es:"Ver",     icon:""},
   {e:"addsheet",id:"eadd",   en:"Add",     es:"Agregar", icon:'<rect x="3" y="3" width="18" height="18" rx="5"></rect><path d="M12 8v8M8 12h8"></path>'},
+  {e:"shortcuts",id:"eshort", en:"Shortcuts",es:"Atajos",  icon:'<path d="M13 3L5 13h6l-1 8 8-10h-6z"></path>'},
   {e:"split",   id:"esplit", en:"Split",   es:"Dividir", dim:true, icon:'<circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="18" r="3"></circle><path d="M8 16L18 4M16 16L6 4"></path>'},
   {e:"tdelete", id:"edel",   en:"Delete",  es:"Borrar",  dim:true, icon:'<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"></path>'},
   {e:"zoom",    id:"ezoom",  en:"Zoom",    es:"Zoom",    icon:'<circle cx="10.5" cy="10.5" r="6.5"></circle><path d="M15.5 15.5L21 21M10.5 7.5v6M7.5 10.5h6"></path>'},
@@ -3721,6 +3722,44 @@ function eRecNativeStop(){
 }
 function eRecStop(){ if(EREC && EREC.native && EREC.state === "rec") return eRecNativeStop();
  var r = EREC; if(!r || !r.mr) return; try{ if(r.mr.state !== "inactive") r.mr.stop(); }catch(e){} }
+/* THE SHORTCUTS SHEET: groups of one-tap tools. To change it later: add, remove or move a line.
+   run: what the tap does (leave it out and the tile says "Coming soon"). */
+var SHORTCUTS = [
+  {group:["Speed","Velocidad"], k:"speedup", en:"Speed up", es:"Acelerar", icon:'<path d="M4 6l8 6-8 6zM12 6l8 6-8 6z"></path>'}
+];
+function shortcutSheet(){
+  var mine = ED;
+  if(demo) return toast(L().demo);
+  if(!mine || !mine.data) return;
+  pause();
+  var old = $("shortbar"); if(old){ old.remove(); return; }
+  var bar = document.createElement("div"); bar.id = "shortbar";
+  bar.style.cssText = "position: fixed; left: 0; right: 0; bottom: 0; z-index: 55; background: #121416; border-top: 1px solid #2B3034; border-radius: 18px 18px 0 0; padding: 10px 14px calc(16px + env(safe-area-inset-bottom)); font-family: Inter, sans-serif; color: #F2F3F5;";
+  var picked = edited() && mine.piece != null ? P("Clip " + (mine.piece + 1) + " picked","Parte " + (mine.piece + 1) + " elegida") : P("At ","En ") + clock(mine.t);
+  var h = '<div style="width: 40px; height: 4px; border-radius: 4px; background: #3A3F43; margin: 0 auto 10px;"></div>'
+    + '<div style="display: flex; align-items: center; gap: 10px;"><div style="flex: 1; font: 700 15px Inter, sans-serif;">' + P("Shortcuts","Atajos") + '</div>'
+    + '<div style="font: 500 12px Inter, sans-serif; color: #7E838A;">' + esc(picked) + '</div>'
+    + '<button id="shortclose" aria-label="' + L().close + '" style="width: 40px; height: 40px; border: 0; border-radius: 999px; background: #26292C; color: #F2F3F5;">' + svg(18, '<path d="M6 6l12 12M18 6L6 18"></path>', ' style="stroke-width:2.2"') + '</button></div>';
+  var groups = [];
+  SHORTCUTS.forEach(function(x){ var g = P(x.group[0], x.group[1]); if(groups.indexOf(g) < 0) groups.push(g); });
+  groups.forEach(function(g){
+    h += '<div style="font: 500 12px Inter, sans-serif; color: #7E838A; margin: 12px 0 6px;">' + esc(g) + '</div><div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;">';
+    SHORTCUTS.filter(function(x){ return P(x.group[0], x.group[1]) === g; }).forEach(function(x){
+      h += '<button data-sc="' + x.k + '" style="min-height: 74px; border-radius: 12px; border: 1px solid #262A2D; background: #1A1D1F; color: #E6E7EA; font: 500 11px/1.25 Inter, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 6px 2px;">'
+        + '<span style="color: #7AD9B6; display: flex;">' + svg(20, x.icon) + '</span>' + esc(P(x.en, x.es)) + '</button>';
+    });
+    h += '</div>';
+  });
+  bar.innerHTML = h;
+  document.body.appendChild(bar);
+  $("shortclose").onclick = function(){ bar.remove(); };
+  Array.prototype.forEach.call(bar.querySelectorAll("[data-sc]"), function(b){
+    b.onclick = function(){
+      var x = SHORTCUTS.filter(function(y){ return y.k === b.getAttribute("data-sc"); })[0];
+      if(x && x.run){ bar.remove(); x.run(); } else toast(P("Coming soon","Muy pronto"));
+    };
+  });
+}
 /* THE ADD BUTTON: what it offers, in order. To change it later: reorder, remove or add a line. */
 var ADD_ITEMS = [
   {k:"text",    en:"Text",            es:"Texto",            sub:["Words on the video, from the line","Palabras en el video, desde la línea"], icon:'<path d="M5 6V4h14v2M12 4v16M9 20h6"></path>'},
@@ -4756,6 +4795,7 @@ $("ed").onclick = function(e){
   else if(what === "volume"){ volumeSheet(); }
   else if(what === "zoom"){ zoomSheet(); }
   else if(what === "addsheet"){ addSheet(); }
+  else if(what === "shortcuts"){ shortcutSheet(); }
   else if(what === "votake"){ if(Date.now() - (ED.voDragged || 0) < 500) return; pause(); var vid = Number(t.getAttribute("data-id")); ED.voSel = ED.voSel === vid ? null : vid; ED.piece = ED.cap = ED.sel = null; update(); }
   else if(what === "unselect"){ if(ED.moving) ED.moving = false; else ED.sel = ED.ref = null; ED.piece = ED.cap = ED.mark = null; ED.voSel = null; update(); }
   else if(what.indexOf("vt:") === 0){ voTool(what.slice(3)); }

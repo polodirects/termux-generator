@@ -1194,13 +1194,19 @@ def direct_steps(video, work):
     return (steps, out) if changed else None
 
 
-def engine_model(video, work):
-    """The one engine's model for this video: its effects (engine_model.py), the recording to draw from, and its frame."""
+def engine_source(video, work):
+    """(the recording this video is made from, is it landscape) for the one engine."""
     old = read_json(os.path.join(work, "render.json"), {})
     steps = old.get("steps") if isinstance(old, dict) else None
     build = next((x for x in steps or [] if isinstance(x, list) and len(x) > 3 and os.path.basename(str(x[0])) == "build.py"), None)
     src = str(build[2]) if build and os.path.isfile(str(build[2])) else editor.source_of(video)
     land = any("landscape" in [str(a) for a in st] for st in (steps or []) if isinstance(st, list)) if build else bool(src) and wide_video(src)
+    return src, land
+
+
+def engine_model(video, work):
+    """The one engine's model for this video: its effects (engine_model.py), the recording to draw from, and its frame."""
+    src, land = engine_source(video, work)
     try:
         r = subprocess.run([manual.TOOLPY, "-I", os.path.join(manual.KIT, "engine_model.py"), work] + (["landscape"] if land else []),
                            capture_output=True, text=True, timeout=120)
@@ -1208,7 +1214,7 @@ def engine_model(video, work):
     except (OSError, ValueError, IndexError, subprocess.SubprocessError) as e:
         print("engine model:", type(e).__name__, e)
         return {"ok": False, "why": "model"}
-    model.update(ok=True, source=src, source_url=("/api/broll/file?video=%s&path=%s" % (urllib.parse.quote(video), urllib.parse.quote(src))) if src else None)
+    model.update(ok=True, source=src, source_url=("/api/engine/source?video=%s" % urllib.parse.quote(video)) if src else None)
     return model
 
 
@@ -1903,6 +1909,14 @@ class Handler(BaseHTTPRequestHandler):
             if not work or not os.path.isdir(work):
                 return self.send_json({"ok": False}, 404)
             return self.send_json(engine_model(video, work))
+
+        if path == "/api/engine/source":                    # the recording itself, for the one engine to draw from
+            video = (q.get("video") or [""])[0]
+            work = editor.workdir(video) if SAFE_NAME.match(video) else None
+            src = engine_source(video, work)[0] if work and os.path.isdir(work) else None
+            if not src or not os.path.isfile(src):
+                return self.send_json({"error": "not found"}, 404)
+            return self.send_file(src)
 
         if path == "/api/engine/png":                       # a text picture the model made
             video, name = (q.get("video") or [""])[0], (q.get("name") or [""])[0]

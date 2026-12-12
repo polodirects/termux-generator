@@ -2877,11 +2877,13 @@ function mediaSync(){
       n = document.createElement(b.photo ? "img" : "video"); n.id = id; n.alt = "";
       n.src = "/api/broll/file?video=" + encodeURIComponent(ED.video) + "&path=" + encodeURIComponent(b.file);
       if(!b.photo){ n.muted = true; n.playsInline = true; n.setAttribute("playsinline", ""); }
-      n.className = "pmedia"; n.style.cssText = "position: absolute; z-index: 1; object-fit: contain; pointer-events: none;";
+      n.className = "pmedia"; n.style.cssText = "position: absolute; z-index: 1; object-fit: " + (b.cover ? "cover" : "contain") + "; pointer-events: none;";
     }
     if(n.parentNode !== pb) pb.appendChild(n);
     var p = b.place, w = Math.min(1, p[2]), h = Math.min(1, p[3]);
-    n.style.width = (w * 100) + "%"; n.style.height = (h * 100) + "%"; n.style.left = ((p[0] - w / 2) * 100) + "%"; n.style.top = ((p[1] - h / 2) * 100) + "%";
+    var sl = 0, SL = 0.25;                                     /* slides in from the left and out to the right, like the export */
+    if(b.slide){ var into = (ED.t - b.start) / SL, outof = (b.end - ED.t) / SL; if(into < 1) sl = -(1 - (1 - Math.pow(1 - Math.max(0, into), 2))) * (p[0] + w / 2); else if(outof < 1) sl = Math.pow(1 - Math.max(0, outof), 2) * (1 - p[0] + w / 2); }
+    n.style.width = (w * 100) + "%"; n.style.height = (h * 100) + "%"; n.style.left = ((p[0] - w / 2 + sl) * 100) + "%"; n.style.top = ((p[1] - h / 2) * 100) + "%";
     if(!b.photo){ var want = ED.t - b.start; if(playing()){ if(n.paused){ try{ n.currentTime = want; }catch(x){} var r = n.play(); if(r && r.catch) r.catch(function(){}); } } else { if(!n.paused) n.pause(); if(Math.abs(n.currentTime - want) > 0.2){ try{ n.currentTime = want; }catch(x){} } } }
   });
   [].forEach.call(pb.querySelectorAll(".pmedia"), function(n){ if(!keep[n.id]){ if(n.pause) n.pause(); n.remove(); } });
@@ -2960,7 +2962,9 @@ function effects(){
   v.style.filter = !drawn && has(["gray"]) ? "grayscale(1)" : ""; var zoomed = now.filter(function(b){ return ["punch","sharpzoom","redzoom"].indexOf(b.fx) >= 0; })[0]; v.style.transform = zoomed && !drawn ? "scale(" + (1 + 0.18 * (zoomed.strength || 1)) + ")" : "";
   var part = showPart(box, v, t);
   if(over) over.style.visibility = part ? "hidden" : "";
-  var title = now.filter(function(b){ return b.layer === "text" && skip.indexOf(b.fx) < 0 && b.fx !== "styled"; }).map(function(b){ return b.label; }).join(" ");
+  var pops = now.filter(function(b){ return b.layer === "text" && (b.fx === "text" || b.fx === "slam") && b.ref && b.ref.indexOf("gags:") === 0; });
+  popSync(box, pops, t);
+  var title = now.filter(function(b){ return b.layer === "text" && skip.indexOf(b.fx) < 0 && b.fx !== "styled" && pops.indexOf(b) < 0; }).map(function(b){ return b.label; }).join(" ");
   ["ecap", "ecapbox"].forEach(function(id){ var c = $(id); if(c) c.style.display = "none"; });
   if(window.PELive && E && !part){
     if(!drawn) PELive.simple(v, box, E, t, ED.video);
@@ -2971,6 +2975,30 @@ function effects(){
   if(over.getAttribute("data-k") === key) return;
   over.setAttribute("data-k", key); over.textContent = "";
   if(title) over.appendChild(el("div", "position: absolute; top: 24%; left: 8px; right: 8px; font-size: " + Math.round(20 * grow) + "px;", title));
+}
+/* text pops in the preview: the very picture the export draws (asked once per text, kept), popping in and out like it */
+var POPS = {};
+function popSync(box, pops, t){
+  var keep = {};
+  pops.forEach(function(b){
+    var key = ED.video + "|" + b.ref + "|" + b.label, id = "pop_" + b.ref.replace(/[^a-z0-9]/gi, "_"); keep[id] = 1;
+    var m = POPS[key];
+    if(!m){ POPS[key] = m = {wait: true}; api("/api/textpop?video=" + encodeURIComponent(ED.video) + "&ref=" + encodeURIComponent(b.ref)).then(function(r){ POPS[key] = r && r.ok ? r : {bad: true}; if(ED) effects(); }).catch(function(){ POPS[key] = {bad: true}; }); }
+    var n = $(id);
+    if(!m.ok){ if(n) n.remove(); return; }
+    if(!n || n.getAttribute("data-k") !== m.key){
+      if(n) n.remove();
+      n = document.createElement("img"); n.id = id; n.alt = ""; n.className = "ppop"; n.setAttribute("data-k", m.key);
+      n.src = "/api/textpop?png=1&video=" + encodeURIComponent(ED.video) + "&ref=" + encodeURIComponent(b.ref);
+      n.style.cssText = "position: absolute; z-index: 2; pointer-events: none; transform-origin: 50% 50%;";
+      box.appendChild(n);
+    }
+    var IN = 0.25, sc = 1, a = t - b.start, z = b.end - t;
+    if(b.fx !== "slam"){ var pr = Math.min(1, a / IN, Math.max(0, z / IN)); sc = 0.5 + 0.5 * (1 - Math.pow(1 - pr, 3)); }
+    n.style.width = (m.w * 100) + "%"; n.style.left = ((1 - m.w) / 2 * 100) + "%"; n.style.top = ((m.y - m.h / 2) * 100) + "%";
+    n.style.transform = "scale(" + sc.toFixed(3) + ")";
+  });
+  [].forEach.call(box.querySelectorAll(".ppop"), function(n){ if(!keep[n.id]) n.remove(); });
 }
 function place(){ var s = $("tline"); ED.auto = Math.round(ED.t * PPS); s.scrollLeft = ED.auto; ED.auto = s.scrollLeft; clockLine(); }
 function clockLine(){

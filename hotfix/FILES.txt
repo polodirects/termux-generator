@@ -51,3 +51,4 @@ pending.py review/pending.py
 jobs.py
 livejob.py review/livejob.py
 outfmt.py
+textpop.py

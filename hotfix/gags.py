@@ -736,8 +736,9 @@ def slam_scale(t):
     return 1.0
 
 
-def text_pop_frames(g, k, tmp):
-    """Pre-render a text pop or slam as full-frame RGBA PNGs."""
+def text_pop_word(g):
+    """The finished word picture of a text pop or slam (shadow included), and its centre height (0-1 of the frame).
+    The app's preview shows this same picture, so it looks the way the export draws it."""
     from PIL import Image, ImageDraw, ImageFilter, ImageFont
     slam = g["type"] == "slam"
     stacked = (not slam) and g.get("stack", POP["stacked"])
@@ -783,6 +784,14 @@ def text_pop_frames(g, k, tmp):
     sh = Image.new("RGBA", base.size, (0, 0, 0, 0)); sh.putalpha(base.getchannel("A").point(lambda v: v * SHD["alpha"] // 255))
     sh = sh.filter(ImageFilter.GaussianBlur(SHD["blur"]))
     word = Image.new("RGBA", base.size, (0, 0, 0, 0)); word.alpha_composite(sh, tuple(SHD["offset"])); word.alpha_composite(base)
+    return word, (SLAM_Y if slam else (g.get("y", POP["stacked_y"]) if stacked else g.get("y", POP_Y)))
+
+
+def text_pop_frames(g, k, tmp):
+    """Pre-render a text pop or slam as full-frame RGBA PNGs."""
+    from PIL import Image
+    slam = g["type"] == "slam"
+    word, y = text_pop_word(g)
     d = os.path.join(tmp, f"pop{k}"); os.makedirs(d)
     n = max(1, round(g["dur"] * FPS))
     for i in range(n):
@@ -796,7 +805,7 @@ def text_pop_frames(g, k, tmp):
             sc = POP["start_scale"] + (1 - POP["start_scale"]) * e
         im = word.resize((max(1, round(word.width * sc)), max(1, round(word.height * sc))), Image.LANCZOS)
         frame = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        frame.alpha_composite(im, ((W - im.width) // 2, round(((SLAM_Y if slam else (g.get("y", POP["stacked_y"]) if stacked else g.get("y", POP_Y)))) * H - im.height / 2)))
+        frame.alpha_composite(im, ((W - im.width) // 2, round(y * H - im.height / 2)))
         frame.save(os.path.join(d, f"{i:04d}.png"))
     return os.path.join(d, "%04d.png")
 

@@ -142,10 +142,15 @@ def blocks(data, freezes, speeds):
                 ar = broll.aspect(str(g["file"]))
             except Exception:
                 ar = 0.5625
-            mw, mh = float(g.get("maxw") or 1080), float(g.get("maxh") or 1920)
-            w = min(mw, mh * ar)
-            out[-1].update(file=str(g["file"]), ar=ar, photo=str(g["file"]).lower().endswith((".jpg", ".jpeg", ".png", ".webp")),
-                           place=[float(g.get("cx", 0.5)), float(g.get("cy", 0.5)), w / 1080.0, (w / ar) / 1920.0])
+            FW, FH, GW, GH = media_frame()
+            photo = str(g["file"]).lower().endswith((".jpg", ".jpeg", ".png", ".webp"))
+            if g.get("full"):                                  # the export fills the screen and crops the rest
+                out[-1].update(file=str(g["file"]), ar=ar, photo=photo, cover=True, place=[0.5, 0.5, 1.0, 1.0])
+            else:                                              # the export's own size caps, its own centre
+                mw, mh = float(g.get("maxw") or GW), float(g.get("maxh") or GH)
+                w = min(mw, mh * ar, FW)
+                out[-1].update(file=str(g["file"]), ar=ar, photo=photo, slide=bool(g.get("slide")),
+                               place=[float(g.get("cx", 0.5)), float(g.get("cy", 0.5)), w / FW, (w / ar) / FH])
         elif kind == "broll":
             add("photo", kind, "B-roll", at, end, ref=ref)
             try:
@@ -192,6 +197,19 @@ def blocks(data, freezes, speeds):
     for n, c in enumerate(data.get("cues") or []):
         add("sound", "sound", word(c[1]), c[0], length=1.0, ref=("cues", n, c[0]))
     return sorted(out, key=lambda b: b["start"])
+
+
+def media_frame():
+    """The export's frame size and its picture size caps (style.json "media"), for placing pictures in the preview."""
+    land = os.environ.get("PD_SIZE", "").lower() in ("1920x1080", "landscape")
+    try:
+        import kit
+        st = kit.STYLE.get("gags") or {}
+        med = dict(st.get("media") or {}, **(((st.get("landscape") or {}).get("media") or {}) if land else {}))
+    except Exception:
+        med = {}
+    FW, FH = (1920, 1080) if land else (1080, 1920)
+    return FW, FH, float(med.get("max_width") or FW), float(med.get("max_height") or FH)
 
 
 def placed(caps, drawn):

@@ -1194,6 +1194,44 @@ def direct_steps(video, work):
     return (steps, out) if changed else None
 
 
+TEXTPOP_LOCK = threading.Lock()
+
+
+def text_pop(work, video, ref):
+    """{png, y, w, h} of one text pop or slam of gags.json (ref "gags:<i>:<at>"), drawn by textpop.py (the export's own
+    drawing) and kept in work/<video>/pops/. None when it is not a text pop."""
+    try:
+        i = int(ref.split(":")[1])
+        g = (manual.jobs.read(editor.edit.HAND.files(work)["gags"]) or [])[i]
+    except (IndexError, ValueError, TypeError, KeyError):
+        return None
+    if not isinstance(g, dict) or g.get("type", "text" if "text" in g and "file" not in g else "media") not in ("text", "slam") or g.get("look"):
+        return None
+    old = read_json(os.path.join(work, "render.json"), {})
+    land = any("landscape" in [str(a) for a in st] for st in (old.get("steps") or []) if isinstance(st, list)) if isinstance(old, dict) else False
+    if not old:
+        src = editor.source_of(video)
+        land = bool(src) and wide_video(src)
+    keep = {k: g[k] for k in ("type", "text", "size", "color", "stack", "y") if k in g}
+    style = os.path.join(manual.KIT, "style.json")
+    stamp = "%s|%s|%s" % (json.dumps(keep, sort_keys=True), land, os.path.getmtime(style) if os.path.isfile(style) else 0)
+    key = __import__("hashlib").sha1(stamp.encode("utf-8")).hexdigest()[:16]
+    d = os.path.join(work, "pops")
+    png, meta = os.path.join(d, key + ".png"), os.path.join(d, key + ".json")
+    with TEXTPOP_LOCK:
+        if not (os.path.isfile(png) and os.path.isfile(meta)):
+            os.makedirs(d, exist_ok=True)
+            try:
+                r = subprocess.run([manual.TOOLPY, "-I", os.path.join(manual.KIT, "textpop.py"), json.dumps(keep), png] + (["landscape"] if land else []),
+                                   capture_output=True, text=True, timeout=60)
+                write_json(meta, json.loads(r.stdout.strip().splitlines()[-1]))
+            except (OSError, ValueError, IndexError, subprocess.SubprocessError) as e:
+                print("textpop:", type(e).__name__, e)
+                return None
+    m = read_json(meta, {})
+    return dict(m, png=png, key=key) if os.path.isfile(png) else None
+
+
 def wide_video(path):
     """True when the recording plays wider than tall (its turn on the phone counted)."""
     try:
@@ -1886,6 +1924,16 @@ class Handler(BaseHTTPRequestHandler):
             if onboard.APP:                                  # a clip is being picked: get the editor ready meanwhile
                 threading.Thread(target=chat.warm, daemon=True).start()
             return self.send_json(pick.listing())
+
+        if path == "/api/textpop":                          # a text pop drawn by the export's own code, for the preview
+            video, ref = (q.get("video") or [""])[0], (q.get("ref") or [""])[0]
+            work = editor.workdir(video) if SAFE_NAME.match(video) else None
+            if not work or not os.path.isdir(work):
+                return self.send_json({"ok": False}, 404)
+            got = text_pop(work, video, ref)
+            if (q.get("png") or [""])[0] and got:
+                return self.send_file(got["png"])
+            return self.send_json(dict({k: v for k, v in got.items() if k != "png"}, ok=True) if got else {"ok": False})
 
         if path == "/api/broll/thumb":                      # a small picture of any photo or video on the phone, for the picker
             import broll

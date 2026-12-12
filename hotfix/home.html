@@ -4710,12 +4710,98 @@ function chatFailed(why){
 }
 function planMark(){ var p = ED.data.plan; return ED.video + "|" + JSON.stringify([p.version, (p.steps || []).map(function(s){ return s.text; })]); }
 function alreadySent(){ try{ return sessionStorage.getItem("pd-sent") === planMark(); }catch(e){ return false; } }
-function sendExport(){
+/* THE EXPORT SCREEN'S SETTINGS: every choice, the phone levels and their advice live here. To change it later: edit this list.
+   v: the value sent to the engine. "auto" = the engine's own quality, no extra step. */
+var EXPORT_SET = {
+  res:  [{v:480, label:"480p", hint:["Small file, quick to send","Archivo chico, rápido de enviar"]},
+         {v:720, label:"720p", hint:["Good for most phones","Bien para la mayoría de teléfonos"]},
+         {v:1080, label:"1080p", hint:["Sharp, for TikTok and Reels","Nítido, para TikTok y Reels"]}],
+  fps:  [{v:24, label:"24", hint:["Film look","Estilo cine"]},
+         {v:25, label:"25", hint:["TV look","Estilo TV"]},
+         {v:30, label:"30", hint:["Smooth, the usual","Fluido, lo normal"]}],
+  mbps: [{v:"auto", label:"Auto", hint:["Best size for the quality","El mejor tamaño para la calidad"]},
+         {v:5, label:"5", hint:["Smaller file","Archivo más chico"]},
+         {v:8, label:"8", hint:["Good quality","Buena calidad"]},
+         {v:12, label:"12", hint:["Better image","Mejor imagen"]},
+         {v:16, label:"16", hint:["High quality, bigger file","Alta calidad, archivo grande"]},
+         {v:20, label:"20", hint:["Highest, biggest file","Lo más alto, archivo muy grande"]}],
+  start: {res:1080, fps:30, mbps:"auto"},
+  autoMbps: 8,                                   /* a guess, only for the size shown when Auto is picked */
+  /* phone levels, weakest first: the first one whose limits the phone is under. best = what it handles well. */
+  levels: [{name:["Basic phone","Teléfono básico"], ramBelow:3, coresBelow:6, best:{res:720, fps:30, mbps:5}},
+           {name:["Mid phone","Teléfono medio"], ramBelow:6, coresBelow:99, best:{res:1080, fps:30, mbps:8}},
+           {name:["Strong phone","Teléfono potente"], ramBelow:999, coresBelow:999, best:{res:1080, fps:30, mbps:20}}]
+};
+function exportLevel(dev){
+  var ram = dev.ram_gb || 0, cores = dev.cores || 0;
+  for(var i = 0; i < EXPORT_SET.levels.length; i++){ var l = EXPORT_SET.levels[i]; if(ram && (ram < l.ramBelow || cores < l.coresBelow)) return l; }
+  return EXPORT_SET.levels[ram ? EXPORT_SET.levels.length - 1 : 1];
+}
+function exportSheet(){
+  var mine = ED;
+  if(demo) return toast(L().demo);
+  pause();
+  var old = $("expbar"); if(old){ old.remove(); return; }
+  var pick = {};
+  try{ pick = JSON.parse(localStorage.getItem("pd-export") || "{}") || {}; }catch(x){ pick = {}; }
+  ["res", "fps", "mbps"].forEach(function(k){ if(!EXPORT_SET[k].some(function(o){ return o.v === pick[k]; })) pick[k] = EXPORT_SET.start[k]; });
+  var dur = (mine.data.edit && mine.data.edit.length) || (mine.data.duration) || 0, level = null;
+  var bar = document.createElement("div"); bar.id = "expbar";
+  bar.style.cssText = "position: fixed; left: 0; right: 0; bottom: 0; z-index: 56; background: #121416; border-top: 1px solid #2B3034; border-radius: 18px 18px 0 0; padding: 10px 16px calc(16px + env(safe-area-inset-bottom)); font-family: Inter, sans-serif; color: #F2F3F5; max-height: 92vh; overflow-y: auto; box-sizing: border-box;";
+  function row(k, title){
+    return '<div style="display: flex; justify-content: space-between; align-items: baseline; margin-top: 16px;"><span style="font: 700 14px Inter, sans-serif;">' + title + '</span><span id="exh_' + k + '" style="font: 500 12px Inter, sans-serif; color: #7E838A;"></span></div>'
+      + '<input id="exr_' + k + '" type="range" min="0" max="' + (EXPORT_SET[k].length - 1) + '" step="1" aria-label="' + title + '" style="width: 100%; margin: 12px 0 2px; accent-color: #2FB58A; height: 28px;">'
+      + '<div style="display: flex; justify-content: space-between; font: 500 11px Inter, sans-serif; color: #7E838A;">' + EXPORT_SET[k].map(function(o, i){ return '<span data-exl="' + k + i + '">' + esc(o.label) + '</span>'; }).join("") + '</div>';
+  }
+  bar.innerHTML = '<div style="width: 40px; height: 4px; border-radius: 4px; background: #3A3F43; margin: 0 auto 10px;"></div>'
+    + '<div style="display: flex; align-items: center; gap: 10px;"><div style="flex: 1; font: 700 16px Inter, sans-serif;">' + P("Export","Exportar") + '</div>'
+    + '<button id="expclose" aria-label="' + L().close + '" style="width: 40px; height: 40px; border: 0; border-radius: 999px; background: #26292C; color: #F2F3F5;">' + svg(18, '<path d="M6 6l12 12M18 6L6 18"></path>', ' style="stroke-width:2.2"') + '</button></div>'
+    + '<div id="expphone" style="margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: #0F2A22; border: 1px solid #1E5E49; font: 500 12px/1.45 Inter, sans-serif; color: #BFE9DA;">' + P("Checking your phone…","Revisando tu teléfono…") + '</div>'
+    + row("res", P("Resolution","Resolución")) + row("fps", P("Frame rate","Cuadros por segundo")) + row("mbps", P("Bitrate (Mbps)","Bitrate (Mbps)"))
+    + '<div id="expwarn" hidden style="margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: #2A2312; border: 1px solid #6B5320; font: 500 12px/1.45 Inter, sans-serif; color: #F5D38A;"></div>'
+    + '<div style="display: flex; justify-content: space-between; align-items: center; margin-top: 16px; padding-top: 14px; border-top: 1px solid #23272A; font: 500 13px Inter, sans-serif; color: #8E9196;"><span>' + P("Estimated size","Tamaño aproximado") + '</span><span id="expsize" style="color: #F2F3F5; font-weight: 700;"></span></div>'
+    + '<div style="display: flex; gap: 8px; margin-top: 14px;"><button id="expbest" style="flex: 1; min-height: 50px; border-radius: 14px; border: 1px solid #2E3438; background: #1A1D1F; color: #F2F3F5; font: 600 13px Inter, sans-serif;">' + P("Use the best for my phone","Lo mejor para mi teléfono") + '</button>'
+    + '<button id="expgo" style="flex: 1.2; min-height: 50px; border: 0; border-radius: 14px; background: #2FB58A; color: #04231A; font: 800 15px Inter, sans-serif;">' + P("Export video","Exportar video") + '</button></div>';
+  document.body.appendChild(bar);
+  function idx(k){ for(var i = 0; i < EXPORT_SET[k].length; i++) if(EXPORT_SET[k][i].v === pick[k]) return i; return 0; }
+  function heavier(k, a, b){ var o = EXPORT_SET[k]; function at(v){ for(var i = 0; i < o.length; i++) if(o[i].v === v) return i; return 0; } return k === "mbps" ? (a === "auto" ? 0 : a) > (b === "auto" ? 0 : b) : at(a) > at(b); }
+  function draw(){
+    ["res", "fps", "mbps"].forEach(function(k){
+      var i = idx(k); $("exr_" + k).value = i; $("exh_" + k).textContent = P(EXPORT_SET[k][i].hint[0], EXPORT_SET[k][i].hint[1]);
+      EXPORT_SET[k].forEach(function(o, j){ var l = bar.querySelector('[data-exl="' + k + j + '"]'); if(l){ l.style.color = j === i ? "#7AD9B6" : "#7E838A"; l.style.fontWeight = j === i ? "700" : "500"; } });
+    });
+    var m = pick.mbps === "auto" ? EXPORT_SET.autoMbps * Math.pow(pick.res / 1080, 2) : pick.mbps;   /* Auto shrinks with the picture; a set bitrate does not */
+    var mb = dur ? Math.max(1, Math.round((m + 0.13) * dur / 8)) : 0;
+    $("expsize").textContent = mb ? "≈ " + mb + " MB · " + clock(dur) : "–";
+    var w = $("expwarn"), b = level && level.best;
+    var slow = b && (heavier("res", pick.res, b.res) || heavier("fps", pick.fps, b.fps) || heavier("mbps", pick.mbps, b.mbps));
+    w.hidden = !slow;
+    if(slow) w.textContent = P("This is more than your phone handles well. The export may take a long time or stop. Try ","Esto es más de lo que tu teléfono maneja bien. Puede tardar mucho o detenerse. Prueba ") + b.res + "p · " + b.fps + " fps · " + b.mbps + " Mbps.";
+  }
+  ["res", "fps", "mbps"].forEach(function(k){ $("exr_" + k).oninput = function(){ pick[k] = EXPORT_SET[k][Number(this.value)].v; draw(); }; });
+  $("expclose").onclick = function(){ bar.remove(); };
+  $("expbest").onclick = function(){ if(!level) return; pick.res = level.best.res; pick.fps = level.best.fps; pick.mbps = level.best.mbps; draw(); };
+  $("expgo").onclick = function(){
+    try{ localStorage.setItem("pd-export", JSON.stringify(pick)); }catch(x){}
+    bar.remove();
+    var same = pick.res === EXPORT_SET.start.res && pick.fps === EXPORT_SET.start.fps && pick.mbps === EXPORT_SET.start.mbps;
+    sendExport(same ? null : {res:pick.res, fps:pick.fps, mbps:pick.mbps});
+  };
+  api("/api/device").then(function(dev){
+    if($("expbar") !== bar) return;
+    level = exportLevel(dev || {});
+    var what = [dev.ram_gb ? dev.ram_gb + P(" GB memory"," GB de memoria") : "", dev.cores ? dev.cores + P(" cores"," núcleos") : "", dev.ghz ? dev.ghz + " GHz" : ""].filter(Boolean).join(" · ");
+    $("expphone").innerHTML = '<b style="color: #F2F3F5;">' + esc(P(level.name[0], level.name[1])) + '</b>' + (what ? " · " + esc(what) : "") + '<br>' + esc(P("Best for it: ","Lo mejor para él: ") + level.best.res + "p · " + level.best.fps + " fps · " + level.best.mbps + " Mbps");
+    draw();
+  }).catch(function(){ if($("expbar") === bar) $("expphone").textContent = P("Couldn't check this phone. 1080p · 30 fps · Auto is a safe pick.","No pude revisar este teléfono. 1080p · 30 fps · Auto es una opción segura."); });
+  draw();
+}
+function sendExport(out){
   var mine = ED, d = mine.data;
   if(demo) return toast(L().demo);
   if(mine.sending) return;
   mine.sending = true; $("eov").hidden = true; toast(P("Sending your OK…","Enviando tu OK…"));
-  deliver("/api/export", {video:mine.video, lang:lang}, function(){ if(ED === mine) toast(restartWords()); }).then(function(r){
+  deliver("/api/export", {video:mine.video, lang:lang, out:out || null}, function(){ if(ED === mine) toast(restartWords()); }).then(function(r){
     mine.sending = false; if(ED !== mine) return;
     if(!r.ok) return r.why === "no_start" || r.why === "rendering" ? toast(P("The video didn't start. Try Export again.","El video no empezó. Toca Exportar otra vez.")) : chatFailed(r.why, r.message);
     if(!r.direct) try{ sessionStorage.setItem("pd-sent", planMark()); }catch(e){}
@@ -4811,10 +4897,10 @@ $("ed").onclick = function(e){
   else if(what === "export"){
     if(!ED.data.plan && !ED.data.edit && !(ED.data.manual && !ED.data.plan)) return toast(P("Ask the AI for an edit first, then Export.","Pídele una edición a la IA primero, luego Exportar."));
     var need = blocks(ED.data).filter(function(x){ return x.needs; }).length, again = !demo && alreadySent();
-    if(!need && !again) return sendExport();
+    if(!need && !again) return exportSheet();
     esheet(ehead(P("Export","Exportar")) + '<div style="' + SAY + '">' + (again ? P("You already sent your OK for this plan. Send it again?","Ya mandaste tu OK para este plan. ¿Mandarlo otra vez?") : P(need + (need === 1 ? " thing still needs you. Start the render anyway?" : " things still need you. Start the render anyway?"), need + (need === 1 ? " cosa todavía te espera. ¿Empezar de todos modos?" : " cosas todavía te esperan. ¿Empezar de todos modos?"))) + '</div><button data-e="anyway" style="margin-top: auto; height: 56px; flex-shrink: 0; border-radius: 999px; border: 0; background: #2FB58A; color: #04231A; font: 700 16px Inter, sans-serif;">' + (again ? P("Send again","Enviar otra vez") : P("Start anyway","Empezar")) + '</button><button data-e="shut" style="height: 44px; flex-shrink: 0; border: 0; background: transparent; color: #9A9CA5; font: 600 14px Inter, sans-serif;">' + P("Not yet","Todavía no") + '</button>');
   }
-  else if(what === "anyway") sendExport();
+  else if(what === "anyway"){ $("eov").hidden = true; exportSheet(); }
 };
 /* ---------- answer cards: plain choices, and one line saying what will happen ---------- */
 var CARD = null;

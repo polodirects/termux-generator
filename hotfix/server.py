@@ -1235,6 +1235,29 @@ def vo_after_render(key, out):
         print("voice-over after export:", type(e).__name__, e)
 
 
+def device_info():
+    """What this phone has, for the export screen's recommendation. Any part that can't be read is left out."""
+    out = {"cores": os.cpu_count() or 0}
+    try:
+        with open("/proc/meminfo") as f:
+            for line in f:
+                if line.startswith("MemTotal:"):
+                    out["ram_gb"] = round(int(line.split()[1]) / 1048576, 1)
+                    break
+    except (OSError, ValueError, IndexError):
+        pass
+    top = 0
+    for n in range(out["cores"] or 0):
+        try:
+            with open("/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq" % n) as f:
+                top = max(top, int(f.read().strip()))
+        except (OSError, ValueError):
+            continue
+    if top:
+        out["ghz"] = round(top / 1e6, 1)
+    return out
+
+
 def export(body):
     """The user's OK for the plan, with their answers: the same words they would type in the chat."""
     video = str(body.get("video") or "")
@@ -1648,6 +1671,9 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/usage":                            # the menu's "Usage" line: this session so far
             return self.send_json(runner.usage(STARTED))
+
+        if path == "/api/device":                           # the export screen's phone check: memory, cores, top speed
+            return self.send_json(device_info())
 
         if path == "/api/ask":                              # the prompt bar's history for one video
             video = (q.get("video") or [""])[0]

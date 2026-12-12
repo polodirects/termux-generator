@@ -1194,6 +1194,21 @@ def direct_steps(video, work):
     return (steps, out) if changed else None
 
 
+def wide_video(path):
+    """True when the recording plays wider than tall (its turn on the phone counted)."""
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:stream_tags=rotate:stream_side_data=rotation",
+                            "-of", "json", path], capture_output=True, text=True, timeout=20)
+        st = (json.loads(r.stdout or "{}").get("streams") or [{}])[0]
+        w, h = int(st.get("width") or 0), int(st.get("height") or 0)
+        turn = abs(int(float((st.get("tags") or {}).get("rotate") or next((d.get("rotation") for d in st.get("side_data_list") or [] if "rotation" in d), 0) or 0)))
+        if turn % 180 == 90:
+            w, h = h, w
+        return w > h
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+
+
 def full_steps(video, work):
     """The render steps made from the work files as they are now (picture, effects, sounds, captions), with the source and
     the build options of the last render: an export made in the app needs no AI. None when there is no last render to
@@ -1201,8 +1216,11 @@ def full_steps(video, work):
     old = read_json(os.path.join(work, "render.json"), {})
     steps = old.get("steps") if isinstance(old, dict) else None
     build = next((x for x in steps or [] if isinstance(x, list) and len(x) > 3 and os.path.basename(str(x[0])) == "build.py"), None)
-    if not build or not os.path.isfile(str(build[2])) or not os.path.isfile(os.path.join(work, "keep.json")):
-        return None
+    if not build or not os.path.isfile(str(build[2])):      # never exported: the recording the editor shows, its own shape
+        src = editor.source_of(video)
+        if not src:
+            return None
+        build = ["build.py", work, src, ""] + (["--size", "landscape"] if wide_video(src) else [])
     files = editor.edit.HAND.files(work)
     got = {k: manual.jobs.read(files[k]) for k in ("gags", "fx", "cues", "captions")}
     fx = got["fx"] or {}
@@ -1224,7 +1242,7 @@ def full_steps(video, work):
         out = os.path.join(config.MOVIES, "%s_v%d.mp4" % (video, n))
     final = not (drawn or mix)
     base = out if final else os.path.join(work, "base.mp4")
-    first = ["build.py", work, str(build[2]), base] + extra + ["--keep", files["keep"]]
+    first = ["build.py", work, str(build[2]), base] + extra + (["--keep", files["keep"]] if os.path.isfile(files["keep"]) else [])
     first += ["--gags", files["gags"]] if got["gags"] else []
     if got["captions"]:
         first += ["--captions", files["captions"]]
@@ -1341,15 +1359,16 @@ def export_choices(video, out):
 
 
 def export(body):
-    """The user's OK for the plan, with their answers: the same words they would type in the chat."""
+    """Export: the timeline as it is now, made by the app itself. The AI never takes part: it gets no message and spends
+    no usage. Unanswered AI questions are left as they are (the app warns about them before this)."""
     video = str(body.get("video") or "")
-    if SAFE_NAME.match(video):
-        export_choices(video, body.get("out"))
-    plan = editor.plan_for(video)
-    work = editor.workdir(video) if SAFE_NAME.match(video) else None
-    if manual.read(work) and not plan:                       # their own project: rendered as it is, no AI
-        if livejob.live_job():
-            return {"ok": False, "why": "rendering", "message": ""}
+    if not SAFE_NAME.match(video):
+        return {"ok": False, "why": "no_plan", "message": ""}
+    export_choices(video, body.get("out"))
+    work = editor.workdir(video)
+    if livejob.live_job():
+        return {"ok": False, "why": "rendering", "message": ""}
+    if manual.read(work) and not editor.plan_for(video):     # their own project
         seen = livejob.current(videos_with_paths())
         try:
             made = manual.render(work, video)
@@ -1359,69 +1378,34 @@ def export(body):
             return {"ok": False, "why": "no_start", "message": ""}
         task.clear()
         return {"ok": True, "direct": True, "old_job": seen.get("id")}
-    if (SAFE_NAME.match(video) and work and not livejob.live_job()                      # an edit made in the app: render it here, no AI
-            and (not plan or not plan.get("waiting") or plan.get("app_cuts"))
-            and not any(n.get("video") == video and n.get("status") == "open" for n in read_json(NOTES, []))):
-        try:
-            got = direct_steps(video, work) or full_steps(video, work)
-            seen = livejob.current(videos_with_paths())
-            if got and start_direct(work, video, got[0], got[1]):
-                with LOCK:
-                    fresh = read_json(PLAN, {})
-                    if fresh.get("video") == video:
-                        fresh["waiting"], fresh["approved"] = False, time.strftime("%Y-%m-%dT%H:%M:%S")
-                        write_json(PLAN, fresh)
-                task.clear()
-                threading.Thread(target=vo_after_render, args=(video, got[1]), daemon=True).start()
-                return {"ok": True, "direct": True, "old_job": seen.get("id")}
-        except Exception as e:                               # anything unexpected: the AI renders it like before
-            print("export direct:", type(e).__name__, e)
-    if not (plan and plan.get("waiting")) and SAFE_NAME.match(video) and work and os.path.isfile(os.path.join(work, "keep.json")) and not livejob.live_job():
-        with LOCK:                                           # exported before: Export still works, it renders the cut as it is now
-            fresh = read_json(PLAN, {})
-            if fresh.get("video") == video:
-                fresh["waiting"], fresh["app_cuts"] = True, True
-                write_json(PLAN, fresh)
-        plan_hand_cuts(video, work)
+    if not work or not os.path.isdir(work):
+        return {"ok": False, "why": "no_video", "message": ""}
+    if os.path.isfile(os.path.join(work, "keep.json")):
+        plan_hand_cuts(video, work)                          # the timeline's own edits, written into the work files
+    try:
         plan = editor.plan_for(video)
-    if manual.read(work):
-        after_ai(video)
-        plan = editor.plan_for(video)
-    if not SAFE_NAME.match(video) or not plan or not plan.get("waiting"):
-        return {"ok": False, "why": "no_plan", "message": ""}
-    es = body.get("lang") == "es"
-    choices_file(video, plan)
-    text = ("ok, haz el render: %s" if es else "ok, render: %s") % video
-    if plan.get("app_cuts"):                                 # first: a long message may be shortened at the end
-        hand = ", ".join("%.2f-%.2f" % (a, b) for a, b in plan.get("hand_cuts") or [])
-        text += (". Cambié cortes o efectos en la app: los archivos de trabajo ya tienen los nuevos tiempos. Haz una versión nueva con ellos tal como están: usa los pasos de render.json con un nombre de salida nuevo, y agrega cada archivo de trabajo que les falte (gags.json con --gags, fx.json con tt_pass.py, cues.json con sfx_mix.py)" if es
-                 else ". I changed the cuts or effects in the app: the work files are already re-timed. Render a new version with them as they are: use render.json's steps with a new output name, and add every work file they are missing (gags.json with --gags, fx.json with tt_pass.py, cues.json with sfx_mix.py)")
-        if hand:
-            text += (". Mis cortes a mano (segundos de la grabación), nunca los deshagas: %s" if es
-                     else ". My hand cuts (recording seconds), never undo them: %s") % hand
-    said = "" if plan.get("app_cuts") and plan.get("approved") else answers_text(plan)    # earlier answers are already in
-    if said:
-        text += (". Mis respuestas: " if es else ". My answers: ") + said[:500]
-        if len(said) > 500:
-            text += " ... (all in review/plan.json)"
-    if any(n.get("video") == video and n.get("status") == "open" for n in read_json(NOTES, [])):
-        text += ". Primero lee mis notas del panel." if es else ". Read my notes in the panel first."
+        if plan:
+            choices_file(video, plan)                        # their pause answers from the app, for build.py
+    except Exception as e:
+        print("export choices:", type(e).__name__, e)
+    try:
+        got = direct_steps(video, work) or full_steps(video, work)
+    except Exception as e:
+        print("export steps:", type(e).__name__, e)
+        got = None
+    if not got:
+        return {"ok": False, "why": "no_start", "message": ""}
     seen = livejob.current(videos_with_paths())
-    done = tell(video, text)
-    if done["ok"]:
-        with LOCK:
-            fresh = read_json(PLAN, {})
-            if fresh.get("video") == video:
-                fresh["waiting"], fresh["approved"] = False, time.strftime("%Y-%m-%dT%H:%M:%S")
-                write_json(PLAN, fresh)
-        task.clear()
-        try:
-            write_json(os.path.join(DATA, "render.json"), {"video": video, "since": done["sent"], "text": text,
-                       "estimate": editor.estimate(editor.pauses(video, plan)[2] or 0) or None})
-        except OSError:
-            pass
-    return dict(done, old_job=seen.get("id"))
-
+    if not start_direct(work, video, got[0], got[1]):
+        return {"ok": False, "why": "no_start", "message": ""}
+    with LOCK:
+        fresh = read_json(PLAN, {})
+        if fresh.get("video") == video:
+            fresh["waiting"], fresh["approved"] = False, time.strftime("%Y-%m-%dT%H:%M:%S")
+            write_json(PLAN, fresh)
+    task.clear()
+    threading.Thread(target=vo_after_render, args=(video, got[1]), daemon=True).start()
+    return {"ok": True, "direct": True, "old_job": seen.get("id")}
 
 def pack_action(body):
     """The style pack list in Settings: switch, rename, duplicate, export to Downloads, import a zip."""

@@ -4803,7 +4803,7 @@ function sendExport(out){
   mine.sending = true; $("eov").hidden = true; toast(P("Sending your OK…","Enviando tu OK…"));
   deliver("/api/export", {video:mine.video, lang:lang, out:out || null}, function(){ if(ED === mine) toast(restartWords()); }).then(function(r){
     mine.sending = false; if(ED !== mine) return;
-    if(!r.ok) return r.why === "no_start" || r.why === "rendering" ? toast(P("The video didn't start. Try Export again.","El video no empezó. Toca Exportar otra vez.")) : chatFailed(r.why, r.message);
+    if(!r.ok) return r.why === "rendering" ? toast(P("A video is already being made. Wait for it to finish.","Ya se está haciendo un video. Espera a que termine.")) : toast(P("The video couldn't start. Try Export again. If it keeps happening, send the app's error report.","El video no pudo empezar. Toca Exportar otra vez. Si sigue pasando, manda el reporte de errores."));
     if(!r.direct) try{ sessionStorage.setItem("pd-sent", planMark()); }catch(e){}
     var name = mine.video;
     hideEditor(); hideProjects(); history.replaceState(null, "", "/"); $("toast").hidden = true;

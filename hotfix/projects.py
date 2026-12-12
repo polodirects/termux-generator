@@ -87,12 +87,28 @@ def listing(videos):
         e["date"] = max(e["date"], mtime(os.path.join(jobs.WORK, name, "hand.json")), m.get("created", 0))
         e.setdefault("input", m.get("source"))
 
+    begun = set()                                            # an AI edit with a cut but no video made yet (or an export stopped):
+    try:                                                     # it stays on the list, so they can open it again
+        names = os.listdir(jobs.WORK)
+    except OSError:
+        names = []
+    for name in names:
+        work = os.path.join(jobs.WORK, name)
+        if name in mine or not os.path.isfile(os.path.join(work, "keep.json")):
+            continue
+        e = entry(name)
+        e["date"] = max([e["date"]] + [mtime(os.path.join(work, f)) for f in ("keep.json", "hand.json", "gags.json", "history.md")])
+        e.setdefault("input", source_of(name))
+        begun.add(name)
+
     out = []
     for name, e in found.items():
         liked = bool(e["render"]) and happy.get(name) == e["render"]["file"]     # accepted; it moves to finals next
         tag = "working" if e["working"] else "needs" if e["why"] else "done" if e["final"] or liked else None
         if name in mine and not e["working"] and not (set(e["why"]) - {"approve"}):
             tag = "editing"                                  # theirs to edit: nothing waits on them
+        elif name in begun and not tag:
+            tag = "editing"
         if not tag:
             continue
         shown = e["render"] if tag == "needs" and e["render"] and "approve" in e["why"] else e["final"] or e["render"]

@@ -2668,6 +2668,7 @@ function drawEditor(){
     + '<button data-e="recent" style="' + row + '">' + P("Recent requests","Pedidos recientes") + '</button>'
     + '<button data-e="enginetest" style="' + row + '">' + P("Engine test (beta)","Prueba de motor (beta)") + '</button>'
     + '<button data-e="engineexport" style="' + row + '">' + P("Engine export (beta)","Exportar con el motor (beta)") + '</button>'
+    + '<button data-e="engprev" id="engprev" style="' + row + '">' + epLabel() + '</button>'
     + '<a id="classic" style="' + row + '">' + P("Classic view","Vista clásica") + '</a>'
     + '<div id="eusage" style="padding: 2px 6px; color: #8A9490; font: 500 12px Inter, sans-serif; line-height: 1.4;"></div></div>'
     + '<div id="estage" style="position: relative; height: 50vh; flex-shrink: 0; display: flex; align-items: center; justify-content: center; overflow: hidden;">'
@@ -2840,6 +2841,7 @@ function brollSync(){
   var live = ED.bLive && ED.bLive.ref === on.ref ? ED.bLive.box : null, box = live || on.box || [0.5, 0.5, 1];
   if(live && on.box && Math.abs(on.box[0] - live[0]) < 0.005 && Math.abs(on.box[1] - live[1]) < 0.005 && Math.abs(on.box[2] - live[2]) < 0.005 && !ED.bGest) ED.bLive = null;
   var picked = !!(aboutNow() && aboutNow().ref === on.ref);
+  if(media) media.style.opacity = EP.drawing && !picked && !ED.bGest ? "0" : "";   /* the engine draws it; this box stays to touch it */
   var full = box[2] >= 0.99 && Math.abs(box[0] - 0.5) < 0.01 && Math.abs(box[1] - 0.5) < 0.01 && !on.boxed;
   var wf = box[2], hf = full ? 1 : box[2] * (9 / 16) / (on.ar || 0.5625);          /* its own shape: width part of the frame */
   if(!full && hf > 1){ wf = wf / hf; hf = 1; }
@@ -2871,6 +2873,7 @@ function brollSync(){
 /* pictures and clips the editor laid on (not dragged here): each shows at its place while its time plays */
 function mediaSync(){
   var pb = $("pbox"); if(!ED || !pb) return;
+  if(EP.drawing){ [].forEach.call(pb.querySelectorAll(".pmedia"), function(n){ if(n.pause) n.pause(); n.remove(); }); return; }   /* the engine draws them */
   var E = ED.data && ED.data.edit, list = E && !ED.orig ? (E.blocks || []).filter(function(b){ return b.fx === "media" && !b.off && b.file && b.place; }) : [];
   var on = list.filter(function(b){ return ED.t >= b.start && ED.t < b.end; }), keep = {};
   on.forEach(function(b, i){
@@ -2950,12 +2953,86 @@ function playMoment(a, b){
   ED.stop = {at:Math.min(E.length, from + Math.max(1.5, Math.min(5, (b || from) - from)) + 0.25), back:from};
 }
 function endMoment(){ var back = ED.stop.back; pause(); ED.t = back; place(); seekTo(back); }
+/* EXACT PREVIEW (beta): the preview drawn by the one engine (engine.js), the same code the engine export uses, so what
+   plays here is what exports. Used when every effect on the timeline is in the engine; otherwise the old preview draws.
+   The model is fetched again when the edit changes; while it loads, the old preview shows. Too slow on a phone: it turns
+   itself off once and says so. Off switch: localStorage "pd-engine-preview" = "off". */
+var EP = {n: 0, sig: "", env: null, video: "", drawing: false, costs: [], off: false, why: ""};
+function epLabel(){ return epWanted() ? P("Exact preview (beta): on","Vista exacta (beta): sí") : P("Exact preview (beta): off","Vista exacta (beta): no"); }
+function epWanted(){ try{ return localStorage.getItem("pd-engine-preview") !== "off"; }catch(e){ return true; } }
+function epSig(d){ var str = JSON.stringify([d.edit, d.draft && d.draft.version]), h = 0; for(var i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0; return ED.video + "|" + h; }
+function epLoad(){
+  var my = ++EP.n, video = ED.video; EP.env = null; EP.why = "loading";
+  var q = "?video=" + encodeURIComponent(video);
+  api("/api/engine/model" + q).then(function(model){
+    if(my !== EP.n || !ED || ED.video !== video) return;
+    if(!model || !model.ok){ EP.why = "no model"; return; }
+    if(model.other && model.other.length){ EP.why = "not in the engine yet: " + model.other.join(", "); return; }
+    var unknown = model.items.filter(function(it){ return !PEEngine.EFFECTS[it.fx]; });
+    if(unknown.length){ EP.why = "old engine"; return; }
+    var images = {}, pngs = [];
+    model.items.forEach(function(it){ [it.png, it.shadow].forEach(function(n){ if(n && pngs.indexOf(n) < 0) pngs.push(n); }); });
+    return Promise.all(pngs.map(function(n){ return new Promise(function(ok){ var im = new Image(); im.onload = im.onerror = ok; im.src = "/api/engine/png" + q + "&name=" + encodeURIComponent(n); images[n] = im; }); })).then(function(){
+      var env = PEEngine.env(model, images);
+      return PEEngine.loadMedia(env, function(f){ return "/api/broll/file" + q + "&path=" + encodeURIComponent(f); },
+                                function(png){ return "/api/engine/png" + q + "&name=" + encodeURIComponent(png); }).then(function(){
+        if(my !== EP.n || !ED || ED.video !== video) return;
+        EP.env = env; EP.video = video; EP.why = ""; effects();
+      });
+    });
+  }).catch(function(){ if(my === EP.n) EP.why = "no model"; });
+}
+/* clips inside the engine's picture: playing along while the video plays, put on the right second when it stops */
+function epClips(env, t){
+  var go = playing();
+  (env.items || []).forEach(function(it){
+    var m = it.file && !it.photo ? env.media[it.file] : null; if(!m) return;
+    if(t < it.a || t > it.end){ if(!m.paused) m.pause(); return; }
+    var want = (it.src || 0) + (t - it.a);
+    if(go){ if(m.paused){ try{ m.currentTime = want; }catch(x){} var r = m.play(); if(r && r.catch) r.catch(function(){}); } else if(Math.abs(m.currentTime - want) > 0.3){ try{ m.currentTime = want; }catch(x){} } }
+    else { if(!m.paused) m.pause(); if(Math.abs(m.currentTime - want) > 0.04){ try{ m.currentTime = want; m.onseeked = function(){ m.onseeked = null; if(ED && !playing()) effects(); }; }catch(x){} } }
+  });
+}
+function epStop(){
+  var cv = $("eeng"); if(cv) cv.style.display = "none";
+  if(EP.drawing){ EP.drawing = false; var o = $("efx"); if(o) o.style.visibility = ""; }
+}
+function enginePreview(box, v){
+  if(!window.PEEngine || !edited() || EP.off || !epWanted() || ED.bGest || ED.bLive || !ED.data){ epStop(); return false; }
+  var sig = epSig(ED.data); if(sig !== EP.sig){ EP.sig = sig; epLoad(); }
+  var env = EP.env; if(!env || EP.video !== ED.video || !v.videoWidth){ epStop(); return false; }
+  var cv = $("eeng");
+  if(!cv){ cv = document.createElement("canvas"); cv.id = "eeng"; cv.style.cssText = "position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; object-fit: contain; background: #000;"; }
+  if(cv.parentNode !== box) box.appendChild(cv);
+  if(cv.width !== env.W || cv.height !== env.H){ cv.width = env.W; cv.height = env.H; }
+  var t0 = performance.now();
+  epClips(env, ED.t);
+  try{ PEEngine.frame(cv.getContext("2d"), env, ED.t, v, v.videoWidth, v.videoHeight); }catch(e){ EP.off = true; EP.why = "error: " + e.message; epReport(); epStop(); return false; }
+  var cost = performance.now() - t0;
+  if(playing()){ EP.costs.push(cost); if(EP.costs.length > 30) EP.costs.shift(); }
+  if(EP.costs.length >= 30){
+    var mid = EP.costs.slice().sort(function(a, b){ return a - b; })[15];
+    if(mid > 80){ EP.off = true; EP.why = "slow: " + Math.round(mid) + " ms a frame"; epReport(); epStop(); toast(P("Exact preview is too slow on this phone. Showing the quick preview.","La vista exacta es muy lenta en este teléfono. Muestro la vista rápida.")); return false; }
+    if(!EP.said){ EP.said = true; EP.mid = Math.round(mid); epReport(); }
+  }
+  cv.style.display = ""; EP.drawing = true;
+  var o = $("efx"); if(o) o.style.visibility = "hidden";
+  [].forEach.call(box.querySelectorAll(".ppop"), function(n){ n.remove(); });
+  var lv = $("elive"); if(lv) lv.style.display = "none";
+  (ED.parts || []).forEach(function(p){ if(p.v && p.v.style.visibility !== "hidden"){ p.v.style.visibility = "hidden"; if(!p.v.paused) p.v.pause(); v.muted = false; } });
+  return true;
+}
+function epReport(){
+  var R = {kind: "preview", video: ED && ED.video, ms_per_frame: EP.mid || null, off: EP.off, why: EP.why, items: EP.env ? EP.env.items.length : 0, at: new Date().toISOString()};
+  try{ fetch("/api/enginetest?report=" + encodeURIComponent(JSON.stringify(R)), {method: "POST", headers: {"X-PE-Upload": "1"}, body: new Blob([])}).catch(function(){}); }catch(x){}
+}
 function effects(){
   try{ brollSync(); }catch(x){}
   try{ mediaSync(); }catch(x){}
   var box = $("pbox"), v = $("ev"), over = $("efx");
   if(!box || !v) return;
   if(!over){ over = el("div", "position: absolute; inset: 0; pointer-events: none; display: flex; flex-direction: column; align-items: center; text-align: center; font-weight: 800; color: #FFF3C4; text-shadow: 0 0 4px #000, 0 2px 4px #000;"); over.id = "efx"; box.appendChild(over); }
+  if(enginePreview(box, v)) return;                       /* the one engine drew the whole frame, exactly like the export */
   var E = edited() ? ED.data.edit : null, t = ED.t, now = E ? (E.blocks || []).filter(function(b){ return !b.off && t >= b.start && t < b.end; }) : [];
   var has = function(k){ return now.some(function(b){ return k.indexOf(b.fx) >= 0; }); };
   var drawn = !!(window.PELive && PELive.draw(v, box, E, t, ED.video)), skip = drawn ? ["word", "hook"] : ["hook"];
@@ -5056,6 +5133,12 @@ $("ed").onclick = function(e){
   else if(what === "recent"){ menu(false); recentSheet(); }
   else if(what === "enginetest"){ menu(false); engineTest(); }
   else if(what === "engineexport"){ menu(false); engineExport(); }
+  else if(what === "engprev"){
+    var on = !epWanted(); try{ localStorage.setItem("pd-engine-preview", on ? "on" : "off"); }catch(x){}
+    if(on){ EP.off = false; EP.costs = []; EP.sig = ""; }
+    var lb = $("engprev"); if(lb) lb.textContent = epLabel(); menu(false); effects();
+    toast(!on ? P("Quick preview","Vista rápida") : EP.why && EP.why !== "loading" ? P("Exact preview can't show this video yet: ","La vista exacta aún no puede mostrar este video: ") + EP.why : P("Exact preview on","Vista exacta activada"));
+  }
   else if(what === "hooks"){ menu(false); hooksSheet(); }
   else if(what === "myfx"){ menu(false); effectsSheet(); }
   else if(what === "soon") toast(L().soon);

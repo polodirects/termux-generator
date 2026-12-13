@@ -2386,6 +2386,12 @@ class Handler(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0)
         if n > 200 * 1024 * 1024:
             return self.send_json({"ok": False, "why": "too big"})
+        if '"kind": "preview"' in (q.get("report") or [""])[0] or '"kind":"preview"' in (q.get("report") or [""])[0]:
+            try:                                            # the exact preview's speed on this phone: kept on its own
+                write_json(os.path.join(DATA, "enginepreview.json"), dict(json.loads(q["report"][0]), at=time.strftime("%Y-%m-%d %H:%M:%S")))
+            except ValueError:
+                pass
+            return self.send_json({"ok": True})
         raw, mp4 = os.path.join(DATA, "enginetest.h264"), os.path.join(DATA, "enginetest.mp4")
         with open(raw, "wb") as f:
             left = n

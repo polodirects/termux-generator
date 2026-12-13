@@ -13,6 +13,32 @@
   function smooth(p){ return p * p * (3 - 2 * p); }
   /* change the frame's pixels directly (black and white, tints): the export does these per pixel too */
   function pixels(ctx, env, fn){ var im = ctx.getImageData(0, 0, env.W, env.H); fn(im.data); ctx.putImageData(im, 0, 0); }
+  /* Color math on the whole frame (or a box of it) by the graphics chip: rows = 3 rows of [r, g, b, add 0..255].
+     Each new color = r*R + g*G + b*B + add, kept between 0 and 255: the same math as the old per-pixel loops, about
+     50 times faster on a phone (the loops took 80 ms a frame, too slow for the preview). Old browsers: the loop. */
+  var MATS = {}, svgHost = null;
+  function matFilter(rows){
+    var key = rows.map(function(r){ return r.map(function(v){ return +v.toFixed(5); }).join(" "); }).join(";");
+    if(MATS[key]) return MATS[key];
+    if(!svgHost){ svgHost = document.createElementNS("http://www.w3.org/2000/svg", "svg"); svgHost.setAttribute("style", "position: absolute; width: 0; height: 0; overflow: hidden;"); (document.body || document.documentElement).appendChild(svgHost); }
+    var id = "pem" + Object.keys(MATS).length, f = document.createElementNS("http://www.w3.org/2000/svg", "filter"), m = document.createElementNS("http://www.w3.org/2000/svg", "feColorMatrix");
+    f.setAttribute("id", id); f.setAttribute("color-interpolation-filters", "sRGB"); f.setAttribute("x", "0"); f.setAttribute("y", "0"); f.setAttribute("width", "1"); f.setAttribute("height", "1");
+    m.setAttribute("type", "matrix");
+    m.setAttribute("values", rows.map(function(r){ return [r[0], r[1], r[2], 0, (r[3] || 0) / 255].join(" "); }).join(" ") + " 0 0 0 1 0");
+    f.appendChild(m); svgHost.appendChild(f);
+    return (MATS[key] = "url(#" + id + ")");
+  }
+  function colorMatrix(ctx, env, rows, x, y, w, h){
+    x = x || 0; y = y || 0; w = w || env.W; h = h || env.H;
+    if(typeof ctx.filter !== "string" || typeof document === "undefined"){
+      var im = ctx.getImageData(x, y, w, h), d = im.data;
+      for(var p = 0; p < d.length; p += 4){ var r = d[p], g = d[p + 1], b = d[p + 2];
+        for(var i = 0; i < 3; i++){ var R = rows[i]; d[p + i] = R[0] * r + R[1] * g + R[2] * b + (R[3] || 0); } }
+      ctx.putImageData(im, x, y); return;
+    }
+    var c = env.tmp, g2 = c.getContext("2d"); g2.clearRect(0, 0, w, h); g2.drawImage(ctx.canvas, x, y, w, h, 0, 0, w, h);
+    ctx.save(); ctx.filter = matFilter(rows); ctx.drawImage(c, 0, 0, w, h, x, y, w, h); ctx.restore();
+  }
   /* the frame made smaller in the middle of black (tt_pass.py mini) */
   function mini(ctx, env, sc){
     var w = Math.max(2, Math.floor(env.W * sc)), h = Math.max(2, Math.floor(env.H * sc));
@@ -108,10 +134,7 @@
     if(it.tint){                                    /* color zoom: blend toward red (R + add, G x tg, B x tb), fading in and out */
       var k = it.tint * clamp((t - it.t0) / it.tint_fade);
       if(it.out > 0){ var pt = clamp((t - (A + it.ramp + it.hold)) / it.out); k *= 1 - smooth(pt); }
-      if(k > 0.001) pixels(ctx, env, function(d){
-        for(var i = 0; i < d.length; i += 4){ var r = d[i];
-          d[i] = r * (1 - k) + Math.min(255, r + it.tr) * k; d[i + 1] = d[i + 1] * (1 - k + k * it.tg); d[i + 2] = d[i + 2] * (1 - k + k * it.tb); }
-      });
+      if(k > 0.001) colorMatrix(ctx, env, [[1, 0, 0, k * it.tr], [0, 1 - k + k * it.tg, 0, 0], [0, 0, 1 - k + k * it.tb, 0]]);   /* red: R + k*add (the export stops very bright reds a hair lower) */
     }
   }});
 
@@ -225,8 +248,8 @@
         g.drawImage(c, 0, M, bw, 1, 0, 0, bw, M); g.drawImage(c, 0, M + it.h - 1, bw, 1, 0, M + it.h, bw, M);
         ctx.save(); ctx.beginPath(); ctx.rect(bx, by, it.w, it.h); ctx.clip(); ctx.filter = "blur(" + it.blur + "px)";
         ctx.drawImage(c, 0, 0, bw, bh, bx - M, by - M, bw, bh); ctx.restore();
-        if(it.dim){ var im = ctx.getImageData(bx, by, it.w, it.h), d = im.data, add = it.dim * 320;   /* ffmpeg eq brightness: about 320 per 1.0 added to each color (measured) */
-          for(var p = 0; p < d.length; p += 4){ d[p] += add; d[p + 1] += add; d[p + 2] += add; } ctx.putImageData(im, bx, by); }
+        if(it.dim){ var add = it.dim * 320;   /* ffmpeg eq brightness: about 320 per 1.0 added to each color (measured) */
+          colorMatrix(ctx, env, [[1, 0, 0, add], [0, 1, 0, add], [0, 0, 1, add]], bx, by, it.w, it.h); }
         ctx.drawImage(m, sx, sy, sw, sh, bx + Math.floor((it.w - fw) / 2), by + Math.floor((it.h - fh) / 2), fw, fh);
       } else ctx.drawImage(m, sx, sy, sw, sh, Math.round(it.cx * W - fw / 2), Math.round(it.cy * H - fh / 2), fw, fh);
       return;
@@ -326,16 +349,8 @@
     });
     var gray = (F.gray || []).some(function(g){ return g[0] <= tb && tb < g[1]; });
     var tints = (F.tint || []).filter(function(g){ return g[0] <= tb && tb < g[1]; });
-    if(gray || tints.length) pixels(ctx, env, function(d){
-      for(var p = 0; p < d.length; p += 4){
-        var r = d[p], g = d[p + 1], b = d[p + 2];
-        if(gray){ var y = Math.round(0.299 * r + 0.587 * g + 0.114 * b); r = g = b = y; }      /* OpenCV RGB2GRAY */
-        for(var q = 0; q < tints.length; q++){ var m = tints[q][2];
-          var R = r * m[0][0] + g * m[0][1] + b * m[0][2], G = r * m[1][0] + g * m[1][1] + b * m[1][2], B = r * m[2][0] + g * m[2][1] + b * m[2][2];
-          r = Math.floor(Math.min(255, Math.max(0, R))); g = Math.floor(Math.min(255, Math.max(0, G))); b = Math.floor(Math.min(255, Math.max(0, B))); }
-        d[p] = r; d[p + 1] = g; d[p + 2] = b;
-      }
-    });
+    if(gray) colorMatrix(ctx, env, [[0.299, 0.587, 0.114], [0.299, 0.587, 0.114], [0.299, 0.587, 0.114]]);   /* OpenCV RGB2GRAY */
+    tints.forEach(function(g){ var m = g[2]; colorMatrix(ctx, env, [m[0], m[1], m[2]]); });
     (F.minis || []).forEach(function(m){                   /* black, then a small frame growing back, getting brighter */
       var ba = m[0], sa = m[1], ea = m[2], M = F.mini;
       if(ba <= tb && tb < sa){ ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H); }

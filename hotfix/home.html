@@ -2957,19 +2957,22 @@ function endMoment(){ var back = ED.stop.back; pause(); ED.t = back; place(); se
    plays here is what exports. Used when every effect on the timeline is in the engine; otherwise the old preview draws.
    The model is fetched again when the edit changes; while it loads, the old preview shows. Too slow on a phone: it turns
    itself off once and says so. Off switch: localStorage "pd-engine-preview" = "off". */
-var EP = {n: 0, sig: "", env: null, video: "", drawing: false, costs: [], off: false, why: ""};
+var EP = {n: 0, sig: "", env: null, video: "", drawing: false, costs: [], off: false, why: "", exact: ""};
+/* the preview of this video is exact (drawn by the engine): its effects are not "approx." and need no rendered parts */
+function epExact(){ return !!(ED && EP.exact && EP.exact === ED.video && epWanted() && !EP.off); }
+function epMark(video){ var was = epExact(); EP.exact = video; if(epExact() !== was && ED){ ED.sig = ""; try{ update(); }catch(x){} } }
 function epLabel(){ return epWanted() ? P("Exact preview (beta): on","Vista exacta (beta): sí") : P("Exact preview (beta): off","Vista exacta (beta): no"); }
 function epWanted(){ try{ return localStorage.getItem("pd-engine-preview") !== "off"; }catch(e){ return true; } }
 function epSig(d){ var str = JSON.stringify([d.edit, d.draft && d.draft.version]), h = 0; for(var i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0; return ED.video + "|" + h; }
 function epLoad(){
-  var my = ++EP.n, video = ED.video; EP.env = null; EP.why = "loading";
+  var my = ++EP.n, video = ED.video, t0 = performance.now(); EP.env = null; EP.why = "loading";
   var q = "?video=" + encodeURIComponent(video);
   api("/api/engine/model" + q).then(function(model){
     if(my !== EP.n || !ED || ED.video !== video) return;
-    if(!model || !model.ok){ EP.why = "no model"; return; }
-    if(model.other && model.other.length){ EP.why = "not in the engine yet: " + model.other.join(", "); return; }
+    if(!model || !model.ok){ EP.why = "no model"; epMark(""); return; }
+    if(model.other && model.other.length){ EP.why = "not in the engine yet: " + model.other.join(", "); epMark(""); return; }
     var unknown = model.items.filter(function(it){ return !PEEngine.EFFECTS[it.fx]; });
-    if(unknown.length){ EP.why = "old engine"; return; }
+    if(unknown.length){ EP.why = "old engine"; epMark(""); return; }
     var images = {}, pngs = [];
     model.items.forEach(function(it){ [it.png, it.shadow].forEach(function(n){ if(n && pngs.indexOf(n) < 0) pngs.push(n); }); });
     return Promise.all(pngs.map(function(n){ return new Promise(function(ok){ var im = new Image(); im.onload = im.onerror = ok; im.src = "/api/engine/png" + q + "&name=" + encodeURIComponent(n); images[n] = im; }); })).then(function(){
@@ -2977,10 +2980,11 @@ function epLoad(){
       return PEEngine.loadMedia(env, function(f){ return "/api/broll/file" + q + "&path=" + encodeURIComponent(f); },
                                 function(png){ return "/api/engine/png" + q + "&name=" + encodeURIComponent(png); }).then(function(){
         if(my !== EP.n || !ED || ED.video !== video) return;
-        EP.env = env; EP.video = video; EP.why = ""; effects();
+        EP.env = env; EP.video = video; EP.why = ""; EP.loadMs = Math.round(performance.now() - t0); epMark(video); effects();
+        if(!EP.loadSaid){ EP.loadSaid = true; epReport(); }
       });
     });
-  }).catch(function(){ if(my === EP.n) EP.why = "no model"; });
+  }).catch(function(){ if(my === EP.n){ EP.why = "no model"; epMark(""); } });
 }
 /* clips inside the engine's picture: playing along while the video plays, put on the right second when it stops */
 function epClips(env, t){
@@ -3007,12 +3011,12 @@ function enginePreview(box, v){
   if(cv.width !== env.W || cv.height !== env.H){ cv.width = env.W; cv.height = env.H; }
   var t0 = performance.now();
   epClips(env, ED.t);
-  try{ PEEngine.frame(cv.getContext("2d"), env, ED.t, v, v.videoWidth, v.videoHeight); }catch(e){ EP.off = true; EP.why = "error: " + e.message; epReport(); epStop(); return false; }
+  try{ PEEngine.frame(cv.getContext("2d"), env, ED.t, v, v.videoWidth, v.videoHeight); }catch(e){ epMark(""); EP.off = true; EP.why = "error: " + e.message; epReport(); epStop(); return false; }
   var cost = performance.now() - t0;
   if(playing()){ EP.costs.push(cost); if(EP.costs.length > 30) EP.costs.shift(); }
   if(EP.costs.length >= 30){
     var mid = EP.costs.slice().sort(function(a, b){ return a - b; })[15];
-    if(mid > 80){ EP.off = true; EP.why = "slow: " + Math.round(mid) + " ms a frame"; epReport(); epStop(); toast(P("Exact preview is too slow on this phone. Showing the quick preview.","La vista exacta es muy lenta en este teléfono. Muestro la vista rápida.")); return false; }
+    if(mid > 80){ epMark(""); EP.off = true; EP.why = "slow: " + Math.round(mid) + " ms a frame"; epReport(); epStop(); toast(P("Exact preview is too slow on this phone. Showing the quick preview.","La vista exacta es muy lenta en este teléfono. Muestro la vista rápida.")); return false; }
     if(!EP.said){ EP.said = true; EP.mid = Math.round(mid); epReport(); }
   }
   cv.style.display = ""; EP.drawing = true;
@@ -3023,7 +3027,7 @@ function enginePreview(box, v){
   return true;
 }
 function epReport(){
-  var R = {kind: "preview", video: ED && ED.video, ms_per_frame: EP.mid || null, off: EP.off, why: EP.why, items: EP.env ? EP.env.items.length : 0, at: new Date().toISOString()};
+  var R = {kind: "preview", video: ED && ED.video, ms_per_frame: EP.mid || null, model_load_ms: EP.loadMs || null, off: EP.off, why: EP.why, items: EP.env ? EP.env.items.length : 0, at: new Date().toISOString()};
   try{ fetch("/api/enginetest?report=" + encodeURIComponent(JSON.stringify(R)), {method: "POST", headers: {"X-PE-Upload": "1"}, body: new Blob([])}).catch(function(){}); }catch(x){}
 }
 function effects(){
@@ -3526,7 +3530,7 @@ function land(m){
   playMoment(a, m.removed ? a + 1.2 : m.end);
 }
 /* ---- "rendering this part…": only for what live effects can't draw, only those seconds ---- */
-function needsPart(b){ return !!(b && !b.off && (b.layer === "sound" || b.approx || !(window.PELive && PELive.ok()))); }
+function needsPart(b){ return !!(b && !b.off && (b.layer === "sound" || (!epExact() && (b.approx || !(window.PELive && PELive.ok()))))); }
 function wantPart(b){
   if(!b || demo || !needsPart(b)) return;
   var a = Math.max(0, b.start - 0.2), z = Math.min(ED.data.edit.length, Math.max(b.end + 0.3, b.start + 2));
@@ -4374,6 +4378,7 @@ function drawThis(all){
   });
 }
 function approxTag(x){      /* not drawn like the export: either this effect, or this phone can't draw any live */
+  if(epExact()) return false;  /* the exact preview draws everything on this timeline like the export */
   return !!(x && x.layer !== "sound" && !x.off && x.fx !== "hook" ? (x.approx || !(window.PELive && PELive.ok())) : x && x.fx === "hook" && !x.off);
 }
 /* the AI's glowing "coming soon" marks for this video, minus any whose real item has landed */
@@ -5136,6 +5141,7 @@ $("ed").onclick = function(e){
   else if(what === "engprev"){
     var on = !epWanted(); try{ localStorage.setItem("pd-engine-preview", on ? "on" : "off"); }catch(x){}
     if(on){ EP.off = false; EP.costs = []; EP.sig = ""; }
+    ED.sig = ""; try{ update(); }catch(x){}
     var lb = $("engprev"); if(lb) lb.textContent = epLabel(); menu(false); effects();
     toast(!on ? P("Quick preview","Vista rápida") : EP.why && EP.why !== "loading" ? P("Exact preview can't show this video yet: ","La vista exacta aún no puede mostrar este video: ") + EP.why : P("Exact preview on","Vista exacta activada"));
   }

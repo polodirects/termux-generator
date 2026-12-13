@@ -2975,6 +2975,7 @@ function epLoad(){
     if(my !== EP.n || !ED || ED.video !== video) return;
     if(!model || !model.ok){ EP.why = "no model"; epMark(""); return; }
     if(model.other && model.other.length){ EP.why = "not in the engine yet: " + model.other.join(", "); epMark(""); return; }
+    if(model.finish && (model.finish.custom || []).some(function(x){ return x.cutout; })){ EP.why = "an effect that cuts you out (shown by its made seconds)"; epMark(""); return; }
     if(model.finish && model.finish.inserts && model.finish.inserts.length){ EP.why = "clips with their own sound (the preview can't pause for them yet)"; epMark(""); return; }
     var unknown = model.items.filter(function(it){ return !PEEngine.EFFECTS[it.fx]; });
     if(unknown.length){ EP.why = "old engine"; epMark(""); return; }
@@ -3948,7 +3949,22 @@ function engineExport(choice, final){
           pic = v; pw = v.videoWidth; ph = v.videoHeight;
         }
         await PEEngine.prepareAt(env, t);
-        PEEngine.frame(ctx, env, t, pic, pw, ph);
+        var cuts = PEEngine.cutoutsAt(env, t);
+        if(cuts.length){                                   /* effects that cut out the person: drawn by their own Python on the server */
+          PEEngine.frame(ctx, env, t, pic, pw, ph, 1);
+          for(var c = 0; c < cuts.length; c++){
+            var im = ctx.getImageData(0, 0, W, H);
+            try{
+              var resp = await fetch("/api/engine/cutfx?video=" + encodeURIComponent(mine.video) + "&i=" + cuts[c].i + "&t=" + PEEngine.baseAt(env, t) + "&w=" + W + "&h=" + H,
+                                     {method: "POST", headers: {"X-PE-Upload": "1"}, body: im.data});
+              if((resp.headers.get("Content-Type") || "").indexOf("octet") >= 0){
+                var rgb = new Uint8Array(await resp.arrayBuffer()), d = im.data;
+                if(rgb.length === W * H * 3){ for(var q = 0, o = 0; q < d.length; q += 4, o += 3){ d[q] = rgb[o]; d[q + 1] = rgb[o + 1]; d[q + 2] = rgb[o + 2]; } ctx.putImageData(im, 0, 0); }
+              } else { R.cutfx = (await resp.json()).why; }                /* the effect is left out, like the old export does */
+            }catch(x){ R.cutfx = String(x && x.message || x); }
+          }
+          PEEngine.frame(ctx, env, t, null, 0, 0, 2);
+        } else PEEngine.frame(ctx, env, t, pic, pw, ph);
         if(co) cx2.drawImage(cv, 0, 0, Wo, Ho);
         var fr = new VideoFrame(co || cv, {timestamp: Math.round(i / FO * 1e6)}); enc.encode(fr, {keyFrame: i % (FO * 2) === 0}); fr.close();
         while(enc.encodeQueueSize > 8) await new Promise(function(ok){ setTimeout(ok, 5); });

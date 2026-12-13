@@ -459,8 +459,11 @@
   }
 
   /* ---- THE LAST STEP (tt_pass.py): shake and fade out, drawn over everything, on the cut-timeline frame ---- */
-  function finish(ctx, env, tb){
+  /* part: undefined = the whole last step; 1 = up to the custom effects; 2 = the rest (the export runs the effects that
+     cut out the person in between, on the server: they are Python, not something a browser can run) */
+  function finish(ctx, env, tb, part){
     var F = env.finish || {}, i = Math.round(tb * env.fps), W = env.W, H = env.H;
+    if(part !== 2){
     (F.flashes || []).forEach(function(f){                 /* a flash: the whole frame is the picture or clip */
       if(tb < f[0] || tb >= f[0] + f[1] / env.fps) return;
       var m = env.media[f[2]]; if(!m) return;
@@ -479,7 +482,9 @@
     var tints = (F.tint || []).filter(function(g){ return g[0] <= tb && tb < g[1]; });
     if(gray) colorMatrix(ctx, env, [[0.299, 0.587, 0.114], [0.299, 0.587, 0.114], [0.299, 0.587, 0.114]]);   /* OpenCV RGB2GRAY */
     tints.forEach(function(g){ var m = g[2]; colorMatrix(ctx, env, [m[0], m[1], m[2]]); });
-    (F.custom || []).forEach(function(x){ if(x.a <= tb && tb < x.b) customFx(ctx, env, x, tb); });
+    (F.custom || []).forEach(function(x){ if(!x.cutout && x.a <= tb && tb < x.b) customFx(ctx, env, x, tb); });
+    }
+    if(part === 1) return;
     (F.bulges || []).forEach(function(bl){                 /* bulge: fixed spot, or following the face frame by frame */
       if(tb < bl.a || tb >= bl.b) return;
       var at = bl.at;
@@ -561,7 +566,8 @@
 
   /* one frame of the finished video at second t: the picture, the captions, every effect in the export's order, then the
      last step. Everything inside is drawn at the cut-timeline second (freezes hold it). */
-  function frame(ctx, env, t, src, sw, sh){
+  function frame(ctx, env, t, src, sw, sh, part){
+    if(part === 2) return finish(ctx, env, baseAt(env, t), 2);
     var tb = baseAt(env, t), X = insertAt(env, tb);
     if(X.ins){                                              /* a clip with its own sound: full screen, the video waits */
       var m = env.media[X.ins.file], iw = m && m.videoWidth, ih = m && m.videoHeight;
@@ -572,8 +578,10 @@
       captions(ctx, env, X.c);
       (env.items || []).forEach(function(it){ var e = EFFECTS[it.fx]; if(e) e.draw(ctx, it, X.c, env); });
     }
-    finish(ctx, env, tb);
+    finish(ctx, env, tb, part);
   }
+  /* the effects that cut out the person, at second t of the finished video: [{i (their place in fx.json's custom list), a, b}] */
+  function cutoutsAt(env, t){ var tb = baseAt(env, t); return ((env.finish || {}).custom || []).filter(function(x){ return x.cutout && x.a <= tb && tb < x.b; }); }
   /* Clips with their own sound (gags.py): the export cuts the video at each clip's second, plays the clip, then goes on.
      The effects pass (fx.json) runs after, on that longer video. For a second p of it: the clip and the second inside
      it, or the second c of the cut video (where pictures and captions are timed). */
@@ -619,5 +627,5 @@
     var tmp = document.createElement("canvas"); tmp.width = model.w; tmp.height = model.h;
     return {W: model.w, H: model.h, fps: model.fps, items: model.items, captions: model.captions || [], finish: model.finish || {}, images: images || {}, media: {}, capImages: {}, tmp: tmp};
   }
-  window.PEEngine = {EFFECTS: EFFECTS, define: define, frame: frame, sourceAt: sourceAt, env: env, prepare: prepare, loadMedia: loadMedia, baseAt: baseAt, extra: extra, speedAt: speedAt, hardcut: hardcut, pngsOf: pngsOf, insertAt: insertAt, recAt: recAt, frames: frames, prepareAt: prepareAt, Reader: Reader};
+  window.PEEngine = {EFFECTS: EFFECTS, define: define, frame: frame, sourceAt: sourceAt, env: env, prepare: prepare, loadMedia: loadMedia, baseAt: baseAt, extra: extra, speedAt: speedAt, hardcut: hardcut, pngsOf: pngsOf, insertAt: insertAt, recAt: recAt, cutoutsAt: cutoutsAt, frames: frames, prepareAt: prepareAt, Reader: Reader};
 })();

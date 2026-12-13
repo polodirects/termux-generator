@@ -1600,6 +1600,45 @@ def export(body):
     threading.Thread(target=vo_after_render, args=(video, got[1]), daemon=True).start()
     return {"ok": True, "direct": True, "old_job": seen.get("id")}
 
+CUTFX = {"p": None, "used": 0.0, "lock": threading.Lock()}
+
+
+def cutfx_call(work, i, t, w, h, raw):
+    """Ask the long-running cutfx.py (started on the first frame, stopped after 2 idle minutes). (ok, RGB bytes or why)."""
+    with CUTFX["lock"]:
+        p = CUTFX["p"]
+        if p is None or p.poll() is not None:
+            log = open(os.path.join(DATA, "cutfx.log"), "a")
+            p = CUTFX["p"] = subprocess.Popen([manual.TOOLPY, "-I", os.path.join(manual.KIT, "cutfx.py")], cwd=manual.KIT,
+                                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log)
+
+            def idle(proc=p):
+                while proc.poll() is None:
+                    time.sleep(20)
+                    if time.time() - CUTFX["used"] > 120:
+                        with CUTFX["lock"]:
+                            proc.kill()
+            threading.Thread(target=idle, daemon=True).start()
+        CUTFX["used"] = time.time()
+        try:
+            p.stdin.write((json.dumps({"work": work, "i": i, "t": t, "w": w, "h": h}) + "\n").encode())
+            p.stdin.write(raw)
+            p.stdin.flush()
+            head = json.loads(p.stdout.readline() or b'{"ok": false, "why": "stopped"}')
+            if not head.get("ok"):
+                return False, head.get("why", "?")
+            out = p.stdout.read(w * h * 3)
+            CUTFX["used"] = time.time()
+            return (len(out) == w * h * 3), out if len(out) == w * h * 3 else "short answer"
+        except (OSError, ValueError) as e:
+            try:
+                p.kill()
+            except OSError:
+                pass
+            CUTFX["p"] = None
+            return False, "%s: %s" % (type(e).__name__, e)
+
+
 def export_prepare(body):
     """The Export button with the one engine: the same first steps as export() (the screen's choices, the timeline's own
     edits and pause answers written into the work files), then the panel draws the video itself. engine False: this
@@ -2419,6 +2458,34 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"ok": False, "why": str(e)})
         self.send_json(dict(got, ok=True))
 
+    def engine_cutfx(self):
+        """One frame of the engine export through an effect that cuts out the person (cutfx.py, the export's own Python):
+        RGBA in, RGB back. Only from this phone."""
+        if not self.unlocked():
+            return self.locked_out()
+        host = urllib.parse.urlparse("//" + (self.headers.get("Host") or "")).hostname
+        if host not in ("localhost", "127.0.0.1") or not self.headers.get("X-PE-Upload"):
+            return self.send_json({"error": "not allowed"}, 403)
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        video = (q.get("video") or [""])[0]
+        try:
+            w, h, i, t = int(q["w"][0]), int(q["h"][0]), int(q["i"][0]), float(q["t"][0])
+        except (KeyError, ValueError, IndexError):
+            return self.send_json({"error": "bad"}, 400)
+        n = int(self.headers.get("Content-Length") or 0)
+        work = editor.workdir(video) if SAFE_NAME.match(video) else None
+        if not work or n != w * h * 4 or w * h > 4096 * 4096:
+            return self.send_json({"error": "bad"}, 400)
+        raw = self.rfile.read(n)
+        ok, out = cutfx_call(work, i, t, w, h, raw)
+        if not ok:
+            return self.send_json({"ok": False, "why": out})
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Length", str(len(out)))
+        self.end_headers()
+        self.wfile.write(out)
+
     def engine_upload(self):
         """The engine test (option 3): the phone's own encoded video (raw H.264) and its timings. Kept in data/ to check."""
         if not self.unlocked():
@@ -2487,6 +2554,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if urllib.parse.urlparse(self.path).path == "/api/enginetest":
             return self.engine_upload()
+        if urllib.parse.urlparse(self.path).path == "/api/engine/cutfx":
+            return self.engine_cutfx()
         if urllib.parse.urlparse(self.path).path == "/api/attach/upload":
             return self.attach_upload()
         if urllib.parse.urlparse(self.path).path == "/api/voiceover/upload":      # a recording from the panel: raw sound, not JSON

@@ -588,12 +588,12 @@ def finish_layer(work, src=None):
             runs.append({"a": t0, "b": t0 + dur, "png": name, "x": (W - tw) // 2, "y": int(H * cfg.get("run_y", RUNW["y"])) - th // 2, "w": tw, "h": th})
     words = word_pictures(cfg, work, W, H, FX)
     customs, cutouts = [], False
-    for x in cfg.get("custom") or []:                       # effects the editor made: their preview.glsl draws them (preview and export)
+    for n, x in enumerate(cfg.get("custom") or []):         # effects the editor made: their preview.glsl draws them (preview and export)
         try:
             import customfx
             folder = customfx.folder_of(work, x[2])
-            if customfx.wants_cutout(folder):               # needs the person cut-out: still made by the old export
-                cutouts = True
+            if customfx.wants_cutout(folder):               # needs the person cut-out: the export sends these frames to cutfx.py
+                customs.append({"a": float(x[0]), "b": float(x[1]), "id": x[2], "cutout": True, "i": n})
                 continue
             meta, _, glsl = customfx.read(folder, load=False)
             pp = customfx.settings(meta, x[3] if len(x) > 3 else None)

@@ -3909,7 +3909,8 @@ function engineExport(choice, final){
       say(P("Loading pictures and clips…","Cargando fotos y videos…"));
       await PEEngine.loadMedia(env, function(f){ return "/api/broll/file?video=" + encodeURIComponent(mine.video) + "&path=" + encodeURIComponent(f); },
                                function(png){ return "/api/engine/png?video=" + encodeURIComponent(mine.video) + "&name=" + encodeURIComponent(png); });
-      var sound = api("/api/engine/sound?video=" + encodeURIComponent(mine.video)).catch(function(){ return {ok: false}; });   /* made while the picture is drawn */
+      var ts0 = performance.now();
+      var sound = api("/api/engine/sound?video=" + encodeURIComponent(mine.video)).then(function(x){ R.sound_s = +((performance.now() - ts0) / 1000).toFixed(1); return x; }).catch(function(){ return {ok: false}; });   /* made while the picture is drawn */
       say(P("Reading the recording…","Leyendo la grabación…"));
       var index = null, reader = null, v = null;
       try{ index = await api("/api/engine/index?video=" + encodeURIComponent(mine.video)); }catch(x){}
@@ -3939,7 +3940,9 @@ function engineExport(choice, final){
          make the video longer); otherwise the editor's (E.length and E.segments already hold freezes and speed changes) */
       var own = PEEngine.recAt(env, 0) !== undefined;
       var N30 = own ? PEEngine.frames(env) : Math.round(E.length * FR), N = FO === FR ? N30 : Math.round(N30 * FO / FR), t0 = performance.now(), last = -1;
+      var T = {read: 0, prepare: 0, draw: 0, encode: 0}, tm;           /* where the time goes (in the report) */
       for(var i = 0; i < N && !stop; i++){
+        tm = performance.now();
         var k30 = FO === FR ? i : Math.min(N30 - 1, Math.round(i * FR / FO));     /* the 30 fps frame shown as output frame i */
         var t = k30 / FR, src = own ? PEEngine.recAt(env, t) : PEEngine.sourceAt(E.segments, t), pic, pw, ph;
         if(src === null){ pic = null; pw = ph = 0; }               /* inside a clip with its own sound: the recording waits */
@@ -3948,7 +3951,9 @@ function engineExport(choice, final){
           if(Math.abs(src - last) > 0.001){ await new Promise(function(ok){ var d = false; v.onseeked = function(){ if(!d){ d = true; ok(); } }; v.currentTime = src; setTimeout(function(){ if(!d){ d = true; ok(); } }, 2000); }); last = src; }
           pic = v; pw = v.videoWidth; ph = v.videoHeight;
         }
+        T.read += performance.now() - tm; tm = performance.now();
         await PEEngine.prepareAt(env, t);
+        T.prepare += performance.now() - tm; tm = performance.now();
         var cuts = PEEngine.cutoutsAt(env, t);
         if(cuts.length){                                   /* effects that cut out the person: drawn by their own Python on the server */
           PEEngine.frame(ctx, env, t, pic, pw, ph, 1);
@@ -3965,9 +3970,11 @@ function engineExport(choice, final){
           }
           PEEngine.frame(ctx, env, t, null, 0, 0, 2);
         } else PEEngine.frame(ctx, env, t, pic, pw, ph);
+        T.draw += performance.now() - tm; tm = performance.now();
         if(co) cx2.drawImage(cv, 0, 0, Wo, Ho);
         var fr = new VideoFrame(co || cv, {timestamp: Math.round(i / FO * 1e6)}); enc.encode(fr, {keyFrame: i % (FO * 2) === 0}); fr.close();
         while(enc.encodeQueueSize > 8) await new Promise(function(ok){ setTimeout(ok, 5); });
+        T.encode += performance.now() - tm;
         if(i % 60 === 59) say(P("Frame ","Cuadro ") + (i + 1) + "/" + N + " · " + ((performance.now() - t0) / 1000).toFixed(0) + " s");
         if(i % 10 === 0) line(P("Making your video… ","Haciendo tu video… ") + Math.round(i / N * 100) + "%", 8 + 82 * i / N);
       }
@@ -3975,6 +3982,7 @@ function engineExport(choice, final){
       if(stop) return;
       if(encErr && final) return backup(P("the video encoder stopped","el codificador se detuvo"));
       line(P("Adding the sound…","Agregando el sonido…"), 92);
+      Object.keys(T).forEach(function(k){ T[k] = +(T[k] / 1000).toFixed(1); }); R.time_s = T;
       R.total_s = +((performance.now() - t0) / 1000).toFixed(1); R.speed = +(E.length / R.total_s).toFixed(2); R.encode_error = encErr; R.frames = N;
       say(P("Made ","Hecho: ") + E.length.toFixed(1) + P(" s of video in "," s de video en ") + R.total_s + " s. " + P("Saving…","Guardando…"));
       var snd = await sound; R.sound = snd && snd.ok ? "engine" + (snd.missing && snd.missing.length ? " (missing: " + snd.missing.join(", ") + ")" : "") : "last export";

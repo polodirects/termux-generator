@@ -3773,6 +3773,11 @@ function engineExport(){
       var model = await api("/api/engine/model?video=" + encodeURIComponent(mine.video));
       if(!model || !model.ok || !model.source_url) throw new Error("no model or no recording");
       R.items = model.items.length; R.other = model.other;
+      var unknown = model.items.map(function(it){ return it.fx; }).filter(function(f, i, a){ return !PEEngine.EFFECTS[f] && a.indexOf(f) === i; });
+      if(unknown.length){                       /* the app got new effects while this page was open: its old engine would skip them */
+        R.unknown = unknown;
+        throw new Error(P("The app was updated while it was open. Close it, open it again, then export again.","La app se actualizó mientras estaba abierta. Ciérrala, ábrela otra vez y vuelve a exportar."));
+      }
       if(model.other.length) say(P("Not in the engine yet (left out of this test): ","Todavía no en el motor (fuera de esta prueba): ") + model.other.join(", "));
       var images = {};
       var pngs = []; model.items.forEach(function(it){ [it.png, it.shadow].forEach(function(n){ if(n && pngs.indexOf(n) < 0) pngs.push(n); }); });

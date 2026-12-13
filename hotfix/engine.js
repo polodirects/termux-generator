@@ -149,6 +149,56 @@
     ctx.drawImage(img, Math.floor((env.W - w) / 2), Math.round(it.y * env.H - h / 2), w, h);
   }});
 
+  /* the frame number inside an item made of frames (the export starts its frames at the item's start), or -1 */
+  function nth(it, t, env, n){ var i = Math.round((t - it.a) * env.fps); return i >= 0 && i < n ? i : -1; }
+
+  /* ---- STILL: a picture the export made, a hard cut in and out (text in boxes) ---- */
+  define("still", {name: "Text in boxes", row: "text", draw: function(ctx, it, t, env){
+    if(t < it.a || t > it.end) return;
+    var img = env.images[it.png]; if(img && img.complete) ctx.drawImage(img, it.x, it.y);
+  }});
+
+  /* ---- QUOTE CARD: pops in with a bounce, slides off to the right (gags.py quote_state) ---- */
+  define("quote", {name: "Quote card", row: "text", draw: function(ctx, it, t, env){
+    var i = nth(it, t, env, it.states.length); if(i < 0) return;
+    var img = env.images[it.png]; if(!img || !img.complete) return;
+    var S = it.states[i], w = Math.max(1, Math.round(it.w * S[0])), h = Math.max(1, Math.round(it.h * S[0]));
+    var x = Math.floor((env.W - w) / 2) + S[2], y = it.cy - Math.floor(h / 2);
+    if(x >= env.W) return;
+    ctx.save(); ctx.globalAlpha = S[1]; ctx.drawImage(img, x, y, w, h); ctx.restore();
+  }});
+
+  /* ---- SOURCE CARD: a screenshot card folding open from its top edge, darker while folded, with its soft shadow ---- */
+  define("card", {name: "Source card", row: "photo", draw: function(ctx, it, t, env){
+    var i = nth(it, t, env, it.folds.length); if(i < 0) return;
+    var s = it.folds[i]; if(s <= 0.01) return;
+    var img = env.images[it.png], sh = env.images[it.shadow]; if(!img || !img.complete) return;
+    var hh = Math.max(2, Math.round(it.h * s));
+    if(sh && sh.complete){                                 /* the shadow: margins kept, the middle squeezed with the card */
+      var X = it.x - 40, Y = it.top - 40, SW = sh.naturalWidth;
+      ctx.drawImage(sh, 0, 0, SW, 46, X, Y, SW, 46);
+      ctx.drawImage(sh, 0, 46, SW, it.h, X, Y + 46, SW, hh);
+      ctx.drawImage(sh, 0, 46 + it.h, SW, 34, X, Y + 46 + hh, SW, 34);
+    }
+    if(s < 1){
+      var c = env.tmp, g = c.getContext("2d"); g.clearRect(0, 0, it.w, hh); g.drawImage(img, 0, 0, it.w, hh);
+      g.globalCompositeOperation = "source-atop"; g.fillStyle = "rgba(0,0,0," + Math.round(110 * (1 - s)) / 255 + ")"; g.fillRect(0, 0, it.w, hh);
+      g.globalCompositeOperation = "source-over";
+      ctx.drawImage(c, 0, 0, it.w, hh, it.x, it.top, it.w, hh);
+    } else ctx.drawImage(img, it.x, it.top);
+  }});
+
+  /* ---- PHOTO PAN: a photo full screen, a slow ease-in-out move and zoom (gags.py photopan, ffmpeg zoompan) ---- */
+  define("photopan", {name: "Photo pan", row: "photo", draw: function(ctx, it, t, env){
+    var i = nth(it, t, env, it.n); if(i < 0) return;
+    var m = env.media[it.file]; if(!m || !m.naturalWidth) return;
+    var W2 = env.W * 2, H2 = env.H * 2, iw = m.naturalWidth, ih = m.naturalHeight;
+    var s0 = Math.max(W2 / iw, H2 / ih), ox = (iw * s0 - W2) / 2, oy = (ih * s0 - H2) / 2;   /* cover, then cut to 2W x 2H */
+    var e = (1 - Math.cos(Math.PI * i / (it.n - 1))) / 2, z = 1 + it.zoom * e, ww = W2 / z, wh = H2 / z;
+    var x = Math.floor((W2 - ww) * (it.left ? e : 1 - e)), y = Math.floor((H2 - wh) / 2);
+    ctx.drawImage(m, (ox + x) / s0, (oy + y) / s0, ww / s0, wh / s0, 0, 0, env.W, env.H);
+  }});
+
   /* ---- PICTURES AND CLIPS on top (gags.py add_overlays: "media", "broll") ----
      kind cover: fills the frame, the rest cropped. box: an overlay they placed (bx, by, size). fit: inside maxw x maxh,
      centred, at (cx, cy) sliding in from the nearer edge, or sliding across ("slide"). Clips: env.media[file] is a <video>
@@ -163,6 +213,23 @@
     if(it.kind === "cover"){
       var s = Math.max(W / sw, H / sh), cw = W / s, ch = H / s;
       ctx.drawImage(m, sx + (sw - cw) / 2, sy + (sh - ch) / 2, cw, ch, 0, 0, W, H); return;
+    }
+    if(it.kind === "react"){                               /* reaction: its corner box, a blurred darker copy behind when asked */
+      var bx = Math.round(it.cx * W - it.w / 2), by = Math.round(it.cy * H - it.h / 2), fs = Math.min(it.w / sw, it.h / sh);
+      var fw = Math.round(sw * fs), fh = Math.round(sh * fs);
+      if(it.blur){
+        var bs = Math.max(it.w / sw, it.h / sh), bcw = it.w / bs, bch = it.h / bs, M = Math.ceil(it.blur * 3), bw = it.w + 2 * M, bh = it.h + 2 * M;
+        var c = env.tmp, g = c.getContext("2d"); g.clearRect(0, 0, bw, bh);       /* edges stretched out, so the blur does not fade at the sides (like ffmpeg) */
+        g.drawImage(m, sx + (sw - bcw) / 2, sy + (sh - bch) / 2, bcw, bch, M, M, it.w, it.h);
+        g.drawImage(c, M, M, 1, it.h, 0, M, M, it.h); g.drawImage(c, M + it.w - 1, M, 1, it.h, M + it.w, M, M, it.h);
+        g.drawImage(c, 0, M, bw, 1, 0, 0, bw, M); g.drawImage(c, 0, M + it.h - 1, bw, 1, 0, M + it.h, bw, M);
+        ctx.save(); ctx.beginPath(); ctx.rect(bx, by, it.w, it.h); ctx.clip(); ctx.filter = "blur(" + it.blur + "px)";
+        ctx.drawImage(c, 0, 0, bw, bh, bx - M, by - M, bw, bh); ctx.restore();
+        if(it.dim){ var im = ctx.getImageData(bx, by, it.w, it.h), d = im.data, add = it.dim * 320;   /* ffmpeg eq brightness: about 320 per 1.0 added to each color (measured) */
+          for(var p = 0; p < d.length; p += 4){ d[p] += add; d[p + 1] += add; d[p + 2] += add; } ctx.putImageData(im, bx, by); }
+        ctx.drawImage(m, sx, sy, sw, sh, bx + Math.floor((it.w - fw) / 2), by + Math.floor((it.h - fh) / 2), fw, fh);
+      } else ctx.drawImage(m, sx, sy, sw, sh, Math.round(it.cx * W - fw / 2), Math.round(it.cy * H - fh / 2), fw, fh);
+      return;
     }
     if(it.kind === "box"){
       var bw = Math.max(2, Math.round(W * it.box[2] / 2) * 2), s2 = Math.min(bw / sw, H / sh);
@@ -193,7 +260,7 @@
     (env.items || []).forEach(function(it){
       if(it.fx !== "media" || it.photo || t < it.a || t > it.end) return;
       var v = env.media[it.file]; if(!v) return;
-      var want = it.src + (t - it.a);
+      var want = it.src + (t - it.a) + 0.001;               /* a hair past the frame's start, so the browser lands on it, not the one before */
       if(Math.abs(v.currentTime - want) < 0.001) return;
       waits.push(new Promise(function(ok){ var d = false; v.onseeked = function(){ if(!d){ d = true; ok(); } }; v.currentTime = want; setTimeout(function(){ if(!d){ d = true; ok(); } }, 2000); }));
     });
@@ -220,7 +287,7 @@
       im.src = capUrl ? capUrl(c.png) : c.png;
     });
     (env.items || []).forEach(function(it){
-      if(it.fx !== "media" || seen[it.file]) return; seen[it.file] = 1;
+      if(!it.file || seen[it.file]) return; seen[it.file] = 1;
       var m = document.createElement(it.photo ? "img" : "video");
       if(!it.photo){ m.muted = true; m.preload = "auto"; m.playsInline = true; }
       env.media[it.file] = m;

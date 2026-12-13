@@ -3775,7 +3775,8 @@ function engineExport(){
       R.items = model.items.length; R.other = model.other;
       if(model.other.length) say(P("Not in the engine yet (left out of this test): ","Todavía no en el motor (fuera de esta prueba): ") + model.other.join(", "));
       var images = {};
-      await Promise.all(model.items.filter(function(it){ return it.png; }).map(function(it){ return new Promise(function(ok){ var im = new Image(); im.onload = im.onerror = ok; im.src = "/api/engine/png?video=" + encodeURIComponent(mine.video) + "&name=" + encodeURIComponent(it.png); images[it.png] = im; }); }));
+      var pngs = []; model.items.forEach(function(it){ [it.png, it.shadow].forEach(function(n){ if(n && pngs.indexOf(n) < 0) pngs.push(n); }); });
+      await Promise.all(pngs.map(function(n){ return new Promise(function(ok){ var im = new Image(); im.onload = im.onerror = ok; im.src = "/api/engine/png?video=" + encodeURIComponent(mine.video) + "&name=" + encodeURIComponent(n); images[n] = im; }); }));
       var env = PEEngine.env(model, images), W = env.W, H = env.H, FR = env.fps;
       say(P("Loading pictures and clips…","Cargando fotos y videos…"));
       await PEEngine.loadMedia(env, function(f){ return "/api/broll/file?video=" + encodeURIComponent(mine.video) + "&path=" + encodeURIComponent(f); },

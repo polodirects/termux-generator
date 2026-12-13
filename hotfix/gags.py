@@ -443,6 +443,47 @@ def card_frames(g, k, tmp, lead=0.0, tail=0.0, shot=None, d=None):
     """SOURCE CARD frames: the screenshot as a rounded card near the top, folding open (from the top edge, ease-out)
     and closed. `lead`/`tail` = seconds at the start/end of the item with no card (slide-in/out of the B-roll)."""
     from PIL import Image, ImageDraw, ImageFilter
+    im, cw, ch, x0, top = card_pic(g, shot)
+    nf = max(1, round(g["dur"] * FPS)); D = g["dur"]
+
+    def s_of(i):
+        return card_fold(i / FPS, D, lead, tail)
+
+    def draw(i):
+        s = s_of(i); layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        if s <= 0.01:
+            return layer
+        hh = max(2, round(ch * s)); c = im.resize((cw, hh), Image.LANCZOS)
+        if s < 1:   # fold shading: darker while still folded
+            dark = Image.new("RGBA", c.size, (0, 0, 0, round(110 * (1 - s)))); dark.putalpha(c.getchannel("A").point(lambda v: v * round(110 * (1 - s)) // 255))
+            c = Image.alpha_composite(c, dark)
+        layer.alpha_composite(card_shadow(c), (x0 - 40, top - 40)); layer.alpha_composite(c, (x0, top))
+        return layer
+    return write_seq(os.path.join(tmp, f"card{k}"), nf, lambda i: round(s_of(i), 3), draw)
+
+
+def card_shadow(c):
+    """The soft shadow under a source card picture (40 px margin all round)."""
+    from PIL import Image, ImageFilter
+    blk = Image.new("RGBA", c.size, (0, 0, 0, 90)); blk.putalpha(c.getchannel("A").point(lambda v: v * 90 // 255))
+    sh = Image.new("RGBA", (c.width + 80, c.height + 80), (0, 0, 0, 0)); sh.alpha_composite(blk, (40, 46))
+    return sh.filter(ImageFilter.GaussianBlur(12))
+
+
+def card_fold(t, D, lead=0.0, tail=0.0):
+    """How open a source card is at second t of the item: 0 (folded away) to 1 (open)."""
+    if t < lead or t > D - tail:
+        return 0.0
+    if t < lead + CARD_FOLD:
+        p = (t - lead) / CARD_FOLD; return 1 - (1 - p) ** 3
+    if t > D - tail - CARD_FOLD:
+        p = (D - tail - t) / CARD_FOLD; return max(0.0, 1 - (1 - p) ** 2) if p > 0 else 0.0
+    return 1.0
+
+
+def card_pic(g, shot=None):
+    """The source card picture (rounded, RGBA) and where it sits: (picture, width, height, left, top)."""
+    from PIL import Image, ImageDraw
     shot = shot or g["file"]
     im = Image.open(shot).convert("RGBA")
     if g.get("crop"):                      # [left, top, right, bottom] px of the screenshot, e.g. to drop a grey app bar
@@ -456,36 +497,44 @@ def card_frames(g, k, tmp, lead=0.0, tail=0.0, shot=None, d=None):
     im = im.resize((cw, ch), Image.LANCZOS)
     mask = Image.new("L", im.size, 0); ImageDraw.Draw(mask).rounded_rectangle((0, 0, cw - 1, ch - 1), CRD["corner_radius"], fill=255); im.putalpha(mask)
     x0, top = g.get("x", (W - cw) // 2), g.get("top", max(CARD_TOP, (H - ch) // 2) if ch > cw else CARD_TOP)   # "x" = left edge in px (default centred); tall pictures are centred vertically
-    nf = max(1, round(g["dur"] * FPS)); D = g["dur"]
-
-    def s_of(i):
-        t = i / FPS
-        if t < lead or t > D - tail:
-            return 0.0
-        if t < lead + CARD_FOLD:
-            p = (t - lead) / CARD_FOLD; return 1 - (1 - p) ** 3
-        if t > D - tail - CARD_FOLD:
-            p = (D - tail - t) / CARD_FOLD; return max(0.0, 1 - (1 - p) ** 2) if p > 0 else 0.0
-        return 1.0
-
-    def draw(i):
-        s = s_of(i); layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        if s <= 0.01:
-            return layer
-        hh = max(2, round(ch * s)); c = im.resize((cw, hh), Image.LANCZOS)
-        if s < 1:   # fold shading: darker while still folded
-            dark = Image.new("RGBA", c.size, (0, 0, 0, round(110 * (1 - s)))); dark.putalpha(c.getchannel("A").point(lambda v: v * round(110 * (1 - s)) // 255))
-            c = Image.alpha_composite(c, dark)
-        blk = Image.new("RGBA", (cw, hh), (0, 0, 0, 90)); blk.putalpha(c.getchannel("A").point(lambda v: v * 90 // 255))
-        sh = Image.new("RGBA", (cw + 80, hh + 80), (0, 0, 0, 0)); sh.alpha_composite(blk, (40, 46)); sh = sh.filter(ImageFilter.GaussianBlur(12))
-        layer.alpha_composite(sh, (x0 - 40, top - 40)); layer.alpha_composite(c, (x0, top))
-        return layer
-    return write_seq(os.path.join(tmp, f"card{k}"), nf, lambda i: round(s_of(i), 3), draw)
+    return im, cw, ch, x0, top
 
 
 def quote_frames(g, k, tmp):
     """QUOTE CARD frames (full-frame RGBA): text with big curly quote marks, the key word in the accent color, the name
     under it; bounce in, hold, slide off right. Vertical position = the chest in this video (from the face), unless "y" is given."""
+    from PIL import Image
+    base, cardw, cardh, cy, nlines, size = quote_card(g)
+    D = g["dur"]; nf = max(1, round(D * FPS))
+
+    def state(i):
+        return quote_state(i / FPS, D, cardw)
+
+    def draw(i):
+        sc, al, dx = state(i); layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        c = base.resize((max(1, round(cardw * sc)), max(1, round(cardh * sc))), Image.LANCZOS)
+        if al < 1:
+            c.putalpha(c.getchannel("A").point(lambda v: round(v * al)))
+        x, y = (W - c.width) // 2 + dx, cy - c.height // 2
+        if x < W:
+            layer.alpha_composite(c, (max(0, x), max(0, y)), (max(0, -x), max(0, -y)))
+        return layer
+    print(f"quote: {nlines} line(s), size {size}px, centre y {cy}")
+    return write_seq(os.path.join(tmp, f"q{k}"), nf, lambda i: state(i), draw)
+
+
+def quote_state(t, D, cardw):
+    """The quote card at second t of the item: (scale, opacity, push to the right in px)."""
+    out_t = D - Q_OUT
+    if t < Q_IN:
+        p = t / Q_IN; return round(0.55 + 0.45 * ease_out_back(p, 2.2), 3), round(min(1.0, p / 0.35), 3), 0
+    if t >= out_t:
+        p = min((t - out_t) / Q_OUT, 1.0); return 1.0, 1.0, round(p ** 2 * (W * 0.5 + cardw / 2 + 60))
+    return 1.0, 1.0, 0
+
+
+def quote_card(g):
+    """The quote card picture (with its shadow) and its centre height: (picture, width, height, centre y, lines, text size)."""
     from PIL import Image, ImageDraw, ImageFilter, ImageFont
     words = g["text"].strip().split(); key = (g.get("key") or "").lower().strip(".,!?\u201c\u201d\"'")
     OPEN, CLOSE = "\u201c", "\u201d"
@@ -532,27 +581,7 @@ def quote_frames(g, k, tmp):
     else:
         fc = get_face(); cy = round(fc["chest"]) if fc else round(Q_Y * H)
     cy = max(cardh // 2 + 40, min(cy, Q_BOTTOM - cardh // 2))     # keep it on screen, above the app buttons at the bottom
-    D = g["dur"]; nf = max(1, round(D * FPS)); out_t = D - Q_OUT
-
-    def state(i):
-        t = i / FPS
-        if t < Q_IN:
-            p = t / Q_IN; return round(0.55 + 0.45 * ease_out_back(p, 2.2), 3), round(min(1.0, p / 0.35), 3), 0
-        if t >= out_t:
-            p = min((t - out_t) / Q_OUT, 1.0); return 1.0, 1.0, round(p ** 2 * (W * 0.5 + cardw / 2 + 60))
-        return 1.0, 1.0, 0
-
-    def draw(i):
-        sc, al, dx = state(i); layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        c = base.resize((max(1, round(cardw * sc)), max(1, round(cardh * sc))), Image.LANCZOS)
-        if al < 1:
-            c.putalpha(c.getchannel("A").point(lambda v: round(v * al)))
-        x, y = (W - c.width) // 2 + dx, cy - c.height // 2
-        if x < W:
-            layer.alpha_composite(c, (max(0, x), max(0, y)), (max(0, -x), max(0, -y)))
-        return layer
-    print(f"quote: {len(lines)} line(s), size {size}px, centre y {cy}")
-    return write_seq(os.path.join(tmp, f"q{k}"), nf, lambda i: state(i), draw)
+    return base, cardw, cardh, cy, len(lines), size
 
 
 # ---------------- TIER BOARD ----------------

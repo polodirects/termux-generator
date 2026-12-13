@@ -18,7 +18,55 @@ import gags  # noqa: E402
 
 # the effects the one engine draws so far: gags.json type -> engine.js effect id (keep in step with engine.js)
 SUPPORTED = {"sharpzoom": "zoom", "redzoom": "zoom", "punch": "punch", "namecard": "namecard",
-             "text": "textpop", "slam": "textpop", "media": "media", "broll": "media"}
+             "text": "textpop", "slam": "textpop", "media": "media", "broll": "media", "reaction": "media",
+             "box": "still", "quote": "quote", "sourcecard": "card", "photopan": "photopan"}
+
+
+def save_png(im, work):
+    """Keeps a picture the export made in <work>/pops, named by what is in it (so it is made once)."""
+    d = os.path.join(work, "pops")
+    os.makedirs(d, exist_ok=True)
+    name = "eng_%s_%dx%d.png" % (hashlib.sha1(im.tobytes()).hexdigest()[:16], im.width, im.height)
+    if not os.path.isfile(os.path.join(d, name)):
+        im.save(os.path.join(d, name))
+    return name
+
+
+def box_item(g, work):
+    """Text in boxes: the export's own full-frame picture, a hard cut in and out (gags.box_frame)."""
+    from PIL import Image
+    tmp = tempfile.mkdtemp()
+    try:
+        im = Image.open(gags.box_frame(g, 0, tmp)).convert("RGBA")
+        im.load()
+    finally:
+        import shutil
+        shutil.rmtree(tmp, ignore_errors=True)
+    return {"fx": "still", "a": g["at"], "end": g["at"] + g["dur"], "png": save_png(im, work), "x": 0, "y": 0, "ref": "gags:%d" % g["_i"]}
+
+
+def quote_item(g, work):
+    """The quote card: the export's picture, popping in and sliding off with the export's numbers per frame."""
+    base, cw, ch, cy, _, _ = gags.quote_card(g)
+    n = max(1, round(g["dur"] * gags.FPS))
+    return {"fx": "quote", "a": g["at"], "end": g["at"] + g["dur"], "png": save_png(base, work), "w": cw, "h": ch, "cy": cy,
+            "states": [list(gags.quote_state(i / gags.FPS, g["dur"], cw)) for i in range(n)], "ref": "gags:%d" % g["_i"]}
+
+
+def card_item(g, work):
+    """The source card: the export's card picture and its shadow, folding open and shut by the export's numbers per frame."""
+    im, cw, ch, x0, top = gags.card_pic(g)
+    n = max(1, round(g["dur"] * gags.FPS))
+    return {"fx": "card", "a": g["at"], "end": g["at"] + g["dur"], "png": save_png(im, work), "shadow": save_png(gags.card_shadow(im), work),
+            "w": cw, "h": ch, "x": x0, "top": top, "folds": [round(gags.card_fold(i / gags.FPS, g["dur"]), 3) for i in range(n)],
+            "ref": "gags:%d" % g["_i"]}
+
+
+def photopan_item(g):
+    """A photo full screen, slowly moving and zooming (gags.py photopan)."""
+    return {"fx": "photopan", "a": g["at"], "end": g["at"] + g["dur"], "file": g["file"], "photo": True,
+            "n": max(2, round(g["dur"] * gags.FPS)), "zoom": g.get("zoom", gags.BRL["pan_zoom"]), "left": g.get("dir", "left") == "left",
+            "ref": "gags:%d" % g["_i"]}
 
 
 def zoom_item(g):
@@ -99,7 +147,10 @@ def media_item(g, work):
     """A picture or clip on top (gags.py add_overlays): how big, where, and how it slides, by the export's rules."""
     it = {"fx": "media", "a": g["at"], "end": g["at"] + g["dur"], "file": g["file"], "photo": bool(g["img"]), "src": float(g.get("src", 0.0)),
           "slide_s": gags.SLIDE, "ref": "gags:%d" % g["_i"]}
-    if g.get("box"):
+    r = g.get("react")
+    if r:                                                   # reaction: in its corner box, a blurred copy behind when the look asks
+        it.update(kind="react", w=r["w"], h=r["h"], cx=g["cx"], cy=g["cy"], blur=r["blur"], dim=r["dim"])
+    elif g.get("box"):
         it.update(kind="box", box=list(g["box"]))
     elif g.get("full"):
         it.update(kind="cover")
@@ -317,7 +368,7 @@ def main():
     keep, other = [], set()
     for i, g in enumerate(raw if isinstance(raw, list) else []):
         t = g.get("type", "text" if "text" in g and "file" not in g else "media")
-        drop = (t in ("media", "broll") and (g.get("caption") or g.get("source") or g.get("sound") or "_sound" in os.path.basename(str(g.get("file", ""))) or not os.path.isfile(str(g.get("file", "")))))
+        drop = (t in ("media", "broll") and (g.get("caption") or g.get("source") or g.get("sound") or "_sound" in os.path.basename(str(g.get("file", ""))) or not os.path.isfile(str(g.get("file", ""))))) or any(k in g and not os.path.isfile(str(g[k])) for k in ("file", "card"))
         if t in SUPPORTED and g.get("at") is not None and not g.get("look") and not drop:
             keep.append(dict(g, _i=i))
         else:
@@ -333,8 +384,14 @@ def main():
             os.remove(f.name)
         order = sorted([g for g in loaded if not g["sound"]], key=lambda g: (g["type"] != "punch", g["type"] == "namepop"))
         for g in order:
-            if g["type"] == "photopan":                   # a photo that pans: not in the engine yet
-                other.add("photopan")
+            if g["type"] == "photopan":
+                items.append(photopan_item(g))
+            elif g["type"] == "box":
+                items.append(box_item(g, work))
+            elif g["type"] == "quote":
+                items.append(quote_item(g, work))
+            elif g["type"] == "sourcecard":
+                items.append(card_item(g, work))
             elif g["type"] == "media":
                 items.append(media_item(g, work))
             elif g["type"] in ("sharpzoom", "redzoom"):

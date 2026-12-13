@@ -5,6 +5,7 @@ Text pictures are saved in <workdir>/pops/."""
 import hashlib
 import json
 import os
+import subprocess
 import sys
 import tempfile
 
@@ -280,7 +281,132 @@ def caption_layer(work, src):
     return layer
 
 
-def finish_layer(work):
+def word_pictures(cfg, work, W, H, FX):
+    """One-word captions (fx.json wordcaps): the export's own word pictures (tt_pass.py oneword / wordcap) and where they sit.
+    style "one": still, in the middle. Otherwise the word pops in (scale bounce) and may spin; the engine turns the picture."""
+    out = []
+    if not cfg.get("wordcaps"):
+        return out
+    from PIL import Image, ImageDraw
+    import kit
+    WCAP, ONE = FX["word_captions"], kit.STYLE["signature"]["one_word"]
+    WFONT, OFONT = kit.font("word", int(H * WCAP["size"])), kit.font("one_word", int(H * ONE["size"]))
+    TEXT, EDGE = kit.color(FX["text_color"]), kit.color(FX["stroke_color"])
+    for wc in cfg["wordcaps"]:
+        text = wc["text"]
+        if wc.get("style") == "one":
+            pad = ONE["stroke"] + 8
+            tw, th = min(W, int(OFONT.getlength(text)) + 2 * pad), int(OFONT.size * 1.6)
+            im = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
+            ImageDraw.Draw(im).text((tw // 2, th // 2), text, font=OFONT, fill=kit.color(ONE["text_color"]), anchor="mm", stroke_width=ONE["stroke"], stroke_fill=EDGE)
+            x0, y0 = (W - tw) // 2, max(0, min(H - th, int(H * ONE["y"] - th / 2)))
+            out.append({"a": wc["t"], "b": wc["t"] + wc["dur"], "one": True, "png": save_png(im, work), "x": x0, "y": y0, "w": tw, "h": th})
+        else:
+            pad = int(WFONT.size * 0.5)
+            tw, th = int(WFONT.getlength(text)) + 2 * pad, int(WFONT.size * 1.6)
+            im = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
+            ImageDraw.Draw(im).text((tw // 2, th // 2), text, font=WFONT, fill=TEXT, anchor="mm", stroke_width=max(4, WFONT.size // 14), stroke_fill=EDGE)
+            out.append({"a": wc["t"], "b": wc["t"] + wc["dur"], "one": False, "png": save_png(im, work), "x": (W - tw) // 2,
+                        "y": int(H * WCAP["y"] - th / 2), "w": tw, "h": th, "spin": wc.get("spin", 0) or 0})
+    return out
+
+
+def base_to_recording(work, src):
+    """base second (the cut timeline) -> the recording's second, from the kept ranges"""
+    import edit
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", src], capture_output=True, text=True).stdout.strip()
+    keep = edit.kept(work, float(r) if r else 0.0)
+
+    def rec(tb):
+        done = 0.0
+        for a, b in keep:
+            if tb < done + (b - a):
+                return a + (tb - done)
+            done += b - a
+        return keep[-1][1] if keep else tb
+    return rec
+
+
+def face_track(work, src, bl, W, H, FPS):
+    """Auto bulge: the export finds the face on each frame from 0.6 s before the bulge (OpenCV Haar at half size) and smooths
+    it (tt_pass.py track / auto_centre). Same here, on the recording's frames. Returns [[cx, cy, R, M0] per frame from the
+    bulge's first frame], or None (no face finder, no recording: the export then uses the bulge's own spot too)."""
+    import cv2
+    import numpy as np
+    try:
+        cas = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+    except AttributeError:
+        return None
+    if cas.empty() or not src or not os.path.isfile(src):
+        return None
+    a, b = float(bl[0]), float(bl[1])
+    key = hashlib.sha1(json.dumps([bl, src, os.path.getmtime(src), W, H]).encode()).hexdigest()[:16]
+    cache = os.path.join(work, "pops", "track_%s.json" % key)
+    try:
+        return json.load(open(cache))
+    except (OSError, ValueError):
+        pass
+    rec = base_to_recording(work, src)
+    first, end = max(0, int(np.ceil((a - 0.6) * FPS - 1e-9))), int(np.ceil(b * FPS - 1e-9))
+    w2, h2 = W // 2, H // 2
+    idx = [i for i in range(first, end) if a - 0.6 <= i / FPS < b]
+    runs = []                                               # frames that follow each other in the recording: read in one go
+    for i in idx:
+        r = rec(i / FPS)
+        if runs and abs(r - (runs[-1][1] + (len(runs[-1][2])) / FPS)) < 0.6 / FPS:
+            runs[-1][2].append(i)
+        else:
+            runs.append([i, r, [i]])
+    grays = {}
+    for _, r0, frames in runs:
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", "%.4f" % r0, "-i", src, "-frames:v", str(len(frames)),
+                              "-vf", "fps=%d,scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,scale=%d:%d" % (FPS, W, H, W, H, w2, h2),
+                              "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True).stdout
+        for k, i in enumerate(frames):
+            if len(raw) >= (k + 1) * w2 * h2:
+                grays[i] = np.frombuffer(raw[k * w2 * h2:(k + 1) * w2 * h2], np.uint8).reshape(h2, w2)
+    trk, out = None, []
+    for i in idx:
+        t = i / FPS
+        g = grays.get(i)
+        if g is not None:
+            fs = cas.detectMultiScale(g, 1.08, 3, minSize=(130, 130))
+            if len(fs):
+                x, y, w, h = max(fs, key=lambda r: r[2])
+                c = np.array([(x + w / 2) * 2, (y + h / 2) * 2 + h * 0.08, w * 2], np.float32)
+                trk = c if trk is None else 0.5 * trk + 0.5 * c
+        if a <= t < b:
+            if trk is None:
+                out.append([bl[3], bl[4], (bl[6] + bl[7]) / 2, bl[5]])
+            else:
+                out.append([int(trk[0]), int(trk[1]), int(min(bl[7], max(bl[6], 0.8 * trk[2]))), bl[5]])
+    try:
+        json.dump(out, open(cache, "w"))
+    except OSError:
+        pass
+    return out
+
+
+def bulge_list(cfg, work, src, W, H, FX, FPS):
+    """Bulges (fx.json): a round magnifying bump. [a, b] uses the video's face spot; [a, b, cx, cy, R, M0] its own;
+    [a, b, "auto", fx, fy, M0, Rmin, Rmax] follows the face frame by frame (tt_pass.py)."""
+    out = []
+    BUL = FX["bulge"]
+    fcx, fcy = cfg.get("face", [W / 2, H * 0.4])
+    M0, R = cfg.get("M0", BUL["strength"]), cfg.get("R", BUL["radius"] * W)
+    for bl in cfg.get("bulges", []):
+        a, b = float(bl[0]), float(bl[1])
+        if len(bl) > 2 and bl[2] == "auto":
+            per = face_track(work, src, bl, W, H, FPS)
+            out.append({"a": a, "b": b, "frames": per, "at": [bl[3], bl[4], (bl[6] + bl[7]) / 2, bl[5]]})
+        elif len(bl) >= 6:
+            out.append({"a": a, "b": b, "at": [float(x) for x in bl[2:6]]})
+        else:
+            out.append({"a": a, "b": b, "at": [float(fcx), float(fcy), float(R), float(M0)]})
+    return out
+
+
+def finish_layer(work, src=None):
     """The export's last picture step (tt_pass.py, fx.json) for the effects the engine draws so far: freezes (a frame
     held), shakes (the same random moves per frame, numpy RandomState(frame)) and the fade out. Times are on the cut
     timeline. Returns (finish, other kinds in fx.json the engine does not draw yet)."""
@@ -338,6 +464,8 @@ def finish_layer(work):
             if not os.path.isfile(os.path.join(d, name)):
                 im.save(os.path.join(d, name))
             runs.append({"a": t0, "b": t0 + dur, "png": name, "x": (W - tw) // 2, "y": int(H * cfg.get("run_y", RUNW["y"])) - th // 2, "w": tw, "h": th})
+    words = word_pictures(cfg, work, W, H, FX)
+    bulges = bulge_list(cfg, work, src, W, H, FX, FPS)
     finish = {"freezes": [[round(float(t), 4), int(n)] for t, n in cfg.get("freezes", [])],
               "shakes": shakes, "shake_zoom": FX["shake_zoom"],
               "fadeout": list(cfg["fadeout"]) if cfg.get("fadeout") else None,
@@ -347,9 +475,11 @@ def finish_layer(work):
               "endshrink": cfg.get("endshrink"), "ends": FX["end_shrink"], "steps": kit.STYLE["signature"]["step_shrink"]["scales"],
               "stickers": stickers, "sticker": FX["sticker"], "runwords": runs, "media": media,
               "speeds": [[float(x[0]), float(x[1]), float(x[2]), x[3] if len(x) > 3 else "shift"] for x in cfg.get("speeds", []) if float(x[2]) > 0],
-              "hardcuts": [[float(a), float(b)] for a, b in cfg.get("hardcuts", [])]}
+              "hardcuts": [[float(a), float(b)] for a, b in cfg.get("hardcuts", [])],
+              "wordcaps": words, "word": {"pop": FX["word_captions"]["pop"], "pop_seconds": FX["word_captions"]["pop_seconds"]},
+              "bulges": bulges}
     skip = {"freezes", "shakes", "fadeout", "face", "R", "M0", "preset", "crf", "run_y", "flashes", "gray", "tint", "minis",
-            "endshrink", "stickers", "runwords", "speeds", "hardcuts"}
+            "endshrink", "stickers", "runwords", "speeds", "hardcuts", "wordcaps", "bulges"}
     other = {k for k, v in cfg.items() if v and k not in skip}
     return finish, other
 
@@ -406,7 +536,7 @@ def main():
                 items.append(text_item(g, work))
     if captions is None:
         other.add("captions")
-    finish, more = finish_layer(work)
+    finish, more = finish_layer(work, opt("--src"))
     other |= more
     return json.dumps({"w": gags.W, "h": gags.H, "fps": gags.FPS, "captions": captions or [], "items": items, "finish": finish,
                        "other": sorted(other)})

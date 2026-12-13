@@ -45,6 +45,26 @@
     var c = env.tmp, g = c.getContext("2d"); g.clearRect(0, 0, env.W, env.H); g.drawImage(ctx.canvas, 0, 0);
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, env.W, env.H); ctx.drawImage(c, Math.floor((env.W - w) / 2), Math.floor((env.H - h) / 2), w, h);
   }
+  /* a round magnifying bump (tt_pass.py bulge_maps + cv2.remap): each pixel inside the circle takes the color from
+     closer to the middle, by 1 + (M - 1) * (1 - (r / R)^2)^2, blended from the 4 nearest pixels. Only the circle's
+     square is read and written, so it stays quick. */
+  function bulge(ctx, env, cx, cy, R, M){
+    var x0 = Math.max(0, Math.floor(cx - R)), y0 = Math.max(0, Math.floor(cy - R)), x1 = Math.min(env.W, Math.ceil(cx + R) + 1), y1 = Math.min(env.H, Math.ceil(cy + R) + 1);
+    var w = x1 - x0, h = y1 - y0; if(w < 2 || h < 2) return;
+    var im = ctx.getImageData(x0, y0, w, h), s = im.data, o = new Uint8ClampedArray(s), RR = R * R;
+    for(var y = y0; y < y1; y++){
+      var dy = y - cy;
+      for(var x = x0; x < x1; x++){
+        var dx = x - cx, r2 = dx * dx + dy * dy; if(r2 >= RR) continue;
+        var q = 1 - r2 / RR, m = 1 + (M - 1) * q * q, sx = cx + dx / m - x0, sy = cy + dy / m - y0;
+        var ix = Math.floor(sx), iy = Math.floor(sy), fx = sx - ix, fy = sy - iy;
+        if(ix < 0){ ix = 0; fx = 0; } if(iy < 0){ iy = 0; fy = 0; } if(ix >= w - 1){ ix = w - 2; fx = 1; } if(iy >= h - 1){ iy = h - 2; fy = 1; }
+        var p00 = (iy * w + ix) * 4, p10 = p00 + 4, p01 = p00 + w * 4, p11 = p01 + 4, d = ((y - y0) * w + (x - x0)) * 4;
+        for(var c = 0; c < 3; c++){ var top = s[p00 + c] + (s[p10 + c] - s[p00 + c]) * fx, bot = s[p01 + c] + (s[p11 + c] - s[p01 + c]) * fx; o[d + c] = top + (bot - top) * fy; }
+      }
+    }
+    ctx.putImageData(new ImageData(o, w, h), x0, y0);
+  }
   function darken(ctx, env, br){ if(br < 1){ ctx.fillStyle = "rgba(0,0,0," + (1 - br) + ")"; ctx.fillRect(0, 0, env.W, env.H); } }
 
   /* the picture itself, fitted into the frame with black bars, like the export's base (scale down, pad).
@@ -292,7 +312,7 @@
   /* load every picture and clip the model uses: urlOf(file) gives the address to load it from */
   function loadMedia(env, urlOf, capUrl){
     var seen = {}, waits = [], F = env.finish || {};
-    (F.runwords || []).forEach(function(c){
+    (F.runwords || []).concat(F.wordcaps || []).forEach(function(c){
       var im = new Image(); env.capImages[c.png] = im;
       waits.push(new Promise(function(ok){ im.onload = im.onerror = ok; setTimeout(ok, 30000); }));
       im.src = capUrl ? capUrl(c.png) : c.png;
@@ -351,6 +371,12 @@
     var tints = (F.tint || []).filter(function(g){ return g[0] <= tb && tb < g[1]; });
     if(gray) colorMatrix(ctx, env, [[0.299, 0.587, 0.114], [0.299, 0.587, 0.114], [0.299, 0.587, 0.114]]);   /* OpenCV RGB2GRAY */
     tints.forEach(function(g){ var m = g[2]; colorMatrix(ctx, env, [m[0], m[1], m[2]]); });
+    (F.bulges || []).forEach(function(bl){                 /* bulge: fixed spot, or following the face frame by frame */
+      if(tb < bl.a || tb >= bl.b) return;
+      var at = bl.at;
+      if(bl.frames && bl.frames.length){ var k = Math.round(tb * env.fps) - Math.ceil(bl.a * env.fps - 1e-9); at = bl.frames[Math.max(0, Math.min(bl.frames.length - 1, k))]; }
+      bulge(ctx, env, at[0], at[1], at[2], at[3]);
+    });
     (F.minis || []).forEach(function(m){                   /* black, then a small frame growing back, getting brighter */
       var ba = m[0], sa = m[1], ea = m[2], M = F.mini;
       if(ba <= tb && tb < sa){ ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H); }
@@ -374,6 +400,15 @@
       var x0 = Math.floor(st.cx * W - sw / 2), y0 = Math.floor(st.cy * H - sh / 2);
       ctx.save(); ctx.translate(x0 + sw / 2, y0 + sh / 2); ctx.rotate(-ang * Math.PI / 180);
       ctx.drawImage(m, (iw - cw) / 2, (ih - ch) / 2, cw, ch, -sw / 2, -sh / 2, sw, sh); ctx.restore();
+    });
+    (F.wordcaps || []).forEach(function(wc){               /* one-word captions: still in the middle, or popping (and maybe spinning) */
+      if(tb < wc.a || tb >= wc.b) return;
+      var im = env.capImages[wc.png]; if(!im || !im.complete) return;
+      if(wc.one){ ctx.drawImage(im, wc.x, wc.y); return; }
+      var k = tb - wc.a, P = F.word, sc = 1 + (k < P.pop_seconds ? P.pop * Math.exp(-k * 14) * Math.cos(k * 30) : 0), ang = wc.spin ? wc.spin * k / (wc.b - wc.a) : 0;
+      ctx.save(); ctx.beginPath(); ctx.rect(wc.x, wc.y, wc.w, wc.h); ctx.clip();            /* the export keeps it inside its own box */
+      ctx.translate(wc.x + wc.w / 2, wc.y + wc.h / 2); ctx.rotate(-ang * Math.PI / 180); ctx.scale(sc, sc);
+      ctx.drawImage(im, -wc.w / 2, -wc.h / 2); ctx.restore();
     });
     (F.runwords || []).forEach(function(r){                /* running words: the export's own word picture */
       if(tb < r.a || tb >= r.b) return;

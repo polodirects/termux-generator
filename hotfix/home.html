@@ -10,7 +10,7 @@
 <!-- Inter when online; without a connection the system font is used. Loaded so it never delays the page. -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
 <style>
-body{margin:0;background:#08090A}
+html,body{margin:0;background:#08090A}
 a{color:#2FB58A}a:hover{color:#7AD9B6}
 button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none !important}
@@ -2605,7 +2605,7 @@ function keyboard(){
   var full = inEd ? ED.H : document.documentElement.clientHeight, up = !!(vv && a && full - vv.height * vv.scale > 120);
   if(ED && $("estage")){
     var kb = inEd && up;
-    ["ectl","ewords","ethis","etl","etools"].forEach(function(i){ if($(i)) $(i).style.visibility = kb ? "hidden" : ""; });
+    ["etools"].forEach(function(i){ if($(i)) $(i).style.visibility = kb ? "hidden" : ""; });   /* the tools and the timeline stay in view above the text box (like CapCut); only the row under the keyboard hides */
     $("ebar").style.visibility = kb && !$("ebar").contains(a) ? "hidden" : "";
     ["ebar","etop","estage"].forEach(function(i){ $(i).style.transform = ""; });
     var panel = $("etype"); if(panel) panel.style.transform = "";

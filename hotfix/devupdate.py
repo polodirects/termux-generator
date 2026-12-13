@@ -15,7 +15,10 @@ OK_EXT = (".py", ".html", ".md", ".js", ".sh", ".json", ".png")
 
 
 def get(url, t=10):
-    req = urllib.request.Request(url, headers={"User-Agent": "pocket-editor-dev"})
+    if url.startswith("https://api.github.com/"):          # a fresh answer: some networks hand back an old one for minutes
+        import time
+        url += ("&" if "?" in url else "?") + "fresh=%d" % int(time.time())
+    req = urllib.request.Request(url, headers={"User-Agent": "pocket-editor-dev", "Cache-Control": "no-cache"})
     with urllib.request.urlopen(req, timeout=t) as r:
         return r.read()
 

@@ -263,6 +263,19 @@ def change_item(work, ref, do, args):
             raise No("this card follows a head: remove the following first")
         x["cx"] = round(min(0.92, max(0.08, float(x.get("cx", 0.3)) + float(args[0]))), 3)
         x["cy"] = round(min(0.95, max(0.05, float(x.get("cy", 0.25)) + float(args[1]))), 3)
+    elif do == "place" and gag in ("namecard", "text"):   # moved and sized with fingers in the preview: centre x, centre y (0-1), size times
+        cx, cy, times = float(args[0]), float(args[1]), float(args[2])
+        if gag == "namecard":
+            if x.get("path"):
+                raise No("this card follows a head: remove the following first")
+            x["cx"], x["cy"] = round(min(0.97, max(0.03, cx)), 3), round(min(0.97, max(0.03, cy)), 3)
+            x["size"] = round(min(3.0, max(0.5, float(x.get("size", 1.0)) * times)), 3)
+        else:
+            style = kit.STYLE["gags"]
+            usual = style["pop"]["stacked_size"] if x.get("stack", style["pop"]["stacked"]) else style["pop"]["max_size"]
+            x["x"], x["y"] = round(min(0.97, max(0.03, cx)), 3), round(min(0.97, max(0.03, cy)), 3)
+            if abs(times - 1) > 0.01:
+                x["size"] = int(round(min(usual * 3, max(usual * 0.3, x.get("size", usual) * times))))
     elif do == "follow" and gag == "namecard":            # args: "on" | "off"
         if args[0] == "off":
             x.pop("path", None)

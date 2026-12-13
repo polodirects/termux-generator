@@ -834,7 +834,7 @@ def text_pop_frames(g, k, tmp):
             sc = POP["start_scale"] + (1 - POP["start_scale"]) * e
         im = word.resize((max(1, round(word.width * sc)), max(1, round(word.height * sc))), Image.LANCZOS)
         frame = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        frame.alpha_composite(im, ((W - im.width) // 2, round(y * H - im.height / 2)))
+        frame.alpha_composite(im, (round(g.get("x", 0.5) * W - im.width / 2), round(y * H - im.height / 2)))   # "x": moved in the preview (0.5 = centre)
         frame.save(os.path.join(d, f"{i:04d}.png"))
     return os.path.join(d, "%04d.png")
 

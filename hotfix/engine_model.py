@@ -176,7 +176,7 @@ def text_item(g, work):
                 p = min(p, max(0.0, (g["dur"] - i / gags.FPS) / gags.POP_IN))
             sc = gags.POP["start_scale"] + (1 - gags.POP["start_scale"]) * (1 - (1 - p) ** 3)
         scales.append(round(sc, 4))
-    return {"fx": "textpop", "a": g["at"], "end": g["at"] + g["dur"], "png": name, "w": word.width, "h": word.height, "y": y,
+    return {"fx": "textpop", "a": g["at"], "end": g["at"] + g["dur"], "png": name, "w": word.width, "h": word.height, "y": y, "x": float(g.get("x", 0.5)),
             "scales": scales, "dim": gags.SLAM_DIM if slam else None, "ref": "gags:%d" % g["_i"]}
 
 

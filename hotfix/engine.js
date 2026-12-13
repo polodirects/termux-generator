@@ -231,7 +231,7 @@
     var i = Math.max(0, Math.floor((t - it.a) * env.fps + 1e-6)); if(i >= it.scales.length) return;   /* the export's frames end here (the dim lasts to the end second) */
     var sc = it.scales[i];
     var w = Math.max(1, Math.round(it.w * sc)), h = Math.max(1, Math.round(it.h * sc));
-    ctx.drawImage(img, Math.floor((env.W - w) / 2), Math.round(it.y * env.H - h / 2), w, h);
+    ctx.drawImage(img, it.x != null && it.x !== 0.5 ? Math.round(it.x * env.W - w / 2) : Math.floor((env.W - w) / 2), Math.round(it.y * env.H - h / 2), w, h);
   }});
 
   /* the frame number inside an item made of frames (the export starts its frames at the item's start), or -1 */
@@ -576,7 +576,7 @@
     } else {
       base(ctx, env, src, sw, sh);
       captions(ctx, env, X.c);
-      (env.items || []).forEach(function(it){ var e = EFFECTS[it.fx]; if(e) e.draw(ctx, it, X.c, env); });
+      (env.items || []).forEach(function(it){ var e = EFFECTS[it.fx]; if(e && it.ref !== env.hideRef) e.draw(ctx, it, X.c, env); });   /* hideRef: being moved by a finger (the page draws it) */
     }
     finish(ctx, env, tb, part);
   }

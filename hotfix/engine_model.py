@@ -345,9 +345,11 @@ def finish_layer(work):
               "tint": [[a, b, FX["tints"][k]] for a, b, k in cfg.get("tint", []) if k in FX["tints"]],
               "minis": cfg.get("minis", []), "mini": FX["mini"],
               "endshrink": cfg.get("endshrink"), "ends": FX["end_shrink"], "steps": kit.STYLE["signature"]["step_shrink"]["scales"],
-              "stickers": stickers, "sticker": FX["sticker"], "runwords": runs, "media": media}
+              "stickers": stickers, "sticker": FX["sticker"], "runwords": runs, "media": media,
+              "speeds": [[float(x[0]), float(x[1]), float(x[2]), x[3] if len(x) > 3 else "shift"] for x in cfg.get("speeds", []) if float(x[2]) > 0],
+              "hardcuts": [[float(a), float(b)] for a, b in cfg.get("hardcuts", [])]}
     skip = {"freezes", "shakes", "fadeout", "face", "R", "M0", "preset", "crf", "run_y", "flashes", "gray", "tint", "minis",
-            "endshrink", "stickers", "runwords"}
+            "endshrink", "stickers", "runwords", "speeds", "hardcuts"}
     other = {k for k, v in cfg.items() if v and k not in skip}
     return finish, other
 

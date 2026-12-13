@@ -2999,6 +2999,7 @@ function epClips(env, t){
 }
 function epStop(){
   var cv = $("eeng"); if(cv) cv.style.display = "none";
+  if(EP.cutMuted){ EP.cutMuted = false; var ev = $("ev"); if(ev) ev.muted = EP.wasMuted; }
   if(EP.drawing){ EP.drawing = false; var o = $("efx"); if(o) o.style.visibility = ""; }
 }
 function enginePreview(box, v){
@@ -3009,8 +3010,12 @@ function enginePreview(box, v){
   if(!cv){ cv = document.createElement("canvas"); cv.id = "eeng"; cv.style.cssText = "position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; object-fit: contain; background: #000;"; }
   if(cv.parentNode !== box) box.appendChild(cv);
   if(cv.width !== env.W || cv.height !== env.H){ cv.width = env.W; cv.height = env.H; }
-  var t0 = performance.now();
+  var t0 = performance.now(), tb = PEEngine.baseAt(env, ED.t), sp = PEEngine.speedAt(env, tb);
   epClips(env, ED.t);
+  try{ v.preservesPitch = !sp || sp[3] === "keep"; }catch(x){}          /* a "shift" speed change also changes the voice's pitch, like the export */
+  var cut = PEEngine.hardcut(env, tb);                                     /* a hard cut: all sound off for a moment */
+  if(cut && !EP.cutMuted){ EP.cutMuted = true; EP.wasMuted = v.muted; v.muted = true; }
+  else if(!cut && EP.cutMuted){ EP.cutMuted = false; v.muted = EP.wasMuted; }
   try{ PEEngine.frame(cv.getContext("2d"), env, ED.t, v, v.videoWidth, v.videoHeight); }catch(e){ epMark(""); EP.off = true; EP.why = "error: " + e.message; epReport(); epStop(); return false; }
   var cost = performance.now() - t0;
   if(playing()){ EP.costs.push(cost); if(EP.costs.length > 30) EP.costs.shift(); }
@@ -3885,9 +3890,9 @@ function engineExport(){
       try{ hw = !!(await VideoEncoder.isConfigSupported({codec: "avc1.640028", width: W, height: H, bitrate: 10e6, framerate: FR, hardwareAcceleration: "prefer-hardware", avc: {format: "annexb"}})).supported; }catch(x){}
       var enc = new VideoEncoder({output: function(ch){ var b = new Uint8Array(ch.byteLength); ch.copyTo(b); chunks.push(b); }, error: function(e){ encErr = e.message; }});
       enc.configure({codec: "avc1.640028", width: W, height: H, bitrate: 10e6, framerate: FR, hardwareAcceleration: hw ? "prefer-hardware" : "prefer-software", avc: {format: "annexb"}});
-      var N = Math.round((E.length + PEEngine.extra(env)) * FR), t0 = performance.now(), last = -1;
+      var N = Math.round(E.length * FR), t0 = performance.now(), last = -1;        /* E.length and E.segments are already the finished video's (freezes and speed changes in) */
       for(var i = 0; i < N && !stop; i++){
-        var t = i / FR, src = PEEngine.sourceAt(E.segments, PEEngine.baseAt(env, t)), pic, pw, ph;
+        var t = i / FR, src = PEEngine.sourceAt(E.segments, t), pic, pw, ph;
         if(reader){ pic = await reader.frameAt(src); pw = pic ? pic.displayWidth : 0; ph = pic ? pic.displayHeight : 0; }
         else {
           if(Math.abs(src - last) > 0.001){ await new Promise(function(ok){ var d = false; v.onseeked = function(){ if(!d){ d = true; ok(); } }; v.currentTime = src; setTimeout(function(){ if(!d){ d = true; ok(); } }, 2000); }); last = src; }

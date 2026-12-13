@@ -385,18 +385,35 @@
     }
   }
   /* the cut-timeline second shown at second t of the finished video: a freeze holds one frame and pushes the rest later */
+  /* The base second (the cut timeline, where effects are timed) shown at second t of the finished video. Works out the
+     export's own frame list (tt_pass.py): each base frame is written once, or more or fewer times inside a speed change
+     (one running sum, the same as the sound), then held for a freeze. Worked out once per model, as far as needed. */
+  function rnd(x){ var r = Math.round(x); return Math.abs(x - Math.floor(x) - 0.5) < 1e-9 && r % 2 ? r - 1 : r; }   /* Python's round */
+  function aout(sp, t){ var e = 0; sp.forEach(function(s){ if(t >= s[1]) e += (s[1] - s[0]) * (1 / s[2] - 1); else if(t > s[0]) e += (t - s[0]) * (1 / s[2] - 1); }); return t + e; }
   function baseAt(env, t){
-    var fr = Math.round(t * env.fps), list = ((env.finish || {}).freezes || []).map(function(z){ return [Math.round(z[0] * env.fps), z[1]]; }).sort(function(a, b){ return a[0] - b[0]; });
-    for(var k = 0; k < list.length; k++){
-      var at = list[k][0], n = list[k][1];
-      if(fr <= at) break;
-      if(fr <= at + n) return at / env.fps;           /* inside the hold: the held frame */
-      fr -= n;
+    var fps = env.fps, o = Math.round(t * fps), M = env._out;
+    if(!M){
+      var F = env.finish || {}, frz = {};
+      (F.freezes || []).forEach(function(z){ frz[rnd(z[0] * fps)] = z[1]; });
+      M = env._out = {map: [], i: -1, emit: 0, sp: F.speeds || [], frz: frz};
     }
-    return fr / env.fps;
+    while(M.map.length <= o && M.i < 5e5){
+      var i = ++M.i, n = 1, k;
+      if(M.sp.length){ var tgt = rnd(aout(M.sp, (i + 1) / fps) * fps); n = Math.max(0, tgt - M.emit); M.emit += n; }
+      for(k = 0; k < n; k++) M.map.push(i);
+      for(k = 0; k < (M.frz[i] || 0); k++) M.map.push(i);
+    }
+    return (o < M.map.length ? M.map[o] : M.map[M.map.length - 1] || 0) / fps;
   }
-  /* how much longer the freezes make the video */
-  function extra(env){ return ((env.finish || {}).freezes || []).reduce(function(s, z){ return s + z[1] / env.fps; }, 0); }
+  /* the base second's speed change, if any: [a, b, factor, "shift" | "keep"] */
+  function speedAt(env, tb){ return ((env.finish || {}).speeds || []).filter(function(s){ return s[0] <= tb && tb < s[1]; })[0] || null; }
+  /* a hard cut (all sound off) at this base second? */
+  function hardcut(env, tb){ return ((env.finish || {}).hardcuts || []).some(function(h){ return h[0] <= tb && tb < h[1]; }); }
+  /* how much longer the freezes and speed changes make the video */
+  function extra(env){
+    var F = env.finish || {};
+    return (F.freezes || []).reduce(function(s, z){ return s + z[1] / env.fps; }, 0) + (F.speeds || []).reduce(function(s, z){ return s + (z[1] - z[0]) * (1 / z[2] - 1); }, 0);
+  }
 
   /* one frame of the finished video at second t: the picture, the captions, every effect in the export's order, then the
      last step. Everything inside is drawn at the cut-timeline second (freezes hold it). */
@@ -416,5 +433,5 @@
     var tmp = document.createElement("canvas"); tmp.width = model.w; tmp.height = model.h;
     return {W: model.w, H: model.h, fps: model.fps, items: model.items, captions: model.captions || [], finish: model.finish || {}, images: images || {}, media: {}, capImages: {}, tmp: tmp};
   }
-  window.PEEngine = {EFFECTS: EFFECTS, define: define, frame: frame, sourceAt: sourceAt, env: env, prepare: prepare, loadMedia: loadMedia, baseAt: baseAt, extra: extra, Reader: Reader};
+  window.PEEngine = {EFFECTS: EFFECTS, define: define, frame: frame, sourceAt: sourceAt, env: env, prepare: prepare, loadMedia: loadMedia, baseAt: baseAt, extra: extra, speedAt: speedAt, hardcut: hardcut, Reader: Reader};
 })();

@@ -1,0 +1,28 @@
+--- a/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java	2026-12-13 10:51:57.096488033 -0600
++++ b/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java	2026-12-13 10:51:57.097939496 -0600
+@@ -174,8 +174,10 @@
+         window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+         window.setStatusBarColor(0xFF08090B);
+         window.setNavigationBarColor(0xFF08090B);
+-        // Hide the status bar (clock, battery) completely. Swiping down from the top shows it briefly.
+-        window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
++        // The status bar (clock, battery) stays in view, dark with light icons. Hiding it made Android lay a white bar
++        // over the top of the app whenever the keyboard opened.
++        window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
++        window.getDecorView().setBackgroundColor(0xFF08090B);
+         if (android.os.Build.VERSION.SDK_INT >= 28) {
+             // Keep the page out of a camera notch.
+             WindowManager.LayoutParams lp = window.getAttributes();
+@@ -571,9 +573,9 @@
+     public void onWindowFocusChanged(boolean hasFocus) {
+         super.onWindowFocusChanged(hasFocus);
+         if (hasFocus) {
+-            // Sticky: the status bar comes back for a moment on a swipe, then hides again.
+-            getWindow().getDecorView().setSystemUiVisibility(
+-                View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
++            // A plain dark status bar with light icons (no light-bar flag), every time the screen comes back.
++            getWindow().getDecorView().setSystemUiVisibility(0);
++            getWindow().setStatusBarColor(0xFF08090B);
+         }
+     }
+ 

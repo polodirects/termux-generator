@@ -382,7 +382,9 @@ function drawStay(busy){
   var stall = busy && !(job.slow && job.stall === "slow") && STALL[job.stall];      /* said once */
   $("stall").hidden = !stall; $("stall").textContent = stall ? P(stall[0], stall[1]) : "";
   $("stay").hidden = !busy || job.stall === "stuck" || job.stall === "lost";
-  $("stay").textContent = P("Stay on this screen until it's done. If you leave, come back and it will continue.",
+  $("stay").textContent = job.engine ? P("Keep the app open until it's done. If you close the app, the video stops and you start Export again.",
+    "Deja la app abierta hasta que termine. Si cierras la app, el video se detiene y tienes que exportar otra vez.")
+    : P("Stay on this screen until it's done. If you leave, come back and it will continue.",
     "Quédate en esta pantalla hasta que termine. Si sales, regresa y seguirá.");
 }
 function drawWork(){
@@ -449,7 +451,7 @@ function drawRender(){
   $("subline").textContent = sub + (job.dev ? " · " + job.dev : "");
   $("fill").style.width = (done ? 100 : waiting ? 0 : job.percent) + "%";
   drawSteps(done ? 4 : waiting ? -1 : job.step);
-  $("plug").hidden = done || waiting;
+  $("plug").hidden = done || waiting || !!job.engine;      /* the engine can't pick up where it left off */
   $("playbtn").hidden = !done || !!$("card").querySelector("video");
   var b = $("act");
   b.textContent = done ? (HAS_APP ? P("Share","Compartir") : L().share) : waiting ? "OK" : L().show;
@@ -487,6 +489,7 @@ function shareVideo(){
   }).catch(function(){ openVideo(); });
 }
 function leave(){
+  if(job.engine && job.state === "done"){ store("pd-seen", job.id); job = {state: "idle"}; return show(false); }
   if(job.state === "working"){ hiddenId = job.id; return show(false); }
   if(job.state === "failed"){ store("pd-seen", job.id); return show(false); }
   if(demo){ location.href = "/"; return; }
@@ -499,6 +502,7 @@ function leave(){
 function pollJob(){
   api("/api/job").then(function(j){
     fails = 0;
+    if(job && job.engine) return;                  /* the phone itself is making this video (the one engine): this page follows it, not the server */
     if(j.plan && j.plan.id !== planSeen() && j.state !== "rendering" && !SD && !PK && !PJ && !ED){ planSeen(j.plan.id); closeCard(); return openEditor(j.plan.video); }
     if(ED && j.plan && j.plan.video === ED.video) planSeen(j.plan.id);
     if(j.note && String(j.note.at) !== store("pd-note") && !CARD){ store("pd-note", String(j.note.at)); openCard("{{APP}}", j.note.text, [{label:"OK", does:""}], "", false, function(){}); }
@@ -3877,7 +3881,30 @@ function engineExport(choice, final){
     prog.innerHTML = '<div style="height: 100%; width: 0%; background: #2FB58A; transition: width 0.3s;"></div>'; bar.insertBefore(prog, close);
   }
   function say(x){ if(final) return; var d = document.createElement("div"); d.textContent = x; log.appendChild(d); bar.scrollTop = bar.scrollHeight; }
-  function line(x, pct){ if(!final) return; log.textContent = x; if(pct != null) prog.firstChild.style.width = Math.max(2, Math.min(100, pct)) + "%"; }
+  function line(x, pct){
+    if(!final) return;
+    if(bar && bar.parentNode){ log.textContent = x; if(pct != null) prog.firstChild.style.width = Math.max(2, Math.min(100, pct)) + "%"; }
+    if(job && job.engine && job.state === "rendering" && pct != null){          /* the same "Making your video" page as the old export */
+      job.percent = Math.round(Math.max(job.percent || 0, Math.min(99, pct))); job.step = pct < 8 ? 1 : pct < 92 ? 2 : 3;
+      if(shown) drawRender();
+    }
+  }
+  var page = function(){                                   /* leave the editor for the export page once it surely goes the engine's way */
+    if(!final || page.on) return; page.on = true;
+    var vid = mine.video;
+    if(bar){ bar.remove(); }
+    hideEditor(); hideProjects(); history.replaceState(null, "", "/"); $("toast").hidden = true;
+    job = {engine: true, state: "rendering", id: "engine|" + vid + "|" + Date.now(), video: vid, percent: 5, step: 1, seconds_left: null, frame: null};
+    hiddenId = null; drawn = ""; show(true);
+  };
+  var late = function(why){                                /* the export page is up: the old export takes over there */
+    toast(P("Using the backup export (","Uso la exportación de respaldo (") + why + ")");
+    var vid = job.video;
+    post("/api/export", {video: vid, lang: lang, out: out}).then(function(r){
+      if(!r.ok){ job = {state: "idle"}; show(false); return toast(P("The video couldn't start. Try Export again.","El video no pudo empezar. Intenta Exportar otra vez.")); }
+      job = {state: "working", id: "render|" + vid, video: vid, steps: ["prepare"], at: 0, elapsed: 0, usual: null, messages: []}; hiddenId = null; drawn = ""; show(true); pollJob();
+    }).catch(function(){ job = {state: "idle"}; show(false); toast(L().closed); });
+  };
   line(P("Getting ready…","Preparando…"), 2);
   var R = {video: mine.video, length: E.length};
   (async function(){
@@ -3901,6 +3928,8 @@ function engineExport(choice, final){
         if(final) return backup(P("this video has: ","este video tiene: ") + model.other.join(", "));
         say(P("Not in the engine yet (left out of this test): ","Todavía no en el motor (fuera de esta prueba): ") + model.other.join(", "));
       }
+      if(final){ var bad = model.items.filter(function(it){ return !PEEngine.EFFECTS[it.fx]; }); if(bad.length) return backup(P("the app needs a restart","la app necesita reiniciarse")); }
+      page();
       line(P("Loading your pictures…","Cargando tus fotos…"), 5);
       var images = {};
       var pngs = PEEngine.pngsOf(model);
@@ -3976,11 +4005,17 @@ function engineExport(choice, final){
         while(enc.encodeQueueSize > 8) await new Promise(function(ok){ setTimeout(ok, 5); });
         T.encode += performance.now() - tm;
         if(i % 60 === 59) say(P("Frame ","Cuadro ") + (i + 1) + "/" + N + " · " + ((performance.now() - t0) / 1000).toFixed(0) + " s");
-        if(i % 10 === 0) line(P("Making your video… ","Haciendo tu video… ") + Math.round(i / N * 100) + "%", 8 + 82 * i / N);
+        if(i % 10 === 0){
+          if(final && job && job.engine){
+            var spent = (performance.now() - t0) / 1000; job.seconds_left = i > 30 ? Math.round(spent / i * (N - i) + 8) : null;
+            if(i % 60 === 0){ try{ var th = document.createElement("canvas"); th.width = 270; th.height = Math.round(270 * H / W); th.getContext("2d").drawImage(cv, 0, 0, th.width, th.height); job.frame = th.toDataURL("image/jpeg", 0.7); }catch(x){} }
+          }
+          line(P("Making your video… ","Haciendo tu video… ") + Math.round(i / N * 100) + "%", 8 + 82 * i / N);
+        }
       }
       await enc.flush(); enc.close(); if(reader) reader.close();
       if(stop) return;
-      if(encErr && final) return backup(P("the video encoder stopped","el codificador se detuvo"));
+      if(encErr && final) return late(P("the video encoder stopped","el codificador se detuvo"));
       line(P("Adding the sound…","Agregando el sonido…"), 92);
       Object.keys(T).forEach(function(k){ T[k] = +(T[k] / 1000).toFixed(1); }); R.time_s = T;
       R.total_s = +((performance.now() - t0) / 1000).toFixed(1); R.speed = +(E.length / R.total_s).toFixed(2); R.encode_error = encErr; R.frames = N;
@@ -3990,15 +4025,14 @@ function engineExport(choice, final){
       var r = await fetch("/api/enginetest?mode=" + (final ? "final" : "export") + "&fps=" + FO + "&video=" + encodeURIComponent(mine.video) + "&report=" + encodeURIComponent(JSON.stringify(R)), {method: "POST", headers: {"X-PE-Upload": "1"}, body: new Blob(chunks)}).then(function(x){ return x.json(); });
       say(r && r.saved ? P("Saved in Movies as ","Guardado en Películas como ") + String(r.saved).split("/").pop() + P(". Compare it with your normal export.",". Compáralo con tu exportación normal.") : P("Could not save.","No se pudo guardar."));
       if(final){
-        if(!r || !r.saved) return backup(P("saving failed","no se pudo guardar"));
-        line(P("Done! Saved in your Movies as ","¡Listo! Guardado en tus Películas como ") + String(r.saved).split("/").pop(), 100);
-        close.textContent = P("Done","Listo"); close.style.background = "#2FB58A"; close.style.color = "#04231A"; close.style.border = "0";
-        close.onclick = function(){ bar.remove(); };
+        if(!r || !r.saved) return late(P("saving failed","no se pudo guardar"));
+        job = {engine: true, state: "done", id: job.id, video: job.video, file: String(r.saved).split("/").pop(), url: "/video/" + encodeURIComponent(String(r.saved).split("/").pop()), folder: "movies", length: Math.round(N / FO * 10) / 10, frame: job.frame};
+        if(shown) drawRender(); else show(true);
       }
     }catch(e){
       R.error = String(e && e.message || e); say("Error: " + R.error);
       try{ await fetch("/api/enginetest?report=" + encodeURIComponent(JSON.stringify(R)), {method: "POST", headers: {"X-PE-Upload": "1"}, body: new Blob([])}); }catch(x){}
-      if(final) backup(P("the quick export stopped","la exportación rápida se detuvo"));
+      if(final){ if(page.on) late(P("the quick export stopped","la exportación rápida se detuvo")); else backup(P("the quick export stopped","la exportación rápida se detuvo")); }
     }
   })();
 }

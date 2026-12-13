@@ -20,7 +20,7 @@ import gags  # noqa: E402
 # the effects the one engine draws so far: gags.json type -> engine.js effect id (keep in step with engine.js)
 SUPPORTED = {"sharpzoom": "zoom", "redzoom": "zoom", "punch": "punch", "namecard": "namecard",
              "text": "textpop", "slam": "textpop", "media": "media", "broll": "media", "reaction": "media",
-             "box": "still", "quote": "quote", "sourcecard": "card", "photopan": "photopan"}
+             "box": "still", "quote": "quote", "sourcecard": "card", "photopan": "photopan", "sourcebroll": "sbroll"}
 
 
 def save_png(im, work):
@@ -61,6 +61,19 @@ def card_item(g, work):
     return {"fx": "card", "a": g["at"], "end": g["at"] + g["dur"], "png": save_png(im, work), "shadow": save_png(gags.card_shadow(im), work),
             "w": cw, "h": ch, "x": x0, "top": top, "folds": [round(gags.card_fold(i / gags.FPS, g["dur"]), 3) for i in range(n)],
             "ref": "gags:%d" % g["_i"]}
+
+
+def sbroll_item(g, work):
+    """Source B-roll (gags.py fx_filters): a picture or clip full screen, a little bigger, drifting sideways, sliding in
+    and out across, with a source card folding open on top (the card waits for the slide)."""
+    img = g["file"].lower().endswith(gags.IMG)
+    crop = None if img else clip_crop(dict(g, img=False, src=g.get("src", 0.0)), work)
+    im, cw, ch, x0, top = gags.card_pic(g, g["card"])
+    n = max(1, round(g["dur"] * gags.FPS))
+    return {"fx": "sbroll", "a": g["at"], "end": g["at"] + g["dur"], "file": g["file"], "photo": img, "src": float(g.get("src", 0.0)),
+            "crop": crop, "zoom": gags.BROLL_ZOOM, "drift": gags.BROLL_DRIFT, "fxpos": g.get("fx", 0.5), "keys": g.get("fx_keys"),
+            "slide_s": gags.SLIDE, "card": {"png": save_png(im, work), "shadow": save_png(gags.card_shadow(im), work), "w": cw, "h": ch, "x": x0, "top": top,
+            "folds": [round(gags.card_fold(i / gags.FPS, g["dur"], gags.SLIDE, gags.SLIDE), 3) for i in range(n)]}, "ref": "gags:%d" % g["_i"]}
 
 
 def photopan_item(g):
@@ -136,7 +149,7 @@ def clip_crop(g, work):
     if os.path.isfile(f):
         return json.load(open(f))
     import re
-    r = gags.autocrop(g)
+    r = gags.autocrop(dict(g, src=g.get("src", 0.0)))
     m = re.match(r"crop=(\d+):(\d+):(\d+):(\d+),", r or "")
     crop = [int(x) for x in m.groups()] if m else None
     os.makedirs(os.path.dirname(f), exist_ok=True)
@@ -162,7 +175,73 @@ def media_item(g, work):
         elif g.get("slide"):
             it.update(slide="across")
     it["crop"] = clip_crop(g, work)
+    if (g["img"] and g.get("caption")) or (g["type"] == "media" and not g.get("full") and g.get("source")):
+        it.update(words_layer(g, it, work))
     return it
+
+
+def media_size(g, crop):
+    """The picture's or clip's size as the export sees it (after the black-bar crop; phone clips turned upright)."""
+    if crop:
+        return crop[0], crop[1]
+    if g["img"]:
+        from PIL import Image
+        with Image.open(g["file"]) as im:
+            return im.size
+    r = json.loads(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:stream_side_data=rotation:stream_tags=rotate",
+                                   "-of", "json", g["file"]], capture_output=True, text=True).stdout or "{}")
+    st = (r.get("streams") or [{}])[0]
+    w, h = int(st.get("width", 0)), int(st.get("height", 0))
+    rot = str((st.get("tags") or {}).get("rotate", "")) + " ".join(str(x.get("rotation", "")) for x in st.get("side_data_list") or [])
+    return (h, w) if "90" in rot else (w, h)
+
+
+def words_layer(g, it, work):
+    """Words under a picture (a caption under a photo, a small source line): the export pads the picture and writes the
+    words with ffmpeg drawtext. Here the same filters run on a see-through stand-in of the picture's size, so the
+    words come out exactly where the export puts them. Returns the layer and how the picture sits in it."""
+    W, H = gags.W, gags.H
+    sw, sh = media_size(g, it.get("crop"))
+    if not sw or not sh:
+        return {}
+    if it["kind"] == "cover":
+        w, h = W, H
+    elif it["kind"] == "box":
+        bw = max(2, round(W * it["box"][2] / 2) * 2)
+        s = min(bw / sw, H / sh)
+        w, h = int(sw * s / 2) * 2, int(sh * s / 2) * 2
+    else:
+        s = min(it["maxw"] / sw, it["maxh"] / sh)
+        w, h = round(sw * s), round(sh * s)
+    tmp = tempfile.mkdtemp()
+    try:
+        chain, ST = "", gags.ST
+        if g["img"] and g.get("caption"):
+            p = os.path.join(tmp, "cap.txt")
+            open(p, "w", encoding="utf-8").write(g["caption"])
+            cs, cb = ST["caption"]["size"], ST["caption"]["border"]
+            chain += (f",pad=iw:ih+{int(cs * 2.4)}:0:0:color=black@0,drawtext=fontfile='{gags.kit.font_path()}':textfile='{p}':fontsize={cs}:"
+                      f"fontcolor={ST['text_color']}:borderw={cb}:bordercolor=black:x=(w-text_w)/2:y=h-{int(cs * 1.9)}")
+        ox = 0
+        if g["type"] == "media" and not g.get("full") and g.get("source"):
+            p = os.path.join(tmp, "src.txt")
+            open(p, "w", encoding="utf-8").write(g["source"])
+            S = gags.SRC_SIZE
+            chain += (f",pad=max(iw\\,{gags.GW}):ih+{S * 2}:(ow-iw)/2:0:color=black@0,drawtext=fontfile='{gags.kit.font_path()}':textfile='{p}':"
+                      f"fontsize={S}:fontcolor={ST['text_color']}:shadowcolor=black@0.45:shadowx=3:shadowy=4:x=(w-text_w)/2:y=h-{int(S * 1.5)}")
+            ox = max(0, (max(w, gags.GW) - w) // 2)
+        out = os.path.join(tmp, "words.png")
+        r = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"color=c=black@0.0:s={w}x{h},format=rgba", "-frames:v", "1",
+                            "-vf", "format=rgba" + chain, "-y", out], capture_output=True, text=True)
+        if r.returncode or not os.path.isfile(out):
+            return {}
+        from PIL import Image
+        im = Image.open(out).convert("RGBA")
+        im.load()
+        return {"words": save_png(im, work), "uw": im.width, "uh": im.height, "ox": ox, "pw": w, "ph": h}
+    finally:
+        import shutil
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def opt(k, d=None):
@@ -502,7 +581,7 @@ def main():
     keep, other = [], set()
     for i, g in enumerate(raw if isinstance(raw, list) else []):
         t = g.get("type", "text" if "text" in g and "file" not in g else "media")
-        drop = (t in ("media", "broll") and (g.get("caption") or g.get("source") or g.get("sound") or "_sound" in os.path.basename(str(g.get("file", ""))) or not os.path.isfile(str(g.get("file", ""))))) or any(k in g and not os.path.isfile(str(g[k])) for k in ("file", "card"))
+        drop = (t in ("media", "broll") and (((g.get("caption") or g.get("source")) and g.get("react")) or g.get("sound") or "_sound" in os.path.basename(str(g.get("file", ""))) or not os.path.isfile(str(g.get("file", ""))))) or any(k in g and not os.path.isfile(str(g[k])) for k in ("file", "card"))
         if t in SUPPORTED and g.get("at") is not None and not g.get("look") and not drop:
             keep.append(dict(g, _i=i))
         else:
@@ -526,6 +605,8 @@ def main():
                 items.append(quote_item(g, work))
             elif g["type"] == "sourcecard":
                 items.append(card_item(g, work))
+            elif g["type"] == "sourcebroll":
+                items.append(sbroll_item(g, work))
             elif g["type"] == "media":
                 items.append(media_item(g, work))
             elif g["type"] in ("sharpzoom", "redzoom"):

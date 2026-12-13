@@ -255,7 +255,8 @@
     var W = env.W, H = env.H, w, h, x, y, A = it.a, E = it.end, SL = it.slide_s;
     if(it.kind === "cover"){
       var s = Math.max(W / sw, H / sh), cw = W / s, ch = H / s;
-      ctx.drawImage(m, sx + (sw - cw) / 2, sy + (sh - ch) / 2, cw, ch, 0, 0, W, H); return;
+      if(!it.words){ ctx.drawImage(m, sx + (sw - cw) / 2, sy + (sh - ch) / 2, cw, ch, 0, 0, W, H); return; }
+      sx += (sw - cw) / 2; sy += (sh - ch) / 2; sw = cw; sh = ch;          /* with words under it: placed like any other picture */
     }
     if(it.kind === "react"){                               /* reaction: its corner box, a blurred darker copy behind when asked */
       var bx = Math.round(it.cx * W - it.w / 2), by = Math.round(it.cy * H - it.h / 2), fs = Math.min(it.w / sw, it.h / sh);
@@ -274,11 +275,16 @@
       } else ctx.drawImage(m, sx, sy, sw, sh, Math.round(it.cx * W - fw / 2), Math.round(it.cy * H - fh / 2), fw, fh);
       return;
     }
-    if(it.kind === "box"){
-      var bw = Math.max(2, Math.round(W * it.box[2] / 2) * 2), s2 = Math.min(bw / sw, H / sh);
-      w = Math.floor(sw * s2 / 2) * 2; h = Math.floor(sh * s2 / 2) * 2; x = it.box[0] * W - w / 2; y = it.box[1] * H - h / 2;
+    var pw, ph;                                             /* the picture's own size; w, h = what is placed (with its words, if any) */
+    if(it.kind === "cover"){ pw = W; ph = H; }
+    else if(it.kind === "box"){ var bw = Math.max(2, Math.round(W * it.box[2] / 2) * 2), s2 = Math.min(bw / sw, H / sh); pw = Math.floor(sw * s2 / 2) * 2; ph = Math.floor(sh * s2 / 2) * 2; }
+    else { var s3 = Math.min(it.maxw / sw, it.maxh / sh); pw = Math.round(sw * s3); ph = Math.round(sh * s3); }
+    if(it.words){ pw = it.pw; ph = it.ph; }                 /* the export's own sizes, worked out with the words */
+    w = it.words ? it.uw : pw; h = it.words ? it.uh : ph;
+    if(it.kind === "cover"){ x = (W - w) / 2; y = (H - h) / 2; }
+    else if(it.kind === "box"){
+      x = it.box[0] * W - w / 2; y = it.box[1] * H - h / 2;
     } else {
-      var s3 = Math.min(it.maxw / sw, it.maxh / sh); w = Math.round(sw * s3); h = Math.round(sh * s3);
       if(it.slide === "edge"){
         var xt = it.cx * W - w / 2, st = it.cx <= 0.5 ? -w : W; y = it.cy * H - h / 2;
         x = t < A + SL ? st + (xt - st) * (1 - Math.pow(1 - (t - A) / SL, 2)) : t > E - SL ? xt + (st - xt) * Math.pow((t - (E - SL)) / SL, 2) : xt;
@@ -287,8 +293,42 @@
         x = t < A + SL ? -w + (c + w) * (1 - Math.pow(1 - (t - A) / SL, 2)) : t > E - SL ? c + (W - c) * Math.pow((t - (E - SL)) / SL, 2) : c;
       } else { x = (W - w) / 2; y = (H - h) / 2; }
     }
-    ctx.drawImage(m, sx, sy, sw, sh, Math.round(x), Math.round(y), w, h);
+    x = Math.round(x); y = Math.round(y);
+    ctx.drawImage(m, sx, sy, sw, sh, x + (it.words ? it.ox : 0), y, pw, ph);
+    if(it.words){ var wl = env.images[it.words]; if(wl && wl.complete) ctx.drawImage(wl, x, y); }   /* the words under it */
   }});
+
+  /* ---- SOURCE B-ROLL: a picture or clip full screen, a little bigger, drifting sideways, sliding in and out across,
+     a source card folding open on top (gags.py fx_filters "sourcebroll") ---- */
+  define("sbroll", {name: "Source B-roll", row: "photo", draw: function(ctx, it, t, env){
+    if(t < it.a || t > it.end) return;
+    var m = env.media[it.file]; if(!m) return;
+    var iw0 = it.photo ? m.naturalWidth : m.videoWidth, ih0 = it.photo ? m.naturalHeight : m.videoHeight; if(!iw0 || !ih0) return;
+    var sx = 0, sy = 0, sw = iw0, sh = ih0;
+    if(it.crop){ sw = it.crop[0]; sh = it.crop[1]; sx = it.crop[2]; sy = it.crop[3]; }
+    var W = env.W, H = env.H, A = it.a, E = it.end, D = E - A, SL = it.slide_s, tc = t - A;
+    var tw = Math.ceil(W * it.zoom), th = Math.ceil(H * it.zoom), s = Math.max(tw / sw, th / sh), iw = Math.max(tw, Math.round(sw * s)), ih = Math.max(th, Math.round(sh * s));
+    s = iw / sw;
+    var cx;
+    if(it.keys && it.keys.length){                          /* follow the action: keys [[second, 0..1]], straight lines between */
+      var K = it.keys, f = K[K.length - 1][1];
+      for(var j = 0; j + 1 < K.length; j++){ if(tc < K[j + 1][0]){ f = K[j][1] + (K[j + 1][1] - K[j][1]) * (tc - K[j][0]) / (K[j + 1][0] - K[j][0]); break; } }
+      cx = f * (iw - W);
+    } else {
+      var dr = Math.min(iw - W, it.drift);
+      cx = Math.min(Math.max(it.fxpos * (iw - W) - dr / 2, 0), iw - W - dr) + dr * (1 - Math.cos(Math.PI * tc / D)) / 2;
+    }
+    cx = Math.floor(cx);
+    var X = t < A + SL ? -W + W * (1 - Math.pow(1 - (t - A) / SL, 2)) : t > E - SL ? W * Math.pow((t - (E - SL)) / SL, 2) : 0;
+    ctx.drawImage(m, sx + cx / s, sy + (ih - H) / 2 / s, W / s, H / s, Math.round(X), 0, W, H);
+    EFFECTS.card.draw(ctx, {a: it.a, end: it.end, png: it.card.png, shadow: it.card.shadow, w: it.card.w, h: it.card.h, x: it.card.x, top: it.card.top, folds: it.card.folds}, t, env);
+  }});
+  /* every picture the export made for the items (load them before drawing) */
+  function pngsOf(model){
+    var out = [];
+    (model.items || []).forEach(function(it){ [it.png, it.shadow, it.words, it.card && it.card.png, it.card && it.card.shadow].forEach(function(n){ if(n && out.indexOf(n) < 0) out.push(n); }); });
+    return out;
+  }
 
   /* the clips that show at second t, put on their own right second (a promise: the frame is drawn after it) */
   function prepare(env, t){
@@ -301,7 +341,7 @@
       waits.push(new Promise(function(ok){ var d = false; v.onseeked = function(){ if(!d){ d = true; ok(); } }; v.currentTime = want; setTimeout(function(){ if(!d){ d = true; ok(); } }, 2000); }));
     });
     (env.items || []).forEach(function(it){
-      if(it.fx !== "media" || it.photo || t < it.a || t > it.end) return;
+      if((it.fx !== "media" && it.fx !== "sbroll") || it.photo || t < it.a || t > it.end) return;
       var v = env.media[it.file]; if(!v) return;
       var want = it.src + (t - it.a) + 0.001;               /* a hair past the frame's start, so the browser lands on it, not the one before */
       if(Math.abs(v.currentTime - want) < 0.001) return;
@@ -468,5 +508,5 @@
     var tmp = document.createElement("canvas"); tmp.width = model.w; tmp.height = model.h;
     return {W: model.w, H: model.h, fps: model.fps, items: model.items, captions: model.captions || [], finish: model.finish || {}, images: images || {}, media: {}, capImages: {}, tmp: tmp};
   }
-  window.PEEngine = {EFFECTS: EFFECTS, define: define, frame: frame, sourceAt: sourceAt, env: env, prepare: prepare, loadMedia: loadMedia, baseAt: baseAt, extra: extra, speedAt: speedAt, hardcut: hardcut, Reader: Reader};
+  window.PEEngine = {EFFECTS: EFFECTS, define: define, frame: frame, sourceAt: sourceAt, env: env, prepare: prepare, loadMedia: loadMedia, baseAt: baseAt, extra: extra, speedAt: speedAt, hardcut: hardcut, pngsOf: pngsOf, Reader: Reader};
 })();

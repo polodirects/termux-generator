@@ -2973,8 +2973,7 @@ function epLoad(){
     if(model.other && model.other.length){ EP.why = "not in the engine yet: " + model.other.join(", "); epMark(""); return; }
     var unknown = model.items.filter(function(it){ return !PEEngine.EFFECTS[it.fx]; });
     if(unknown.length){ EP.why = "old engine"; epMark(""); return; }
-    var images = {}, pngs = [];
-    model.items.forEach(function(it){ [it.png, it.shadow].forEach(function(n){ if(n && pngs.indexOf(n) < 0) pngs.push(n); }); });
+    var images = {}, pngs = PEEngine.pngsOf(model);
     return Promise.all(pngs.map(function(n){ return new Promise(function(ok){ var im = new Image(); im.onload = im.onerror = ok; im.src = "/api/engine/png" + q + "&name=" + encodeURIComponent(n); images[n] = im; }); })).then(function(){
       var env = PEEngine.env(model, images);
       return PEEngine.loadMedia(env, function(f){ return "/api/broll/file" + q + "&path=" + encodeURIComponent(f); },
@@ -3866,7 +3865,7 @@ function engineExport(){
       }
       if(model.other.length) say(P("Not in the engine yet (left out of this test): ","Todavía no en el motor (fuera de esta prueba): ") + model.other.join(", "));
       var images = {};
-      var pngs = []; model.items.forEach(function(it){ [it.png, it.shadow].forEach(function(n){ if(n && pngs.indexOf(n) < 0) pngs.push(n); }); });
+      var pngs = PEEngine.pngsOf(model);
       await Promise.all(pngs.map(function(n){ return new Promise(function(ok){ var im = new Image(); im.onload = im.onerror = ok; im.src = "/api/engine/png?video=" + encodeURIComponent(mine.video) + "&name=" + encodeURIComponent(n); images[n] = im; }); }));
       var env = PEEngine.env(model, images), W = env.W, H = env.H, FR = env.fps;
       say(P("Loading pictures and clips…","Cargando fotos y videos…"));

@@ -2984,6 +2984,7 @@ function epLoad(){
       return PEEngine.loadMedia(env, function(f){ return "/api/broll/file" + q + "&path=" + encodeURIComponent(f); },
                                 function(png){ return "/api/engine/png" + q + "&name=" + encodeURIComponent(png); }).then(function(){
         if(my !== EP.n || !ED || ED.video !== video) return;
+        env.onLoaded = function(){ if(ED && ED.video === video && !playing()) effects(); };   /* a name pop or board frame came in */
         EP.env = env; EP.video = video; EP.why = ""; EP.loadMs = Math.round(performance.now() - t0); epMark(video); effects();
         if(!EP.loadSaid){ EP.loadSaid = true; epReport(); }
       });

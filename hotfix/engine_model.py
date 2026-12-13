@@ -20,7 +20,8 @@ import gags  # noqa: E402
 # the effects the one engine draws so far: gags.json type -> engine.js effect id (keep in step with engine.js)
 SUPPORTED = {"sharpzoom": "zoom", "redzoom": "zoom", "punch": "punch", "namecard": "namecard",
              "text": "textpop", "slam": "textpop", "media": "media", "broll": "media", "reaction": "media",
-             "box": "still", "quote": "quote", "sourcecard": "card", "photopan": "photopan", "sourcebroll": "sbroll"}
+             "box": "still", "quote": "quote", "sourcecard": "card", "photopan": "photopan", "sourcebroll": "sbroll",
+             "namepop": "seq", "tier": "seq"}
 
 
 def save_png(im, work):
@@ -74,6 +75,45 @@ def sbroll_item(g, work):
             "crop": crop, "zoom": gags.BROLL_ZOOM, "drift": gags.BROLL_DRIFT, "fxpos": g.get("fx", 0.5), "keys": g.get("fx_keys"),
             "slide_s": gags.SLIDE, "card": {"png": save_png(im, work), "shadow": save_png(gags.card_shadow(im), work), "w": cw, "h": ch, "x": x0, "top": top,
             "folds": [round(gags.card_fold(i / gags.FPS, g["dur"], gags.SLIDE, gags.SLIDE), 3) for i in range(n)]}, "ref": "gags:%d" % g["_i"]}
+
+
+def seq_item(g, work, src):
+    """Name pop and tier board: the export's own frame pictures (gags.py namepop_frames / tier_frames), made here once and
+    kept; the engine shows frame i of the item at second at + i / 30. Name pop cuts the person out of the video with the
+    export's own masks (work/masks, made the first time, a few seconds each)."""
+    import shutil
+    if g["type"] == "namepop":
+        if not src:
+            raise ValueError("no recording")
+        rec = base_to_recording(work, src)
+        gags.FRAME_SOURCE = lambda t: gags.grab_frame(src, rec(t))
+        gags.MASK_DIR = os.path.join(work, "masks")
+    stamp = [g, gags.W, gags.H] + [os.path.getmtime(p) for p in (g.get("file"), g.get("board")) if p and os.path.isfile(p)]
+    for e in g.get("events") or []:
+        stamp.append(os.path.getmtime(e["pic"]) if os.path.isfile(str(e.get("pic", ""))) else 0)
+    key = hashlib.sha1(json.dumps(stamp, sort_keys=True, default=str).encode()).hexdigest()[:16]
+    done = os.path.join(work, "pops", "seq_%s.json" % key)
+    if os.path.isfile(done):
+        frames = json.load(open(done))
+    else:
+        tmp = tempfile.mkdtemp()
+        try:
+            pattern = (gags.namepop_frames if g["type"] == "namepop" else gags.tier_frames)(g, 0, tmp)
+            from PIL import Image
+            frames, seen = [], {}
+            i = 0
+            while os.path.isfile(pattern % i):
+                ino = os.stat(pattern % i).st_ino
+                if ino not in seen:
+                    im = Image.open(pattern % i).convert("RGBA")
+                    im.load()
+                    seen[ino] = save_png(im, work)
+                frames.append(seen[ino])
+                i += 1
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        json.dump(frames, open(done, "w"))
+    return {"fx": "seq", "a": g["at"], "end": g["at"] + g["dur"], "frames": frames, "name": g["type"], "ref": "gags:%d" % g["_i"]}
 
 
 def photopan_item(g):
@@ -627,6 +667,12 @@ def main():
                 items.append(card_item(g, work))
             elif g["type"] == "sourcebroll":
                 items.append(sbroll_item(g, work))
+            elif g["type"] in ("namepop", "tier"):
+                try:
+                    items.append(seq_item(g, work, opt("--src")))
+                except (Exception, SystemExit) as e:          # can't be made here: the old export makes this video
+                    print("engine %s left out:" % g["type"], type(e).__name__, e)
+                    other.add(g["type"])
             elif g["type"] == "media":
                 items.append(media_item(g, work))
             elif g["type"] in ("sharpzoom", "redzoom"):

@@ -237,6 +237,25 @@
   /* the frame number inside an item made of frames (the export starts its frames at the item's start), or -1 */
   function nth(it, t, env, n){ var i = Math.round((t - it.a) * env.fps); return i >= 0 && i < n ? i : -1; }
 
+  /* ---- SEQUENCE: name pop and tier board, the export's own frame pictures, one per frame (loaded as they come up,
+     only a few kept, so a long board doesn't fill the memory) ---- */
+  function seqImage(env, name){
+    var im = env.images[name];
+    if(!im){
+      im = new Image(); env.images[name] = im;
+      im.onload = function(){ if(env.onLoaded) env.onLoaded(); };
+      im.src = env.pngUrl ? env.pngUrl(name) : name;
+      var Q = env.seqKept = env.seqKept || []; Q.push(name);
+      while(Q.length > 24){ var old = Q.shift(); if(env.images[old]){ env.images[old].src = ""; delete env.images[old]; } }
+    }
+    return im;
+  }
+  define("seq", {name: "Name pop or tier board", row: "photo", draw: function(ctx, it, t, env){
+    var i = nth(it, t, env, it.frames.length); if(i < 0) return;
+    var im = seqImage(env, it.frames[i]); if(im.complete && im.naturalWidth) ctx.drawImage(im, 0, 0);
+    for(var j = 1; j <= 4 && i + j < it.frames.length; j++) seqImage(env, it.frames[i + j]);   /* the next few, ready in time */
+  }});
+
   /* ---- STILL: a picture the export made, a hard cut in and out (text in boxes) ---- */
   define("still", {name: "Text in boxes", row: "text", draw: function(ctx, it, t, env){
     if(t < it.a || t > it.end) return;
@@ -383,6 +402,12 @@
       waits.push(new Promise(function(ok){ var d = false; v.onseeked = function(){ if(!d){ d = true; ok(); } }; v.currentTime = want; setTimeout(function(){ if(!d){ d = true; ok(); } }, 2000); }));
     });
     (env.items || []).forEach(function(it){
+      if(it.fx === "seq"){                                   /* the frame picture this second needs, loaded before drawing */
+        var k = Math.round((t - it.a) * env.fps); if(k < 0 || k >= it.frames.length) return;
+        var im = seqImage(env, it.frames[k]);
+        if(!im.complete) waits.push(new Promise(function(ok){ var was = im.onload; im.onload = function(){ if(was) was(); ok(); }; im.onerror = ok; setTimeout(ok, 5000); }));
+        return;
+      }
       if((it.fx !== "media" && it.fx !== "sbroll") || it.photo || t < it.a || t > it.end) return;
       var v = env.media[it.file]; if(!v) return;
       var want = it.src + (t - it.a) + 0.001;               /* a hair past the frame's start, so the browser lands on it, not the one before */
@@ -393,6 +418,7 @@
   }
   /* load every picture and clip the model uses: urlOf(file) gives the address to load it from */
   function loadMedia(env, urlOf, capUrl){
+    env.pngUrl = capUrl;
     var seen = {}, waits = [], F = env.finish || {};
     (F.runwords || []).concat(F.wordcaps || []).forEach(function(c){
       var im = new Image(); env.capImages[c.png] = im;

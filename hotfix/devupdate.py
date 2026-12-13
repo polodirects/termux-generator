@@ -62,9 +62,10 @@ def main():
         except OSError:
             pass
         os.makedirs(os.path.dirname(dest), exist_ok=True)
-        with open(dest + ".new", "wb") as f:
+        part = "%s.new%d" % (dest, os.getpid())                # its own name: two updates at once never trip on each other
+        with open(part, "wb") as f:
             f.write(data)
-        os.replace(dest + ".new", dest)
+        os.replace(part, dest)
         changed.append(target)
     os.makedirs(os.path.dirname(STATE), exist_ok=True)
     with open(STATE, "w") as f:

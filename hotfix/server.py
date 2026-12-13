@@ -2407,7 +2407,9 @@ class Handler(BaseHTTPRequestHandler):
             report = {}
         probe = ""
         try:
-            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "h264", "-r", "30", "-i", raw, "-c", "copy", mp4], capture_output=True, timeout=120)
+            fps = (q.get("fps") or ["30"])[0]
+            fps = fps if fps in ("24", "25", "30") else "30"           # the export screen's frame rate
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "h264", "-r", fps, "-i", raw, "-c", "copy", mp4], capture_output=True, timeout=120)
             probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,width,height,nb_frames,r_frame_rate:format=duration,size",
                                     "-of", "json", mp4], capture_output=True, text=True, timeout=60).stdout
         except (OSError, subprocess.SubprocessError) as e:

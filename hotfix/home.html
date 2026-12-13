@@ -3841,8 +3841,11 @@ function eRecStop(){ if(EREC && EREC.native && EREC.state === "rec") return eRec
  var r = EREC; if(!r || !r.mr) return; try{ if(r.mr.state !== "inactive") r.mr.stop(); }catch(e){} }
 /* ENGINE EXPORT (beta): the whole edited video made by the one engine (engine.js) on the phone, saved as <video>_engine.mp4
    with the last export's sound, to compare with the normal export. Effects the engine does not draw yet are listed. */
-function engineExport(){
+function engineExport(choice){
   var mine = ED, E = mine && mine.data && mine.data.edit;
+  var out = choice;                                        /* the export screen's choices: size, frame rate, bitrate */
+  if(!out){ try{ out = JSON.parse(localStorage.getItem("pd-export") || "{}") || {}; }catch(x){ out = {}; } }
+  ["res", "fps", "mbps"].forEach(function(k){ if(!EXPORT_SET[k].some(function(o){ return o.v === out[k]; })) out[k] = EXPORT_SET.start[k]; });
   if(!E || !window.PEEngine) return toast(P("Open an edited video first.","Abre un video editado primero."));
   pause();
   var bar = document.createElement("div"), stop = false;
@@ -3886,16 +3889,25 @@ function engineExport(){
       }
       say(R.source);
       var cv = document.createElement("canvas"); cv.width = W; cv.height = H; var ctx = cv.getContext("2d");
+      /* the export screen's choices, like outfmt.py: only ever smaller (short side = res, the other side even), fewer frames
+         a second (the nearest 30 fps frame), the bitrate picked (Auto: by size, the hardware encoder has no quality mode) */
+      var short = Math.min(W, H), Wo = W, Ho = H;
+      if(out.res < short){ if(W <= H){ Wo = out.res; Ho = Math.floor(H * out.res / W / 2) * 2; } else { Ho = out.res; Wo = Math.floor(W * out.res / H / 2) * 2; } }
+      var FO = out.fps, rate = out.mbps === "auto" ? ({480: 3, 720: 6, 1080: 10}[Math.min(out.res, short)] || 10) * 1e6 : out.mbps * 1e6;
+      var co = null, cx2 = null;
+      if(Wo !== W || Ho !== H){ co = document.createElement("canvas"); co.width = Wo; co.height = Ho; cx2 = co.getContext("2d"); cx2.imageSmoothingQuality = "high"; }
+      R.out = {w: Wo, h: Ho, fps: FO, mbps: rate / 1e6};
       var chunks = [], encErr = null, hw = false;
-      try{ hw = !!(await VideoEncoder.isConfigSupported({codec: "avc1.640028", width: W, height: H, bitrate: 10e6, framerate: FR, hardwareAcceleration: "prefer-hardware", avc: {format: "annexb"}})).supported; }catch(x){}
+      try{ hw = !!(await VideoEncoder.isConfigSupported({codec: "avc1.640028", width: Wo, height: Ho, bitrate: rate, framerate: FO, hardwareAcceleration: "prefer-hardware", avc: {format: "annexb"}})).supported; }catch(x){}
       var enc = new VideoEncoder({output: function(ch){ var b = new Uint8Array(ch.byteLength); ch.copyTo(b); chunks.push(b); }, error: function(e){ encErr = e.message; }});
-      enc.configure({codec: "avc1.640028", width: W, height: H, bitrate: 10e6, framerate: FR, hardwareAcceleration: hw ? "prefer-hardware" : "prefer-software", avc: {format: "annexb"}});
+      enc.configure({codec: "avc1.640028", width: Wo, height: Ho, bitrate: rate, framerate: FO, hardwareAcceleration: hw ? "prefer-hardware" : "prefer-software", avc: {format: "annexb"}});
       /* the finished video's frames: the engine's own timeline when the model has the kept ranges (clips with their own sound
          make the video longer); otherwise the editor's (E.length and E.segments already hold freezes and speed changes) */
       var own = PEEngine.recAt(env, 0) !== undefined;
-      var N = own ? PEEngine.frames(env) : Math.round(E.length * FR), t0 = performance.now(), last = -1, lastPic = null;
+      var N30 = own ? PEEngine.frames(env) : Math.round(E.length * FR), N = FO === FR ? N30 : Math.round(N30 * FO / FR), t0 = performance.now(), last = -1;
       for(var i = 0; i < N && !stop; i++){
-        var t = i / FR, src = own ? PEEngine.recAt(env, t) : PEEngine.sourceAt(E.segments, t), pic, pw, ph;
+        var k30 = FO === FR ? i : Math.min(N30 - 1, Math.round(i * FR / FO));     /* the 30 fps frame shown as output frame i */
+        var t = k30 / FR, src = own ? PEEngine.recAt(env, t) : PEEngine.sourceAt(E.segments, t), pic, pw, ph;
         if(src === null){ pic = null; pw = ph = 0; }               /* inside a clip with its own sound: the recording waits */
         else if(reader){ pic = await reader.frameAt(src); pw = pic ? pic.displayWidth : 0; ph = pic ? pic.displayHeight : 0; }
         else {
@@ -3904,7 +3916,8 @@ function engineExport(){
         }
         await PEEngine.prepareAt(env, t);
         PEEngine.frame(ctx, env, t, pic, pw, ph);
-        var fr = new VideoFrame(cv, {timestamp: Math.round(t * 1e6)}); enc.encode(fr, {keyFrame: i % 60 === 0}); fr.close();
+        if(co) cx2.drawImage(cv, 0, 0, Wo, Ho);
+        var fr = new VideoFrame(co || cv, {timestamp: Math.round(i / FO * 1e6)}); enc.encode(fr, {keyFrame: i % (FO * 2) === 0}); fr.close();
         while(enc.encodeQueueSize > 8) await new Promise(function(ok){ setTimeout(ok, 5); });
         if(i % 60 === 59) say(P("Frame ","Cuadro ") + (i + 1) + "/" + N + " · " + ((performance.now() - t0) / 1000).toFixed(0) + " s");
       }
@@ -3913,7 +3926,7 @@ function engineExport(){
       say(P("Made ","Hecho: ") + E.length.toFixed(1) + P(" s of video in "," s de video en ") + R.total_s + " s. " + P("Saving…","Guardando…"));
       var snd = await sound; R.sound = snd && snd.ok ? "engine" + (snd.missing && snd.missing.length ? " (missing: " + snd.missing.join(", ") + ")" : "") : "last export";
       say(P("Sound: ","Sonido: ") + (snd && snd.ok ? P("made for this edit","hecho para esta edición") : P("could not be made, using the last export's","no se pudo hacer, uso el de la última exportación")));
-      var r = await fetch("/api/enginetest?mode=export&video=" + encodeURIComponent(mine.video) + "&report=" + encodeURIComponent(JSON.stringify(R)), {method: "POST", headers: {"X-PE-Upload": "1"}, body: new Blob(chunks)}).then(function(x){ return x.json(); });
+      var r = await fetch("/api/enginetest?mode=export&fps=" + FO + "&video=" + encodeURIComponent(mine.video) + "&report=" + encodeURIComponent(JSON.stringify(R)), {method: "POST", headers: {"X-PE-Upload": "1"}, body: new Blob(chunks)}).then(function(x){ return x.json(); });
       say(r && r.saved ? P("Saved in Movies as ","Guardado en Películas como ") + String(r.saved).split("/").pop() + P(". Compare it with your normal export.",". Compáralo con tu exportación normal.") : P("Could not save.","No se pudo guardar."));
     }catch(e){
       R.error = String(e && e.message || e); say("Error: " + R.error);

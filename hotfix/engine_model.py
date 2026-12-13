@@ -313,6 +313,8 @@ def word_pictures(cfg, work, W, H, FX):
 
 def base_to_recording(work, src):
     """base second (the cut timeline) -> the recording's second, from the kept ranges"""
+    if os.path.join(HERE, "review") not in sys.path:
+        sys.path.append(os.path.join(HERE, "review"))       # edit.py lives with the panel
     import edit
     r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", src], capture_output=True, text=True).stdout.strip()
     keep = edit.kept(work, float(r) if r else 0.0)

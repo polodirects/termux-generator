@@ -65,6 +65,47 @@
     }
     ctx.putImageData(new ImageData(o, w, h), x0, y0);
   }
+  /* Effects the editor made (fx.json "custom"): each one's preview.glsl, run on the graphics chip over the frame as it is
+     at this step (after the color effects, like the export). The same shader in the preview and the export. */
+  var GLX = null;
+  function customFx(ctx, env, x, t){
+    if(GLX === false) return;
+    if(!GLX){
+      var c = document.createElement("canvas"), gl = c.getContext("webgl", {premultipliedAlpha: false, preserveDrawingBuffer: true, antialias: false});
+      if(!gl){ GLX = false; console.warn("custom effects: no WebGL"); return; }
+      var buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      var tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+      [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(function(k){ gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); });
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      GLX = {c: c, gl: gl, progs: {}};
+    }
+    var gl = GLX.gl, W = env.W, H = env.H;
+    if(GLX.c.width !== W || GLX.c.height !== H){ GLX.c.width = W; GLX.c.height = H; }
+    var names = Object.keys(x.p || {}), key = x.id + "|" + x.glsl + "|" + names.join(",");
+    if(GLX.progs[key] === undefined){
+      var head = "precision highp float; varying vec2 p; uniform sampler2D video; uniform vec2 size; uniform float pe_t, pe_d;" +
+        names.map(function(n){ return " uniform " + (x.p[n].length ? "vec3" : "float") + " p_" + n + ";"; }).join("");
+      var VS = "attribute vec2 a; varying vec2 p; void main(){ p = vec2((a.x + 1.0) / 2.0, (1.0 - a.y) / 2.0); gl_Position = vec4(a, 0.0, 1.0); }";
+      var FS = head + "\n" + x.glsl + "\nvoid main(){ vec4 e = effect(p, pe_t, pe_d); vec4 v = texture2D(video, p); gl_FragColor = vec4(mix(v.rgb, e.rgb, clamp(e.a, 0.0, 1.0)), 1.0); }";
+      var prog = gl.createProgram(), ok = true;
+      [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]].forEach(function(z){
+        var sh = gl.createShader(z[0]); gl.shaderSource(sh, z[1]); gl.compileShader(sh);
+        if(!gl.getShaderParameter(sh, gl.COMPILE_STATUS)){ ok = false; console.warn("effect " + x.id + ": " + gl.getShaderInfoLog(sh)); }
+        gl.attachShader(prog, sh);
+      });
+      gl.bindAttribLocation(prog, 0, "a"); if(ok){ gl.linkProgram(prog); ok = gl.getProgramParameter(prog, gl.LINK_STATUS); }
+      GLX.progs[key] = ok ? prog : null;
+    }
+    var pr = GLX.progs[key]; if(!pr) return;
+    gl.viewport(0, 0, W, H); gl.useProgram(pr);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, ctx.canvas);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    var U = function(n){ return gl.getUniformLocation(pr, n); };
+    gl.uniform1i(U("video"), 0); gl.uniform2f(U("size"), W, H); gl.uniform1f(U("pe_t"), t - x.a); gl.uniform1f(U("pe_d"), x.b - x.a);
+    names.forEach(function(n){ var v = x.p[n]; if(v.length) gl.uniform3f(U("p_" + n), v[0], v[1], v[2]); else gl.uniform1f(U("p_" + n), v); });
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    ctx.drawImage(GLX.c, 0, 0);
+  }
   function darken(ctx, env, br){ if(br < 1){ ctx.fillStyle = "rgba(0,0,0," + (1 - br) + ")"; ctx.fillRect(0, 0, env.W, env.H); } }
 
   /* the picture itself, fitted into the frame with black bars, like the export's base (scale down, pad).
@@ -412,6 +453,7 @@
     var tints = (F.tint || []).filter(function(g){ return g[0] <= tb && tb < g[1]; });
     if(gray) colorMatrix(ctx, env, [[0.299, 0.587, 0.114], [0.299, 0.587, 0.114], [0.299, 0.587, 0.114]]);   /* OpenCV RGB2GRAY */
     tints.forEach(function(g){ var m = g[2]; colorMatrix(ctx, env, [m[0], m[1], m[2]]); });
+    (F.custom || []).forEach(function(x){ if(x.a <= tb && tb < x.b) customFx(ctx, env, x, tb); });
     (F.bulges || []).forEach(function(bl){                 /* bulge: fixed spot, or following the face frame by frame */
       if(tb < bl.a || tb >= bl.b) return;
       var at = bl.at;

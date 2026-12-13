@@ -547,6 +547,20 @@ def finish_layer(work, src=None):
                 im.save(os.path.join(d, name))
             runs.append({"a": t0, "b": t0 + dur, "png": name, "x": (W - tw) // 2, "y": int(H * cfg.get("run_y", RUNW["y"])) - th // 2, "w": tw, "h": th})
     words = word_pictures(cfg, work, W, H, FX)
+    customs, cutouts = [], False
+    for x in cfg.get("custom") or []:                       # effects the editor made: their preview.glsl draws them (preview and export)
+        try:
+            import customfx
+            folder = customfx.folder_of(work, x[2])
+            if customfx.wants_cutout(folder):               # needs the person cut-out: still made by the old export
+                cutouts = True
+                continue
+            meta, _, glsl = customfx.read(folder, load=False)
+            pp = customfx.settings(meta, x[3] if len(x) > 3 else None)
+            pp = {k: [int(v[i:i + 2], 16) / 255 for i in (1, 3, 5)] if isinstance(v, str) else v for k, v in pp.items()}
+            customs.append({"a": float(x[0]), "b": float(x[1]), "id": x[2], "glsl": glsl, "p": pp})
+        except Exception as e:                              # a broken effect: the export leaves it out too
+            print("engine custom effect left out:", type(e).__name__, e)
     bulges = bulge_list(cfg, work, src, W, H, FX, FPS)
     finish = {"freezes": [[round(float(t), 4), int(n)] for t, n in cfg.get("freezes", [])],
               "shakes": shakes, "shake_zoom": FX["shake_zoom"],
@@ -559,10 +573,12 @@ def finish_layer(work, src=None):
               "speeds": [[float(x[0]), float(x[1]), float(x[2]), x[3] if len(x) > 3 else "shift"] for x in cfg.get("speeds", []) if float(x[2]) > 0],
               "hardcuts": [[float(a), float(b)] for a, b in cfg.get("hardcuts", [])],
               "wordcaps": words, "word": {"pop": FX["word_captions"]["pop"], "pop_seconds": FX["word_captions"]["pop_seconds"]},
-              "bulges": bulges}
+              "bulges": bulges, "custom": customs}
     skip = {"freezes", "shakes", "fadeout", "face", "R", "M0", "preset", "crf", "run_y", "flashes", "gray", "tint", "minis",
-            "endshrink", "stickers", "runwords", "speeds", "hardcuts", "wordcaps", "bulges"}
+            "endshrink", "stickers", "runwords", "speeds", "hardcuts", "wordcaps", "bulges", "custom"}
     other = {k for k, v in cfg.items() if v and k not in skip}
+    if cutouts:
+        other.add("custom effect with a cut-out")
     return finish, other
 
 

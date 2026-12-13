@@ -54,7 +54,7 @@ def draw(frame, t, dur, p, w, h, m):
 ```
 A white wall hides a white fill: keep the bright glowing edge so the shape still reads.
    - `preview.glsl`: only `vec4 effect(vec2 uv, float t, float dur)` (plus helper functions). uv 0..1 from the TOP left. It returns the color drawn OVER the video with its alpha (vec4(0.0) = unchanged). Each setting is a uniform `p_<name>` (float, or vec3 0..1 for a color), `size` is the picture in pixels (vec2), `video` the frame (sampler2D). Declare none of these. WebGL 1: constant loop bounds, floats written 1.0.
-   The two versions must look the same.
+   The two versions must look the same. preview.glsl is what the preview AND the new export draw (export.py is for the old export and for cut-out effects), so make preview.glsl the finished look, not a sketch.
 2. `python3 review/item.py effect "<video>" "<clip id>" "work/<video>/effect-draft/<effect-id>" --reply "<short answer>"`
    It tests 2 seconds on a copy, then saves it to the user's effects and puts it on the clip (they can change it, turn it off or Undo). FAILED: fix the files and run the same command again; after the 3rd failure stop and tell them in one sentence.
 3. Change one already on the timeline: `item.py set "<video>" "<effect block id>" strength 1.5` / `color "#FF0000"` / `param speed 2`.

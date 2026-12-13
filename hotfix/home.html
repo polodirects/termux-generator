@@ -2669,6 +2669,7 @@ function drawEditor(){
     + '<button data-e="enginetest" style="' + row + '">' + P("Engine test (beta)","Prueba de motor (beta)") + '</button>'
     + '<button data-e="engineexport" style="' + row + '">' + P("Engine export (beta)","Exportar con el motor (beta)") + '</button>'
     + '<button data-e="engprev" id="engprev" style="' + row + '">' + epLabel() + '</button>'
+    + '<button data-e="engexp" id="engexp" style="' + row + '">' + eeLabel() + '</button>'
     + '<a id="classic" style="' + row + '">' + P("Classic view","Vista clásica") + '</a>'
     + '<div id="eusage" style="padding: 2px 6px; color: #8A9490; font: 500 12px Inter, sans-serif; line-height: 1.4;"></div></div>'
     + '<div id="estage" style="position: relative; height: 50vh; flex-shrink: 0; display: flex; align-items: center; justify-content: center; overflow: hidden;">'
@@ -2961,6 +2962,9 @@ var EP = {n: 0, sig: "", env: null, video: "", drawing: false, costs: [], off: f
 /* the preview of this video is exact (drawn by the engine): its effects are not "approx." and need no rendered parts */
 function epExact(){ return !!(ED && EP.exact && EP.exact === ED.video && epWanted() && !EP.off); }
 function epMark(video){ var was = epExact(); EP.exact = video; if(epExact() !== was && ED){ ED.sig = ""; try{ update(); }catch(x){} } }
+/* the Export button uses the one engine unless it's switched off (menu): localStorage "pd-engine-export" = "off" */
+function eeLabel(){ return engineWanted() ? P("Fast export: on","Exportación rápida: sí") : P("Fast export: off","Exportación rápida: no"); }
+function engineWanted(){ try{ return localStorage.getItem("pd-engine-export") !== "off"; }catch(e){ return true; } }
 function epLabel(){ return epWanted() ? P("Exact preview (beta): on","Vista exacta (beta): sí") : P("Exact preview (beta): off","Vista exacta (beta): no"); }
 function epWanted(){ try{ return localStorage.getItem("pd-engine-preview") !== "off"; }catch(e){ return true; } }
 function epSig(d){ var str = JSON.stringify([d.edit, d.draft && d.draft.version]), h = 0; for(var i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0; return ED.video + "|" + h; }
@@ -3841,23 +3845,47 @@ function eRecStop(){ if(EREC && EREC.native && EREC.state === "rec") return eRec
  var r = EREC; if(!r || !r.mr) return; try{ if(r.mr.state !== "inactive") r.mr.stop(); }catch(e){} }
 /* ENGINE EXPORT (beta): the whole edited video made by the one engine (engine.js) on the phone, saved as <video>_engine.mp4
    with the last export's sound, to compare with the normal export. Effects the engine does not draw yet are listed. */
-function engineExport(choice){
-  var mine = ED, E = mine && mine.data && mine.data.edit;
+/* final = the Export button: a plain progress bar, saved as <video>.mp4, and the old export takes over by itself when the
+   engine can't make this video (an effect it doesn't draw yet, no video encoder, an error). Without final: the test from
+   the menu, with its step-by-step log, saved as <video>_engine.mp4. */
+function engineExport(choice, final){
+  var mine = ED, E = mine && mine.data && mine.data.edit, bar = null, stop = false;
+  var backup = function(why){                              /* the old export, with the same choices */
+    if(bar) bar.remove(); if(stop) return;
+    if(why) toast(P("Using the backup export (","Uso la exportación de respaldo (") + why + ")");
+    var same = out.res === EXPORT_SET.start.res && out.fps === EXPORT_SET.start.fps && out.mbps === EXPORT_SET.start.mbps;
+    sendExport(same ? null : {res: out.res, fps: out.fps, mbps: out.mbps});
+  };
   var out = choice;                                        /* the export screen's choices: size, frame rate, bitrate */
   if(!out){ try{ out = JSON.parse(localStorage.getItem("pd-export") || "{}") || {}; }catch(x){ out = {}; } }
   ["res", "fps", "mbps"].forEach(function(k){ if(!EXPORT_SET[k].some(function(o){ return o.v === out[k]; })) out[k] = EXPORT_SET.start[k]; });
   if(!E || !window.PEEngine) return toast(P("Open an edited video first.","Abre un video editado primero."));
   pause();
-  var bar = document.createElement("div"), stop = false;
+  bar = document.createElement("div");
   bar.style.cssText = "position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; background: #121416; border-top: 1px solid #2B3034; border-radius: 18px 18px 0 0; padding: 16px 16px calc(18px + env(safe-area-inset-bottom)); font: 500 13px/1.5 Inter, sans-serif; color: #F2F3F5; max-height: 70vh; overflow-y: auto;";
   var log = document.createElement("div"); bar.appendChild(log);
   var close = document.createElement("button"); close.textContent = P("Close","Cerrar");
   close.style.cssText = "margin-top: 12px; width: 100%; min-height: 46px; border-radius: 12px; border: 1px solid #2E3438; background: #1A1D1F; color: #F2F3F5; font: 600 14px Inter, sans-serif;";
   close.onclick = function(){ stop = true; bar.remove(); }; bar.appendChild(close); document.body.appendChild(bar);
-  function say(x){ var d = document.createElement("div"); d.textContent = x; log.appendChild(d); bar.scrollTop = bar.scrollHeight; }
+  var prog = null;
+  if(final){                                               /* one line and a bar instead of the test's log */
+    close.textContent = P("Cancel","Cancelar");
+    log.style.cssText = "font: 700 15px Inter, sans-serif;";
+    prog = document.createElement("div"); prog.style.cssText = "margin-top: 12px; height: 8px; border-radius: 8px; background: #23272A; overflow: hidden;";
+    prog.innerHTML = '<div style="height: 100%; width: 0%; background: #2FB58A; transition: width 0.3s;"></div>'; bar.insertBefore(prog, close);
+  }
+  function say(x){ if(final) return; var d = document.createElement("div"); d.textContent = x; log.appendChild(d); bar.scrollTop = bar.scrollHeight; }
+  function line(x, pct){ if(!final) return; log.textContent = x; if(pct != null) prog.firstChild.style.width = Math.max(2, Math.min(100, pct)) + "%"; }
+  line(P("Getting ready…","Preparando…"), 2);
   var R = {video: mine.video, length: E.length};
   (async function(){
     try{
+      if(final){
+        if(!window.VideoEncoder || !window.VideoFrame) return backup(P("this phone can't make video in the app","este teléfono no puede hacer video en la app"));
+        var pr = await post("/api/export/prepare", {video: mine.video, out: out});
+        if(!pr || !pr.ok){ bar.remove(); return toast(pr && pr.why === "rendering" ? P("A video is already being made. Wait for it to finish.","Ya se está haciendo un video. Espera a que termine.") : P("The video couldn't start. Try Export again.","El video no pudo empezar. Intenta Exportar otra vez.")); }
+        if(!pr.engine) return backup("");
+      }
       say(P("Getting the effects…","Preparando los efectos…"));
       var model = await api("/api/engine/model?video=" + encodeURIComponent(mine.video));
       if(!model || !model.ok || !model.source_url) throw new Error("no model or no recording");
@@ -3867,7 +3895,11 @@ function engineExport(choice){
         R.unknown = unknown;
         throw new Error(P("The app was updated while it was open. Close it, open it again, then export again.","La app se actualizó mientras estaba abierta. Ciérrala, ábrela otra vez y vuelve a exportar."));
       }
-      if(model.other.length) say(P("Not in the engine yet (left out of this test): ","Todavía no en el motor (fuera de esta prueba): ") + model.other.join(", "));
+      if(model.other.length){
+        if(final) return backup(P("this video has: ","este video tiene: ") + model.other.join(", "));
+        say(P("Not in the engine yet (left out of this test): ","Todavía no en el motor (fuera de esta prueba): ") + model.other.join(", "));
+      }
+      line(P("Loading your pictures…","Cargando tus fotos…"), 5);
       var images = {};
       var pngs = PEEngine.pngsOf(model);
       await Promise.all(pngs.map(function(n){ return new Promise(function(ok){ var im = new Image(); im.onload = im.onerror = ok; im.src = "/api/engine/png?video=" + encodeURIComponent(mine.video) + "&name=" + encodeURIComponent(n); images[n] = im; }); }));
@@ -3920,17 +3952,28 @@ function engineExport(choice){
         var fr = new VideoFrame(co || cv, {timestamp: Math.round(i / FO * 1e6)}); enc.encode(fr, {keyFrame: i % (FO * 2) === 0}); fr.close();
         while(enc.encodeQueueSize > 8) await new Promise(function(ok){ setTimeout(ok, 5); });
         if(i % 60 === 59) say(P("Frame ","Cuadro ") + (i + 1) + "/" + N + " · " + ((performance.now() - t0) / 1000).toFixed(0) + " s");
+        if(i % 10 === 0) line(P("Making your video… ","Haciendo tu video… ") + Math.round(i / N * 100) + "%", 8 + 82 * i / N);
       }
       await enc.flush(); enc.close(); if(reader) reader.close();
+      if(stop) return;
+      if(encErr && final) return backup(P("the video encoder stopped","el codificador se detuvo"));
+      line(P("Adding the sound…","Agregando el sonido…"), 92);
       R.total_s = +((performance.now() - t0) / 1000).toFixed(1); R.speed = +(E.length / R.total_s).toFixed(2); R.encode_error = encErr; R.frames = N;
       say(P("Made ","Hecho: ") + E.length.toFixed(1) + P(" s of video in "," s de video en ") + R.total_s + " s. " + P("Saving…","Guardando…"));
       var snd = await sound; R.sound = snd && snd.ok ? "engine" + (snd.missing && snd.missing.length ? " (missing: " + snd.missing.join(", ") + ")" : "") : "last export";
       say(P("Sound: ","Sonido: ") + (snd && snd.ok ? P("made for this edit","hecho para esta edición") : P("could not be made, using the last export's","no se pudo hacer, uso el de la última exportación")));
-      var r = await fetch("/api/enginetest?mode=export&fps=" + FO + "&video=" + encodeURIComponent(mine.video) + "&report=" + encodeURIComponent(JSON.stringify(R)), {method: "POST", headers: {"X-PE-Upload": "1"}, body: new Blob(chunks)}).then(function(x){ return x.json(); });
+      var r = await fetch("/api/enginetest?mode=" + (final ? "final" : "export") + "&fps=" + FO + "&video=" + encodeURIComponent(mine.video) + "&report=" + encodeURIComponent(JSON.stringify(R)), {method: "POST", headers: {"X-PE-Upload": "1"}, body: new Blob(chunks)}).then(function(x){ return x.json(); });
       say(r && r.saved ? P("Saved in Movies as ","Guardado en Películas como ") + String(r.saved).split("/").pop() + P(". Compare it with your normal export.",". Compáralo con tu exportación normal.") : P("Could not save.","No se pudo guardar."));
+      if(final){
+        if(!r || !r.saved) return backup(P("saving failed","no se pudo guardar"));
+        line(P("Done! Saved in your Movies as ","¡Listo! Guardado en tus Películas como ") + String(r.saved).split("/").pop(), 100);
+        close.textContent = P("Done","Listo"); close.style.background = "#2FB58A"; close.style.color = "#04231A"; close.style.border = "0";
+        close.onclick = function(){ bar.remove(); };
+      }
     }catch(e){
       R.error = String(e && e.message || e); say("Error: " + R.error);
       try{ await fetch("/api/enginetest?report=" + encodeURIComponent(JSON.stringify(R)), {method: "POST", headers: {"X-PE-Upload": "1"}, body: new Blob([])}); }catch(x){}
+      if(final) backup(P("the quick export stopped","la exportación rápida se detuvo"));
     }
   })();
 }
@@ -5094,6 +5137,7 @@ function exportSheet(){
   $("expgo").onclick = function(){
     try{ localStorage.setItem("pd-export", JSON.stringify(pick)); }catch(x){}
     bar.remove();
+    if(window.PEEngine && engineWanted()) return engineExport({res: pick.res, fps: pick.fps, mbps: pick.mbps}, true);   /* the one engine: what you saw is what you get */
     var same = pick.res === EXPORT_SET.start.res && pick.fps === EXPORT_SET.start.fps && pick.mbps === EXPORT_SET.start.mbps;
     sendExport(same ? null : {res:pick.res, fps:pick.fps, mbps:pick.mbps});
   };
@@ -5160,6 +5204,11 @@ $("ed").onclick = function(e){
   else if(what === "recent"){ menu(false); recentSheet(); }
   else if(what === "enginetest"){ menu(false); engineTest(); }
   else if(what === "engineexport"){ menu(false); engineExport(); }
+  else if(what === "engexp"){
+    var on2 = !engineWanted(); try{ localStorage.setItem("pd-engine-export", on2 ? "on" : "off"); }catch(x){}
+    var lb2 = $("engexp"); if(lb2) lb2.textContent = eeLabel(); menu(false);
+    toast(on2 ? P("Export uses the fast engine","Exportar usa el motor rápido") : P("Export uses the old way","Exportar usa la forma anterior"));
+  }
   else if(what === "engprev"){
     var on = !epWanted(); try{ localStorage.setItem("pd-engine-preview", on ? "on" : "off"); }catch(x){}
     if(on){ EP.off = false; EP.costs = []; EP.sig = ""; }

@@ -1600,6 +1600,51 @@ def export(body):
     threading.Thread(target=vo_after_render, args=(video, got[1]), daemon=True).start()
     return {"ok": True, "direct": True, "old_job": seen.get("id")}
 
+def export_prepare(body):
+    """The Export button with the one engine: the same first steps as export() (the screen's choices, the timeline's own
+    edits and pause answers written into the work files), then the panel draws the video itself. engine False: this
+    video goes the old way (their own project, or a job running)."""
+    video = str(body.get("video") or "")
+    if not SAFE_NAME.match(video):
+        return {"ok": False, "why": "no_plan"}
+    work = editor.workdir(video)
+    if livejob.live_job():
+        return {"ok": False, "why": "rendering"}
+    if not work or not os.path.isdir(work):
+        return {"ok": False, "why": "no_video"}
+    if manual.read(work) and not editor.plan_for(video):     # their own project: made by manual.render
+        return {"ok": True, "engine": False}
+    export_choices(video, body.get("out"))
+    if os.path.isfile(os.path.join(work, "keep.json")):
+        plan_hand_cuts(video, work)
+    try:
+        plan = editor.plan_for(video)
+        if plan:
+            choices_file(video, plan)
+    except Exception as e:
+        print("export choices:", type(e).__name__, e)
+    return {"ok": True, "engine": True}
+
+
+def movie_name(video):
+    """Movies/<video>.mp4, or _v2, _v3... when it is there already (the export never writes over a video)."""
+    out, n = os.path.join(config.MOVIES, video + ".mp4"), 1
+    while os.path.exists(out):
+        n += 1
+        out = os.path.join(config.MOVIES, "%s_v%d.mp4" % (video, n))
+    return out
+
+
+def export_done(video):
+    """After an engine export: the plan counts as approved, like a finished export."""
+    with LOCK:
+        fresh = read_json(PLAN, {})
+        if fresh.get("video") == video:
+            fresh["waiting"], fresh["approved"] = False, time.strftime("%Y-%m-%dT%H:%M:%S")
+            write_json(PLAN, fresh)
+    task.clear()
+
+
 def pack_action(body):
     """The style pack list in Settings: switch, rename, duplicate, export to Downloads, import a zip."""
     do, name = body.get("do"), body.get("name")
@@ -2415,16 +2460,24 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError, subprocess.SubprocessError) as e:
             probe = str(e)
         video = (q.get("video") or [""])[0]
-        if (q.get("mode") or [""])[0] == "export" and SAFE_NAME.match(video):
+        mode = (q.get("mode") or [""])[0]
+        if mode in ("export", "final") and SAFE_NAME.match(video):
             work = editor.workdir(video)
             snd = engine_sound(video, work) if work and os.path.isdir(work) else {}
-            last = {"path": snd["path"]} if snd.get("ok") else vo_base(video)
-            out = os.path.join(config.MOVIES, video + "_engine.mp4")
+            last = {"path": snd["path"]} if snd.get("ok") else (None if mode == "final" else vo_base(video))   # a real export never takes an old video's sound
+            os.makedirs(config.MOVIES, exist_ok=True)
+            out = movie_name(video) if mode == "final" else os.path.join(config.MOVIES, video + "_engine.mp4")
+            if mode == "final" and not last:
+                report.update(saved=None, why="sound: %s" % snd.get("why", "not made"), bytes=n, probe=probe, at=time.strftime("%Y-%m-%d %H:%M:%S"))
+                write_json(os.path.join(DATA, "enginetest.json"), report)
+                return self.send_json({"ok": False, "why": "sound", "saved": None})
             cmd = ["ffmpeg", "-v", "error", "-y", "-i", mp4] + (["-i", last["path"], "-map", "0:v:0", "-map", "1:a:0?", "-c:a", "copy"] if last else []) + ["-c:v", "copy", "-movflags", "+faststart", out]
             try:
                 subprocess.run(cmd, capture_output=True, timeout=300)
                 report["saved"] = out if os.path.isfile(out) else None
                 report["sound_from"] = last["path"] if last else None
+                if mode == "final" and report["saved"]:
+                    export_done(video)
             except (OSError, subprocess.SubprocessError) as e:
                 report["saved"] = "failed: %s" % e
         report.update(bytes=n, probe=probe, at=time.strftime("%Y-%m-%d %H:%M:%S"))
@@ -2452,7 +2505,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.unlocked():
             return self.locked_out()
 
-        if path in ("/api/setup", "/api/settings", "/api/help", "/api/start-edit", "/api/pick/find", "/api/chat", "/api/say", "/api/request/undo", "/api/request/cancel", "/api/effects/use", "/api/check", "/api/manual", "/api/manual/help", "/api/refs/delete", "/api/projects/delete", "/api/export", "/api/answer", "/api/story", "/api/learn", "/api/gap", "/api/hand", "/api/namecard", "/api/zoomfx", "/api/textfx", "/api/broll", "/api/attach/drop", "/api/clipvol", "/api/happy", "/api/retry", "/api/task/cancel", "/api/box", "/api/open-video", "/api/video-path", "/api/clientlog", "/api/plan/rule", "/api/packs", "/api/model", "/api/mic-match", "/api/timeline", "/api/voiceover", "/api/devlink", "/api/login/start", "/api/login/code", "/api/onboard/done", "/api/onboard/open", "/api/update/check", "/api/update/apply", "/api/backup", "/api/words/redo") or path.startswith("/api/clean/"):
+        if path in ("/api/setup", "/api/settings", "/api/help", "/api/start-edit", "/api/pick/find", "/api/chat", "/api/say", "/api/request/undo", "/api/request/cancel", "/api/effects/use", "/api/check", "/api/manual", "/api/manual/help", "/api/refs/delete", "/api/projects/delete", "/api/export", "/api/export/prepare", "/api/answer", "/api/story", "/api/learn", "/api/gap", "/api/hand", "/api/namecard", "/api/zoomfx", "/api/textfx", "/api/broll", "/api/attach/drop", "/api/clipvol", "/api/happy", "/api/retry", "/api/task/cancel", "/api/box", "/api/open-video", "/api/video-path", "/api/clientlog", "/api/plan/rule", "/api/packs", "/api/model", "/api/mic-match", "/api/timeline", "/api/voiceover", "/api/devlink", "/api/login/start", "/api/login/code", "/api/onboard/done", "/api/onboard/open", "/api/update/check", "/api/update/apply", "/api/backup", "/api/words/redo") or path.startswith("/api/clean/"):
             if not self.from_the_panel() or not isinstance(body, dict):
                 return self.send_json({"error": "not allowed"}, 403)
 
@@ -2600,6 +2653,8 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/export":
             return self.send_json(bounded(export, body))
+        if path == "/api/export/prepare":
+            return self.send_json(bounded(export_prepare, body))
 
         if path == "/api/answer":                           # a card the editor asked: the answer goes back to the chat
             with LOCK:

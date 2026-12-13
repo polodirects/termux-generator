@@ -81,8 +81,30 @@ def main():
     else:
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", f"{length + 0.5:.3f}",
                         "-c:a", "aac", "-b:a", "64k", voice], check=True)
-    # 2. sound effects, freezes, speed changes, hard cuts: sfx_mix.py, as the export runs it
     read = lambda p, d: (json.load(open(p, encoding="utf-8")) if os.path.exists(p) else d)
+    # 1b. clips with their own sound: gags.py stops the voice at each one, plays the clip's sound, then goes on
+    gl0 = read(os.path.join(work, "gags.json"), []) or []
+    snd = [g for g in gl0 if isinstance(g, dict) and g.get("file") and os.path.isfile(str(g["file"])) and g.get("at") is not None
+           and not str(g["file"]).lower().endswith((".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"))
+           and g.get("sound", "_sound" in os.path.basename(str(g["file"]))) and g.get("dur")]
+    snd.sort(key=lambda g: float(g["at"]))                 # gags.py splices them in time order
+    if snd:
+        ins, fl, pieces, t0 = ["-i", voice], [], [], 0.0
+        fl.append("[0:a]asplit=%d" % (len(snd) + 1) + "".join("[as%d]" % i for i in range(len(snd) + 1)))
+        for i, g in enumerate(snd):
+            ins += ["-ss", "%.3f" % float(g.get("src", 0.0)), "-t", "%.3f" % float(g["dur"]), "-i", g["file"]]
+            fl.append("[as%d]atrim=%.3f:%.3f,asetpts=PTS-STARTPTS[ma%d]" % (i, t0, float(g["at"]), i))
+            fl.append("[%d:a]aresample=44100,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS[sa%d]" % (i + 1, i))
+            pieces += ["[ma%d]" % i, "[sa%d]" % i]
+            t0 = float(g["at"])
+        fl.append("[as%d]atrim=start=%.3f,asetpts=PTS-STARTPTS[ma%d]" % (len(snd), t0, len(snd)))
+        pieces.append("[ma%d]" % len(snd))
+        fl.append("".join(pieces) + "concat=n=%d:v=0:a=1[o]" % len(pieces))
+        spliced = os.path.join(tmp, "spliced.m4a")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", *ins, "-filter_complex", ";".join(fl), "-map", "[o]", "-c:a", "aac", "-b:a", "192k", spliced], check=True)
+        voice = spliced
+        length += sum(float(g["dur"]) for g in snd)
+    # 2. sound effects, freezes, speed changes, hard cuts: sfx_mix.py, as the export runs it
     fx = read(os.path.join(work, "fx.json"), {}) or {}
     cues = read(os.path.join(work, "cues.json"), []) or []
     timed = {k: fx[k] for k in ("freezes", "speeds", "hardcuts") if isinstance(fx, dict) and fx.get(k)}
@@ -123,11 +145,7 @@ def main():
             subprocess.run(cmd + ["-filter_complex", graph, "-map", "[out]", "-c:a", "aac", "-b:a", "192k", "-t", "%.3f" % st["vdur"], mixed], check=True)
             final = mixed
     os.replace(final, out)
-    gl = read(os.path.join(work, "gags.json"), []) or []
-    missing = []
-    if any(isinstance(g, dict) and (g.get("sound") or "_sound" in os.path.basename(str(g.get("file", "")))) for g in gl):
-        missing.append("clips with their own sound")
-    print(json.dumps({"ok": True, "seconds": round(length, 3), "mic": bool(mic), "cues": len(cues), "missing": missing}))
+    print(json.dumps({"ok": True, "seconds": round(length, 3), "mic": bool(mic), "cues": len(cues), "inserts": len(snd), "missing": []}))
 
 
 if __name__ == "__main__":

@@ -405,6 +405,7 @@ def base_to_recording(work, src):
                 return a + (tb - done)
             done += b - a
         return keep[-1][1] if keep else tb
+    rec.keep = [[round(float(a), 4), round(float(b), 4)] for a, b in keep]
     return rec
 
 
@@ -581,13 +582,13 @@ def main():
     keep, other = [], set()
     for i, g in enumerate(raw if isinstance(raw, list) else []):
         t = g.get("type", "text" if "text" in g and "file" not in g else "media")
-        drop = (t in ("media", "broll") and (((g.get("caption") or g.get("source")) and g.get("react")) or g.get("sound") or "_sound" in os.path.basename(str(g.get("file", ""))) or not os.path.isfile(str(g.get("file", ""))))) or any(k in g and not os.path.isfile(str(g[k])) for k in ("file", "card"))
+        drop = (t in ("media", "broll") and (((g.get("caption") or g.get("source")) and g.get("react")) or not os.path.isfile(str(g.get("file", ""))))) or any(k in g and not os.path.isfile(str(g[k])) for k in ("file", "card"))
         if t in SUPPORTED and g.get("at") is not None and not g.get("look") and not drop:
             keep.append(dict(g, _i=i))
         else:
             if not g.get("look"):                           # styled text is drawn with the captions
                 other.add("picture with words or sound" if t in ("media", "broll") else t)
-    items = []
+    items, inserts = [], []
     if keep:
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
             json.dump(keep, f)
@@ -595,6 +596,9 @@ def main():
             loaded = gags.load(f.name)
         finally:
             os.remove(f.name)
+        for g in loaded:                                    # clips with their own sound: the video stops, the clip plays, the video goes on
+            if g["sound"]:
+                inserts.append({"at": float(g["at"]), "dur": float(g["dur"]), "file": g["file"], "src": float(g.get("src", 0.0))})
         order = sorted([g for g in loaded if not g["sound"]], key=lambda g: (g["type"] != "punch", g["type"] == "namepop"))
         for g in order:
             if g["type"] == "photopan":
@@ -621,6 +625,16 @@ def main():
         other.add("captions")
     finish, more = finish_layer(work, opt("--src"))
     other |= more
+    finish["inserts"] = inserts                             # in the order the export splices them (gags.json order)
+    finish["media"] = finish.get("media", []) + [{"file": x["file"], "photo": False} for x in inserts]
+    cut = None
+    if opt("--src") and os.path.isfile(opt("--src")):       # the cut timeline -> the recording, for reading the right frames
+        try:
+            rec = base_to_recording(work, opt("--src"))
+            cut = rec.keep
+        except Exception as e:
+            print("engine keep:", type(e).__name__, e)
+    finish["keep"] = cut
     return json.dumps({"w": gags.W, "h": gags.H, "fps": gags.FPS, "captions": captions or [], "items": items, "finish": finish,
                        "other": sorted(other)})
 

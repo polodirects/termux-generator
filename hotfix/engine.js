@@ -187,7 +187,8 @@
     if(t < it.a || t > it.end) return;
     var img = env.images[it.png]; if(!img || !img.complete) return;
     if(it.dim != null){ ctx.fillStyle = "rgba(0,0,0," + (1 - it.dim) + ")"; ctx.fillRect(0, 0, env.W, env.H); }
-    var i = Math.min(it.scales.length - 1, Math.max(0, Math.floor((t - it.a) * env.fps + 1e-6))), sc = it.scales[i];
+    var i = Math.max(0, Math.floor((t - it.a) * env.fps + 1e-6)); if(i >= it.scales.length) return;   /* the export's frames end here (the dim lasts to the end second) */
+    var sc = it.scales[i];
     var w = Math.max(1, Math.round(it.w * sc)), h = Math.max(1, Math.round(it.h * sc));
     ctx.drawImage(img, Math.floor((env.W - w) / 2), Math.round(it.y * env.H - h / 2), w, h);
   }});
@@ -493,11 +494,53 @@
   /* one frame of the finished video at second t: the picture, the captions, every effect in the export's order, then the
      last step. Everything inside is drawn at the cut-timeline second (freezes hold it). */
   function frame(ctx, env, t, src, sw, sh){
-    var tb = baseAt(env, t);
-    base(ctx, env, src, sw, sh);
-    captions(ctx, env, tb);
-    (env.items || []).forEach(function(it){ var e = EFFECTS[it.fx]; if(e) e.draw(ctx, it, tb, env); });
+    var tb = baseAt(env, t), X = insertAt(env, tb);
+    if(X.ins){                                              /* a clip with its own sound: full screen, the video waits */
+      var m = env.media[X.ins.file], iw = m && m.videoWidth, ih = m && m.videoHeight;
+      ctx.fillStyle = "#000"; ctx.fillRect(0, 0, env.W, env.H);
+      if(iw && ih){ var s = Math.max(env.W / iw, env.H / ih), cw = env.W / s, ch = env.H / s; ctx.drawImage(m, (iw - cw) / 2, (ih - ch) / 2, cw, ch, 0, 0, env.W, env.H); }
+    } else {
+      base(ctx, env, src, sw, sh);
+      captions(ctx, env, X.c);
+      (env.items || []).forEach(function(it){ var e = EFFECTS[it.fx]; if(e) e.draw(ctx, it, X.c, env); });
+    }
     finish(ctx, env, tb);
+  }
+  /* Clips with their own sound (gags.py): the export cuts the video at each clip's second, plays the clip, then goes on.
+     The effects pass (fx.json) runs after, on that longer video. For a second p of it: the clip and the second inside
+     it, or the second c of the cut video (where pictures and captions are timed). */
+  function insertAt(env, p){
+    var I = (env.finish || {}).inserts || [], shift = 0;
+    for(var i = 0; i < I.length; i++){
+      var at = I[i].at + shift;
+      if(p < at) break;
+      if(p < at + I[i].dur) return {ins: I[i], k: p - at};
+      shift += I[i].dur;
+    }
+    return {c: p - shift};
+  }
+  /* the recording's second for second t of the finished video (null inside a clip with its own sound), from the kept
+     ranges the export cuts by; undefined when the model has no kept ranges */
+  function recAt(env, t){
+    var keep = (env.finish || {}).keep; if(!keep || !keep.length) return undefined;
+    var X = insertAt(env, baseAt(env, t)); if(X.ins) return null;
+    var done = 0;
+    for(var i = 0; i < keep.length; i++){ var d = keep[i][1] - keep[i][0]; if(X.c < done + d) return keep[i][0] + (X.c - done); done += d; }
+    return keep[keep.length - 1][1];
+  }
+  /* how many frames the finished video has (cut video + clips with sound + freezes and speed changes) */
+  function frames(env){
+    var F = env.finish || {}, keep = F.keep || [], cut = keep.reduce(function(s, k){ return s + k[1] - k[0]; }, 0);
+    var ins = (F.inserts || []).reduce(function(s, x){ return s + x.dur; }, 0);
+    return Math.round((cut + ins + extra(env)) * env.fps);
+  }
+  /* get every clip on its right frame for second t of the finished video (a promise) */
+  function prepareAt(env, t){
+    var X = insertAt(env, baseAt(env, t));
+    if(!X.ins) return prepare(env, X.c);
+    var v = env.media[X.ins.file], want = X.ins.src + Math.floor(X.k * env.fps + 1e-6) / env.fps + 0.001;
+    if(!v || Math.abs(v.currentTime - want) < 0.001) return Promise.resolve();
+    return new Promise(function(ok){ var d = false; v.onseeked = function(){ if(!d){ d = true; ok(); } }; v.currentTime = want; setTimeout(function(){ if(!d){ d = true; ok(); } }, 2000); });
   }
   /* the recording's second for a second of the edited timeline (segments: [[t0, t1, src0, src1], ...]) */
   function sourceAt(segments, t){
@@ -508,5 +551,5 @@
     var tmp = document.createElement("canvas"); tmp.width = model.w; tmp.height = model.h;
     return {W: model.w, H: model.h, fps: model.fps, items: model.items, captions: model.captions || [], finish: model.finish || {}, images: images || {}, media: {}, capImages: {}, tmp: tmp};
   }
-  window.PEEngine = {EFFECTS: EFFECTS, define: define, frame: frame, sourceAt: sourceAt, env: env, prepare: prepare, loadMedia: loadMedia, baseAt: baseAt, extra: extra, speedAt: speedAt, hardcut: hardcut, pngsOf: pngsOf, Reader: Reader};
+  window.PEEngine = {EFFECTS: EFFECTS, define: define, frame: frame, sourceAt: sourceAt, env: env, prepare: prepare, loadMedia: loadMedia, baseAt: baseAt, extra: extra, speedAt: speedAt, hardcut: hardcut, pngsOf: pngsOf, insertAt: insertAt, recAt: recAt, frames: frames, prepareAt: prepareAt, Reader: Reader};
 })();

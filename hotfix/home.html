@@ -2971,6 +2971,7 @@ function epLoad(){
     if(my !== EP.n || !ED || ED.video !== video) return;
     if(!model || !model.ok){ EP.why = "no model"; epMark(""); return; }
     if(model.other && model.other.length){ EP.why = "not in the engine yet: " + model.other.join(", "); epMark(""); return; }
+    if(model.finish && model.finish.inserts && model.finish.inserts.length){ EP.why = "clips with their own sound (the preview can't pause for them yet)"; epMark(""); return; }
     var unknown = model.items.filter(function(it){ return !PEEngine.EFFECTS[it.fx]; });
     if(unknown.length){ EP.why = "old engine"; epMark(""); return; }
     var images = {}, pngs = PEEngine.pngsOf(model);
@@ -3889,15 +3890,19 @@ function engineExport(){
       try{ hw = !!(await VideoEncoder.isConfigSupported({codec: "avc1.640028", width: W, height: H, bitrate: 10e6, framerate: FR, hardwareAcceleration: "prefer-hardware", avc: {format: "annexb"}})).supported; }catch(x){}
       var enc = new VideoEncoder({output: function(ch){ var b = new Uint8Array(ch.byteLength); ch.copyTo(b); chunks.push(b); }, error: function(e){ encErr = e.message; }});
       enc.configure({codec: "avc1.640028", width: W, height: H, bitrate: 10e6, framerate: FR, hardwareAcceleration: hw ? "prefer-hardware" : "prefer-software", avc: {format: "annexb"}});
-      var N = Math.round(E.length * FR), t0 = performance.now(), last = -1;        /* E.length and E.segments are already the finished video's (freezes and speed changes in) */
+      /* the finished video's frames: the engine's own timeline when the model has the kept ranges (clips with their own sound
+         make the video longer); otherwise the editor's (E.length and E.segments already hold freezes and speed changes) */
+      var own = PEEngine.recAt(env, 0) !== undefined;
+      var N = own ? PEEngine.frames(env) : Math.round(E.length * FR), t0 = performance.now(), last = -1, lastPic = null;
       for(var i = 0; i < N && !stop; i++){
-        var t = i / FR, src = PEEngine.sourceAt(E.segments, t), pic, pw, ph;
-        if(reader){ pic = await reader.frameAt(src); pw = pic ? pic.displayWidth : 0; ph = pic ? pic.displayHeight : 0; }
+        var t = i / FR, src = own ? PEEngine.recAt(env, t) : PEEngine.sourceAt(E.segments, t), pic, pw, ph;
+        if(src === null){ pic = null; pw = ph = 0; }               /* inside a clip with its own sound: the recording waits */
+        else if(reader){ pic = await reader.frameAt(src); pw = pic ? pic.displayWidth : 0; ph = pic ? pic.displayHeight : 0; }
         else {
           if(Math.abs(src - last) > 0.001){ await new Promise(function(ok){ var d = false; v.onseeked = function(){ if(!d){ d = true; ok(); } }; v.currentTime = src; setTimeout(function(){ if(!d){ d = true; ok(); } }, 2000); }); last = src; }
           pic = v; pw = v.videoWidth; ph = v.videoHeight;
         }
-        await PEEngine.prepare(env, PEEngine.baseAt(env, t));
+        await PEEngine.prepareAt(env, t);
         PEEngine.frame(ctx, env, t, pic, pw, ph);
         var fr = new VideoFrame(cv, {timestamp: Math.round(t * 1e6)}); enc.encode(fr, {keyFrame: i % 60 === 0}); fr.close();
         while(enc.encodeQueueSize > 8) await new Promise(function(ok){ setTimeout(ok, 5); });

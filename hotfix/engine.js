@@ -576,7 +576,7 @@
     } else {
       base(ctx, env, src, sw, sh);
       captions(ctx, env, X.c);
-      (env.items || []).forEach(function(it){ var e = EFFECTS[it.fx]; if(e && it.ref !== env.hideRef) e.draw(ctx, it, X.c, env); });   /* hideRef: being moved by a finger (the page draws it) */
+      (env.items || []).forEach(function(it){ var e = EFFECTS[it.fx]; if(e && !(env.hideRef && it.ref === env.hideRef)) e.draw(ctx, it, X.c, env); });   /* hideRef: being moved by a finger (the page draws it) */
     }
     finish(ctx, env, tb, part);
   }

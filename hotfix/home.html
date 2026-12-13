@@ -2610,6 +2610,7 @@ function keyboard(){
     ["ebar","etop","estage"].forEach(function(i){ $(i).style.transform = ""; });
     var panel = $("etype"); if(panel) panel.style.transform = "";
     ed.style.height = kb ? ED.H + "px" : ""; ed.style.transform = kb ? "translateY(" + Math.round(vv.offsetTop) + "px)" : ""; ed.style.overflow = kb ? "hidden" : "";
+    document.documentElement.style.background = kb ? "#FF2D55" : "";     /* TEST (remove after): pink behind the page while typing, to see if the white strip is the page or Android */
     var toast_ = $("toast"); toast_.style.bottom = toast_.style.top = "";
     if(kb){
       var float_ = $("ebar").contains(a) ? $("ebar") : panel && panel.contains(a) ? panel : null;

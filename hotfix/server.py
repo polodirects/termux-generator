@@ -750,13 +750,32 @@ def story_answer(body):
                     later = bool(re.search(r"after the yes|after their yes|despu[eé]s del s[ií]", f.read(), re.I))
             except OSError:
                 later = False
-            if waiting or later:
-                tell(video, ("Corte hecho para %s con la tarjeta de historia. Ahora haz el resto de lo que pidieron: lo que tu nota "
-                             "en ai-notes.md dice para despues del si%s. Luego responde con talk.py reply" if es else
-                             "Cut made for %s from the story card. Now do the rest of what they asked: what your note in "
-                             "ai-notes.md says for after the yes%s. Then answer with talk.py reply") % (
-                    video, (", y sus clips (review/broll.py list, luego broll.py place)" if es else
-                            ", and their clips (review/broll.py list, then broll.py place)") if waiting else ""))
+            try:                                             # the pack is the style: the cut alone never shows it
+                chosen = packs.choices()["videos"].get(video) or {}
+                pack_dir = packs.path_of(chosen["pack"]) if packs.exists(chosen.get("pack")) else ""
+            except Exception:
+                pack_dir = ""
+            if waiting or later or pack_dir:
+                clips = ((", y sus clips (review/broll.py list, luego broll.py place)" if es else
+                          ", and their clips (review/broll.py list, then broll.py place)") if waiting else "")
+                notes = ((" y lo que tu nota en ai-notes.md dice para despues del si" if es else
+                          " and what your note in ai-notes.md says for after the yes") if later else "")
+                if pack_dir:
+                    tell(video, ("Corte hecho para %s con la tarjeta de historia. Ahora dale el estilo de su paquete (%s): lee "
+                                 "OTRA VEZ cada archivo de esa carpeta, piensa como se ve ESE estilo en ESTE video, y pon sobre el "
+                                 "corte los titulos, textos, tarjetas, zooms y efectos que el paquete describe (construye lo que "
+                                 "falte, EFFECTS.md)%s%s. Escribe el plan, di plan listo y responde con talk.py reply: que le "
+                                 "pusiste y por que, en pocas palabras" if es else
+                                 "Cut made for %s from the story card. Now give it the look of its style pack (%s): read EVERY "
+                                 "file in that folder again, think about how THAT style looks on THIS video, and put on the cut "
+                                 "the titles, text, cards, zooms and effects the pack describes (build what is missing, "
+                                 "EFFECTS.md)%s%s. Write the plan, say plan ready, then answer with talk.py reply: what you "
+                                 "added and why, in a few words") % (video, pack_dir, notes, clips))
+                else:
+                    tell(video, ("Corte hecho para %s con la tarjeta de historia. Ahora haz el resto de lo que pidieron: lo que tu nota "
+                                 "en ai-notes.md dice para despues del si%s. Luego responde con talk.py reply" if es else
+                                 "Cut made for %s from the story card. Now do the rest of what they asked: what your note in "
+                                 "ai-notes.md says for after the yes%s. Then answer with talk.py reply") % (video, clips))
             return {"ok": True, "instant": True}
         print("instant cut not made, asking the editor:", r and r.stdout[-300:])
     if answer == "yes":

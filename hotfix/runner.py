@@ -289,7 +289,7 @@ def keep_runs(most=10):
         pass
 
 
-BIG_ASK = re.compile(r"picture|photo|image|internet|folder|clip|story|hook|cut|recut|shorter|longer|best part|imagen|foto|carpeta|historia|corta|recorta", re.I)
+BIG_ASK = re.compile(r"picture|photo|image|internet|folder|clip|story|hook|cut|recut|shorter|longer|best part|style|look|meme|sound|imagen|foto|carpeta|historia|corta|recorta|estilo|sonido", re.I)
 
 
 def small_ask(text):

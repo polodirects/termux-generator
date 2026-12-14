@@ -364,6 +364,11 @@ def start_edit(body):
     while manual.read(editor.workdir(name)):                 # a project they edit themselves is never written into
         n += 1
         name = "%s-ai%s" % (base, "" if n == 2 else n - 1)
+    stem, n = name, 1
+    while n < 100 and editor.workdir(name) and any(os.path.exists(os.path.join(editor.workdir(name), f))
+                                                  for f in ("words.json", "cuts.json", "keep.json")):
+        n += 1                                               # the same clip again = a fresh project: an old one is never
+        name = "%s-%d" % (stem, n)                           # reused (its old plan made the AI answer "already done" and loop)
     try:
         proxy.request(video)             # the browser's copy starts now, while the AI plans: the Editor then plays at once
     except OSError:

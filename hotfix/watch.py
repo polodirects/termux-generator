@@ -95,6 +95,10 @@ def expected():
     """(key, video, since, usual seconds, the message that starts it again) for the step being waited on, or None."""
     t = task.info()
     es = lambda lang: (lang or jobs.language() or "").startswith("es")
+    plan = (jobs.read(task.PLAN, {}) or {}) if t else {}
+    if t and plan.get("video") == t["video"] and plan.get("waiting"):
+        task.clear()                                        # its plan is there, waiting for their OK: done, never sent again
+        t = None
     if t:
         full = task.current() or {}
         step = t["steps"][t["at"]]

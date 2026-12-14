@@ -767,7 +767,8 @@ def story_answer(body):
                                  "falte, EFFECTS.md)%s%s. LLEGA AL RITMO DEL PAQUETE: calcula cuantos cambios pide para el largo de este "
                                  "corte (por ejemplo uno cada 2 s en 35 s = unos 17) y pon esa cantidad, uno por momento, sin repetir "
                                  "el mismo dos veces seguidas. Lo que el paquete necesita lo puedes conseguir sin preguntar: primero "
-                                 "sus propios archivos (sus memes con meme.py list, sus sonidos con sfx_fetch.py list), luego fotos "
+                                 "sus propios archivos (sus memes con meme.py list, sus sonidos con sfx_fetch.py list y las carpetas que su "
+                                 "paquete nombra), luego fotos "
                                  "libres con commons.py. Escribe el plan, di plan listo y responde con talk.py reply: cuantos "
                                  "cambios pusiste contra los que pide el paquete, que y por que, en pocas palabras" if es else
                                  "Cut made for %s from the story card. Now give it the look of its style pack (%s): read EVERY "
@@ -776,7 +777,8 @@ def story_answer(body):
                                  "EFFECTS.md)%s%s. HIT THE PACK'S PACE: work out how many changes it asks for over this cut's "
                                  "length (for example one every 2 s over 35 s = about 17) and place that many, one per beat, never "
                                  "the same one twice in a row. Get what the pack needs without asking: their own files first (their "
-                                 "memes: meme.py list; their sounds: sfx_fetch.py list), then free pictures with commons.py. Write "
+                                 "memes: meme.py list; their sounds: sfx_fetch.py list; and every folder their pack names), then free "
+                                 "pictures with commons.py. Write "
                                  "the plan, say plan ready, then answer with talk.py reply: how many changes you placed against what "
                                  "the pack asks for, what and why, in a few words") % (video, pack_dir, notes, clips))
                 else:

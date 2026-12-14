@@ -1993,8 +1993,9 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/", "/home.html"):
             return self.send_file(os.path.join(HERE, "home.html"), no_store=True)
 
-        if path in ("/review", "/review.html"):
-            return self.send_file(os.path.join(HERE, "review.html"), no_store=True)
+        if path in ("/review", "/review.html"):               # the old review page is gone: anyone with it bookmarked lands on the home screen
+            self.send_response(302); self.send_header("Location", "/"); self.send_header("Cache-Control", "no-store"); self.end_headers()
+            return
 
         if path == "/api/home":
             return self.send_json(home_info())

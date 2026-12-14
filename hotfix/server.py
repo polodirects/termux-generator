@@ -764,13 +764,21 @@ def story_answer(body):
                     tell(video, ("Corte hecho para %s con la tarjeta de historia. Ahora dale el estilo de su paquete (%s): lee "
                                  "OTRA VEZ cada archivo de esa carpeta, piensa como se ve ESE estilo en ESTE video, y pon sobre el "
                                  "corte los titulos, textos, tarjetas, zooms y efectos que el paquete describe (construye lo que "
-                                 "falte, EFFECTS.md)%s%s. Escribe el plan, di plan listo y responde con talk.py reply: que le "
-                                 "pusiste y por que, en pocas palabras" if es else
+                                 "falte, EFFECTS.md)%s%s. LLEGA AL RITMO DEL PAQUETE: calcula cuantos cambios pide para el largo de este "
+                                 "corte (por ejemplo uno cada 2 s en 35 s = unos 17) y pon esa cantidad, uno por momento, sin repetir "
+                                 "el mismo dos veces seguidas. Lo que el paquete necesita lo puedes conseguir sin preguntar: primero "
+                                 "sus propios archivos (sus memes con meme.py list, sus sonidos con sfx_fetch.py list), luego fotos "
+                                 "libres con commons.py. Escribe el plan, di plan listo y responde con talk.py reply: cuantos "
+                                 "cambios pusiste contra los que pide el paquete, que y por que, en pocas palabras" if es else
                                  "Cut made for %s from the story card. Now give it the look of its style pack (%s): read EVERY "
                                  "file in that folder again, think about how THAT style looks on THIS video, and put on the cut "
                                  "the titles, text, cards, zooms and effects the pack describes (build what is missing, "
-                                 "EFFECTS.md)%s%s. Write the plan, say plan ready, then answer with talk.py reply: what you "
-                                 "added and why, in a few words") % (video, pack_dir, notes, clips))
+                                 "EFFECTS.md)%s%s. HIT THE PACK'S PACE: work out how many changes it asks for over this cut's "
+                                 "length (for example one every 2 s over 35 s = about 17) and place that many, one per beat, never "
+                                 "the same one twice in a row. Get what the pack needs without asking: their own files first (their "
+                                 "memes: meme.py list; their sounds: sfx_fetch.py list), then free pictures with commons.py. Write "
+                                 "the plan, say plan ready, then answer with talk.py reply: how many changes you placed against what "
+                                 "the pack asks for, what and why, in a few words") % (video, pack_dir, notes, clips))
                 else:
                     tell(video, ("Corte hecho para %s con la tarjeta de historia. Ahora haz el resto de lo que pidieron: lo que tu nota "
                                  "en ai-notes.md dice para despues del si%s. Luego responde con talk.py reply" if es else

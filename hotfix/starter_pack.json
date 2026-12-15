@@ -1,0 +1,19 @@
+{
+  "pack": 1,
+  "description": "Starter template: fast, punchy short-form edit. Something new on screen every 2 s: zooms, slams, face bulge, cut-out pops, pictures and sound hits.",
+  "formats": [
+    {
+      "id": "starter-short",
+      "name": "Starter short",
+      "length": "20-60 s unless a length is asked for",
+      "aspect": "1080x1920 vertical",
+      "captions": "the app's Captions switch decides",
+      "pacing": "a new beat every 1.5-2.5 s; the first 3 s are the busiest"
+    }
+  ],
+  "sources": {
+    "sounds": [],
+    "memes": [],
+    "broll": []
+  }
+}

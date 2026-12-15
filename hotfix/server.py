@@ -385,6 +385,13 @@ def start_edit(body):
     if files:
         asked = (asked + " [They attached these files: READ THEM FIRST, they say what the video is about and what they "
                  "want to say, and follow them for the story card: %s]" % ", ".join(files)).strip()
+    try:                                                     # the project always knows its recording (Stop clears task.json,
+        J = livejob.jobs
+        known = J.read(os.path.join(J.DIR, "sources.json"), {}) or {}                 # and the AI's cuts.json has no "source")
+        known[name] = sorted(set(known.get(name, [])) | {video})
+        J.write(os.path.join(J.DIR, "sources.json"), known)
+    except (OSError, ValueError, AttributeError):
+        pass
     try:
         pack, shape = packs.choose(body.get("pack"), body.get("format"))
         packs.remember(name, pack, shape, asked)             # before the message: the tools look it up by video

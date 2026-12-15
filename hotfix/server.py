@@ -35,6 +35,7 @@ import asklog
 import clipjob  # noqa: E402
 import clipcaps  # noqa: E402
 import customfx  # noqa: E402
+import cuefix  # noqa: E402
 import backup  # noqa: E402
 import effects  # noqa: E402
 import askchat  # noqa: E402
@@ -1611,6 +1612,10 @@ def export(body):
     if os.path.isfile(os.path.join(work, "keep.json")):
         plan_hand_cuts(video, work)                          # the timeline's own edits, written into the work files
     try:
+        cuefix.clean(work, manual.KIT)                       # a sound that is not in sounds/lib is dropped, never a crash
+    except Exception as e:
+        print("cuefix:", type(e).__name__, e)
+    try:
         plan = editor.plan_for(video)
         if plan:
             choices_file(video, plan)                        # their pause answers from the app, for build.py
@@ -1691,6 +1696,10 @@ def export_prepare(body):
     export_choices(video, body.get("out"))
     if os.path.isfile(os.path.join(work, "keep.json")):
         plan_hand_cuts(video, work)
+    try:
+        cuefix.clean(work, manual.KIT)
+    except Exception as e:
+        print("cuefix:", type(e).__name__, e)
     try:
         plan = editor.plan_for(video)
         if plan:

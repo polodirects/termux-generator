@@ -56,3 +56,4 @@ engine_model.py
 engine_sound.py
 cutfx.py
 clipjob.py review/clipjob.py
+cuefix.py

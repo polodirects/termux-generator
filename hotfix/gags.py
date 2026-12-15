@@ -153,6 +153,8 @@ def load(spec):
             continue
         g["sound"] = g.get("sound", "_sound" in os.path.basename(g["file"]))
         g["img"] = g["file"].lower().endswith(IMG)
+        if not g["img"]:
+            g.setdefault("src", 0.0)          # a clip with no "src" starts at its first second (it used to crash the export)
         if g["sound"] and g["img"]:
             sys.exit(f"_sound picture makes no sense: {g['file']}")
     fx = [g for g in gags if g["type"] in EFFECTS]

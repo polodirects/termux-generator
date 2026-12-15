@@ -61,3 +61,5 @@ starter_pack.json starter-pack/pack.json
 starter_style.json starter-pack/style.json
 starter_howto.md starter-pack/HOW-TO.md
 healthcheck.py
+features.py
+features.json

@@ -63,6 +63,20 @@ The two biggest files are `server.py` (about 2,500 lines) and `home.html` (about
 - `packs.py`, `starter-pack/`: style packs. Only the free Starter ships.
 - `jobs.py`, `memguard.py`, `crashlog.py`: keep long renders alive and the phone's memory under control.
 
+## 3b. Feature switches: how to add a feature (and ship it switched off)
+
+Every big feature can have one on/off switch. `hotfix/features.json` is what buyers get (`false` = hidden). A phone can override it with `review/data/features-local.json` (never shipped, never overwritten by an update). Your own phone has that file with everything on.
+
+To add a feature:
+1. Build it in a new small file when you can (not in `server.py` or `home.html`).
+2. Add its name to `hotfix/features.json`: `false` while it is not ready for buyers, `true` when it is.
+3. In `home.html`: give its toolbar or menu entry `feature:"name"` (the toolbar already hides entries that are off). For other buttons wrap them in `if(featureOn("name"))`.
+4. In `server.py`: at the top of its routes, `if not features.on("name"): return self.send_json({"ok": False, "why": "off"}, 403)`.
+5. Add the new files to `hotfix/FILES.txt`. Run `python3 -I scripts/check.py` (it fails when the page names a feature that `features.json` does not list).
+6. To turn it on for everyone later: change its line to `true` and publish a kit update.
+
+Wired today: `voiceover` (off for buyers). The other features have no switch yet; add one when you touch them.
+
 ## 4. Traps (each one has bitten before)
 
 - **Two names for one folder.** Java says `/storage/emulated/0/...`, inside the editor the same folder is `/sdcard/...`. Match by file name or translate the start.

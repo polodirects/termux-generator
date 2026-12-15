@@ -35,6 +35,7 @@ import asklog
 import clipjob  # noqa: E402
 import clipcaps  # noqa: E402
 import customfx  # noqa: E402
+import features  # noqa: E402
 import cuefix  # noqa: E402
 import backup  # noqa: E402
 import effects  # noqa: E402
@@ -2359,6 +2360,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_file(p)
             return self.send_text("not found")
 
+        if path == "/api/features":                          # which big features are switched on (features.py)
+            return self.send_json(features.get())
+        if path.startswith("/api/voiceover") and not features.on("voiceover"):
+            return self.send_json({"ok": False, "why": "off", "off": True, "takes": []})
         if path == "/api/voiceover":                         # the Voice-over screen: takes, waveforms, how the original sound is
             q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             video = (q.get("video") or [""])[0]
@@ -2602,6 +2607,8 @@ class Handler(BaseHTTPRequestHandler):
         if urllib.parse.urlparse(self.path).path == "/api/attach/upload":
             return self.attach_upload()
         if urllib.parse.urlparse(self.path).path == "/api/voiceover/upload":      # a recording from the panel: raw sound, not JSON
+            if not features.on("voiceover"):
+                return self.send_json({"ok": False, "why": "off", "message": "off"}, 403)
             return self.voiceover_upload()
         if urllib.parse.urlparse(self.path).path == "/api/broll/upload":
             return self.broll_upload()
@@ -3067,6 +3074,8 @@ class Handler(BaseHTTPRequestHandler):
                     rest.append([round(a, 3), round(b, 3), g])
                 write_json(f, rest)
             return self.send_json({"ok": True, "gain": g})
+        if path == "/api/voiceover" and not features.on("voiceover"):
+            return self.send_json({"ok": False, "why": "off", "message": "off"}, 403)
         if path == "/api/voiceover":                        # one voice-over edit, or "make the video"
             video, op = str(body.get("video") or ""), str(body.get("op") or "")
             args = body.get("args") if isinstance(body.get("args"), list) else []

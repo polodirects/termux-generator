@@ -276,6 +276,11 @@ function clock(s){
   return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2);
 }
 function api(path){ return fetch(path, {cache:"no-store"}).then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); }); }
+/* FEATURE SWITCHES (features.py): a feature the app says is off is hidden. Not heard yet = shown. */
+var FEATURES = {};
+function featureOn(name){ return FEATURES[name] !== false; }
+function loadFeatures(again){ api("/api/features").then(function(f){ if(f && typeof f === "object") FEATURES = f; }).catch(function(){ if(again) setTimeout(function(){ loadFeatures(again - 1); }, 1500); }); }
+loadFeatures(3);
 
 /* ---------- words ---------- */
 function words(){
@@ -2615,11 +2620,11 @@ var TOOLBAR = [
   {e:"tdelete", id:"edel",   en:"Delete",  es:"Borrar",  dim:true, icon:'<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"></path>'},
   {e:"zoom",    id:"ezoom",  en:"Zoom",    es:"Zoom",    icon:'<circle cx="10.5" cy="10.5" r="6.5"></circle><path d="M15.5 15.5L21 21M10.5 7.5v6M7.5 10.5h6"></path>'},
   {e:"volume",  id:"evol",   en:"Volume",  es:"Volumen", icon:'<path d="M11 5L6 9H2v6h4l5 4z"></path><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"></path>'},
-  {e:"vo",      id:"evo",    en:"Record",  es:"Grabar",  icon:'<rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path>'},
+  {e:"vo",      id:"evo",    en:"Record",  es:"Grabar",  feature:"voiceover", icon:'<rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path>'},
   {e:"clips",   id:"eclips", en:"Overlay", es:"Capa",    icon:'<rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M3 9h18M8 5v4M16 5v4"></path>'}
 ];
 function toolbarHtml(){
-  return TOOLBAR.map(function(t){
+  return TOOLBAR.filter(function(t){ return !t.feature || featureOn(t.feature); }).map(function(t){
     return '<button id="' + t.id + '" data-e="' + t.e + '" aria-label="' + P(t.en, t.es) + '" style="flex: 0 0 54px; height: 54px; border: 0; background: transparent; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: ' + (t.dim ? "#4C5055" : "#F2F3F5") + ';">'
       + '<span class="tic" style="display: flex; height: 22px; align-items: center;">' + (t.icon ? svg(22, t.icon) : "") + '</span>'
       + '<span style="font: 500 11px Inter, sans-serif; white-space: nowrap;">' + P(t.en, t.es) + '</span></button>';

@@ -38,12 +38,21 @@ RISKY = re.compile(r"--delete-originals|-delete\b|-exec\b|>\s*/(?!dev/null)|/dev
 LOG = os.path.join(os.path.dirname(FILE), "permission-log.jsonl")
 
 
-# Commands that only look and never change or send anything. Anything else is asked, unless it is one of the kit's own scripts.
-LOOK = {"ls", "cat", "head", "tail", "wc", "grep", "egrep", "fgrep", "ffprobe", "df", "du", "md5sum", "sha256sum", "echo", "pwd", "date",
-        "sort", "uniq", "stat", "file", "which", "true", "test", "basename", "dirname", "realpath", "nproc", "free", "uptime"}
-SECRET = re.compile(r"(^|/)(\.claude(\.json)?|\.ssh|\.gnupg|\.config/(gh|yt-dlp)|\.netrc|\.git-credentials|\.credentials\.json|credentials\.json|"
-                    r"token|token\.new|devlink\.json|shadow|passwd)(/|$)", re.I)
-BAD_CHARS = re.compile(r"[`\n\r]|\$\(|\$\{|<\(|>\(")
+# The app keeps this check LIGHT on purpose: the AI should rarely stop and ask (a beginner must not be bothered).
+# So the rule is the old one (ASK / RISKY above: delete, move, install, send, git ...) plus a few tripwires for the ways a
+# page, picture or file could trick the AI into doing damage anyway. Everything else goes through by itself.
+SECRET = re.compile(r"(^|/)(\.claude(\.json)?|\.ssh|\.gnupg|\.netrc|\.git-credentials|\.credentials\.json|credentials\.json|devlink\.json)(/|$)"
+                    r"|/token(\.new)?$|/(shadow|passwd)$|\.config/(gh|yt-dlp)(/|$)", re.I)
+# A shell or interpreter started with a command inside it hides what really runs; the same for env/xargs/exec.
+TRIP_SHELL = re.compile(r"(^|[\s;&|(`{])(bash|sh|zsh|dash|ash|ksh|busybox|eval|source|exec|env|xargs|perl|ruby|node|php|lua|"
+                        r"cp\s+-\w*[rR]\w*|cp\s+--recursive|ln|crontab|at|nc|ncat|socat|telnet|ftp|sftp|tftp)(?=$|[\s;&|)}])"
+                        r"|\btee\s+(-\S+\s+)*[/~]|awk[^\n]*(system\s*\(|\|\s*\"\s*[A-Za-z/])|python[\d.]*\s+-m\s+(http|pip|ensurepip|smtp|ftp)|--exec\b", re.I)
+# Python written right in the command (-c, or a heredoc fed to python): ask if it sends, deletes, runs commands or loads code.
+TRIP_PY = re.compile(r"\b(urllib|requests|httpx|socket|ftplib|smtplib|http\.client|subprocess|pty|ctypes|importlib|__import__|webbrowser)\b"
+                     r"|\bos\.(system|popen|remove|unlink|rmdir|removedirs|rename|replace|exec\w*|spawn\w*|kill|chmod|chown)\b"
+                     r"|\bshutil\.(rmtree|move|copytree|copy\w*)\b|\.(unlink|rmdir|rmtree)\s*\(|\b(exec|eval|compile)\s*\(", re.I)
+INLINE_PY = re.compile(r"\bpython[\w.]*\s+(?:[^\n|;]*\s)?-c\b|\bpython[\w.]*\s+(-[\w]+\s+)*-(\s|$|<)")
+WORD = re.compile(r"[^\s'\";|&()<>`$=]+")
 
 
 def secret_path(path):
@@ -55,71 +64,20 @@ def secret_path(path):
     return bool(SECRET.search(real) or SECRET.search(str(path)))
 
 
-def kit_script(word, cwd_hint=None):
-    """True for a python file that is part of the kit (review/*.py or kit/*.py), named plainly."""
-    if not word.endswith(".py") or word.startswith("-"):
-        return False
-    try:
-        sys.path.insert(0, os.path.dirname(HERE))
-        import config
-        kit = os.path.realpath(config.HOME)
-    except Exception:
-        return False
-    for base in (kit, os.path.join(kit, "review")):
-        full = os.path.realpath(word if os.path.isabs(word) else os.path.join(base, word))
-        if os.path.isfile(full) and (full == os.path.join(kit, os.path.basename(full)) or full == os.path.join(kit, "review", os.path.basename(full))):
-            return True
-    return False
-
-
 def safe_command(cmd):
-    """yes only for plain look-only commands or the kit's own scripts; no shell tricks, no redirections to files, no secrets."""
-    import shlex
-    if not cmd.strip() or BAD_CHARS.search(cmd):
+    """yes unless the command touches a secret, matches the old ask-list, or uses a tripwire above."""
+    if any(secret_path(w) for w in WORD.findall(cmd) if "/" in w or w.startswith(".")):
         return False
-    cmd = re.sub(r"\s2>&1\b", " ", cmd)
-    cmd = re.sub(r"\s>\s*/dev/null\b", " ", cmd)
-    try:
-        lex = shlex.shlex(cmd, posix=True, punctuation_chars=True)
-        lex.whitespace_split, lex.commenters = True, ""
-        words = list(lex)
-    except ValueError:
+    if ASK.search(cmd) or RISKY.search(cmd) or TRIP_SHELL.search(cmd):
         return False
-    segments, now = [], []
-    for w in words:
-        if w and set(w) <= set("();<>|&"):
-            if w in ("|", "&&", ";", "||"):
-                segments.append(now)
-                now = []
-                continue
-            return False                      # a background job, a redirection, a sub-shell
-        now.append(w)
-    segments.append(now)
-    for seg in segments:
-        if not seg:
-            return False
-        if seg[0] == "nohup":
-            seg = seg[1:]
-        if not seg:
-            return False
-        if any(secret_path(w) for w in seg[1:] if not w.startswith("-")):
-            return False
-        prog = os.path.basename(seg[0])
-        if prog in LOOK:
-            continue
-        if seg[0] == "cd" and len(seg) == 2:
-            continue
-        if prog.startswith("python3") or seg[0].endswith("/bin/python") or seg[0].endswith("/bin/python3"):
-            rest = [w for w in seg[1:] if w not in ("-I", "-B", "-u", "-E", "-s")]
-            if rest and kit_script(rest[0]) and "-c" not in rest[:1]:
-                continue
+    if (INLINE_PY.search(cmd) or "<<" in cmd and "python" in cmd) and TRIP_PY.search(cmd):
         return False
     return True
 
 
 def by_itself(tool, given):
-    """yes / None (ask them). Looking is fine except at secrets; edits inside the editor's own folders are fine; a command only
-    when safe_command() says it is a plain look or one of the kit's own scripts (everything else asks)."""
+    """yes / None (ask them). Looking is fine except at secrets; edits inside the editor's own folders are fine; a command goes
+    through unless safe_command() says no."""
     if tool in ("Read", "Glob", "Grep", "LS", "NotebookRead"):
         path = given.get("file_path") or given.get("path") or given.get("notebook_path") or ""
         return None if path and secret_path(path) else "yes"
@@ -133,17 +91,14 @@ def by_itself(tool, given):
             sys.path.insert(0, os.path.dirname(HERE))
             import config
             mine = [os.path.realpath(x) for x in (config.HOME, config.MEDIA)]
+            inbox = os.path.join(os.path.realpath(config.MEDIA), "inbox")
         except Exception:
             return None
-        inbox = os.path.join(os.path.realpath(config.MEDIA), "inbox")
         if path.startswith(inbox + os.sep):
             return None
         return "yes" if any(path == m or path.startswith(m + os.sep) for m in mine) else None
     if tool == "Bash":
-        cmd = str(given.get("command") or "")
-        if ASK.search(cmd) or RISKY.search(cmd):
-            return None
-        return "yes" if safe_command(cmd) else None
+        return "yes" if safe_command(str(given.get("command") or "")) else None
     return None
 
 

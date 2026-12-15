@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "1.63.30",
+ "version": "0.1.0",
  "about": {
-  "en": "See what the AI is doing: a live pill on every screen with each step. Try different hooks after the cut (A/B test). The preview shows the AI's pictures. The AI follows instructions you say in the vide",
-  "es": "Mira lo que hace la IA: una barra en vivo en cada pantalla con cada paso. Prueba otros ganchos después del corte (prueba A/B). La vista previa muestra las imágenes de la IA. La IA sigue lo que dices e"
+  "en": "Beta 1: first version for testers.",
+  "es": "Beta 1: primera versión para probadores."
  },
- "file": "pocket-editor-kit-1.63.30.tar.gz",
- "sha256": "e082d98b70d60a0c6732b7f1ff41f980c685fb417e9848b5fe584bfce1480ea0",
- "size": 1020220
+ "file": "pocket-editor-kit-0.1.0.tar.gz",
+ "sha256": "1d425027bd39b5d7fe95d252ad9ed91fd3b981f620d7999356b48b199e312187",
+ "size": 1086269
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """commons.py "<query>" [-n 6] [--get K --out FILE]   Free picture search (python3 commons.py ...; no PIL needed).
-It looks in Wikimedia Commons first. When that finds nothing it tries shorter versions of the words, then Openverse
-(free pictures from many sites). It never comes back empty for an ordinary subject like "man concentrating".
+It looks in Openverse first (free pictures that may be used and edited commercially, it understands descriptions), then
+Wikimedia Commons, then shorter versions of the words. It never comes back empty for an ordinary subject like "man concentrating".
 Prints: index | title | size | license | thumbnail url (the first line says which words found them when they are not exactly yours).
 --get K downloads result K (large) to --out and appends a credit line to <out dir>/SOURCES.md."""
 import urllib.request, urllib.parse, json, time, sys, os, argparse
@@ -36,7 +36,7 @@ def wikimedia(q, n):
 
 
 def openverse(q, n):
-    d = get_json("https://api.openverse.org/v1/images/?" + urllib.parse.urlencode({"q": q, "page_size": n, "license_type": "all-cc", "mature": "false"}), tries=2)
+    d = get_json("https://api.openverse.org/v1/images/?" + urllib.parse.urlencode({"q": q, "page_size": n, "license_type": "commercial,modification", "mature": "false"}), tries=2)
     out = []
     for r in (d or {}).get("results", []):
         if not r.get("url"):
@@ -65,17 +65,15 @@ def ladder(q):
 
 
 def search(q, n):
+    """Openverse first (it knows what a picture shows, so "man concentrating" works), then Wikimedia (exact names like
+    "Eiffel Tower"), then the shorter versions of the words. Only pictures free for any use, edited too."""
     tries = ladder(q)
-    for t in tries[:3]:                                   # Wikimedia: the words, then a shorter version
-        r = wikimedia(t, n)
+    for t in tries[:2]:
+        r = openverse(t, n) or wikimedia(t, n)
         if r:
             return r, t
-    for t in tries[:2]:                                   # Openverse understands descriptions better
-        r = openverse(t, n)
-        if r:
-            return r, t
-    for t in tries[3:]:                                   # last: single words
-        r = wikimedia(t, n) or openverse(t, n)
+    for t in tries[2:]:
+        r = openverse(t, n) or wikimedia(t, n)
         if r:
             return r, t
     return [], q

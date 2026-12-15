@@ -1,0 +1,4 @@
+# Files that must NOT be in the sold kit. scripts/rebundle.py takes them out of the snapshot.
+# One kit path per line. The developer link stays on the dev branch only.
+devlink.py
+devupdate.py

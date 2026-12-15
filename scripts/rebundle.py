@@ -4,6 +4,9 @@
   KIT_VERSION=1.63.24 python3 -I scripts/rebundle.py            (run from the repository folder)
   KIT_VERSION=1.63.24 python3 -I scripts/rebundle.py --dry-run  (shows what would change, writes nothing)
 
+hotfix/REMOVE.txt lists files that must NOT be in the kit (one kit path per line). They are taken out of the snapshot,
+so a file removed from hotfix/ also disappears from the next release (before, only adding was possible).
+
 FILES.txt is the ONLY list: "name" or "name target/path" (the target is inside the kit folder). The developer phone pulls the
 same list, so a file can no longer be on the phone but missing from the sold kit.
 
@@ -79,6 +82,23 @@ def listed():
     return out
 
 
+def removed():
+    """Kit paths from hotfix/REMOVE.txt (one per line, # for notes). A path inside the user's own folders is refused."""
+    path = os.path.join(HOTFIX, "REMOVE.txt")
+    out = []
+    if not os.path.isfile(path):
+        return out
+    for line in open(path, encoding="utf-8").read().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        target = os.path.normpath(line)
+        if target.startswith("..") or os.path.isabs(target) or target.split(os.sep)[0] in OFF_LIMITS or target == "config.json":
+            stop("REMOVE.txt: %s is not allowed" % line)
+        out.append(target)
+    return out
+
+
 def main():
     dry = "--dry-run" in sys.argv
     version = os.environ.get("KIT_VERSION", "")
@@ -151,6 +171,14 @@ def main():
             members.append(m)
             by_name[os.path.normpath(key)] = m
         data[key] = new
+
+    for target in removed():
+        key = "./" + target
+        if key in data:
+            del data[key]
+            members[:] = [m for m in members if m.name != key]
+            by_name.pop(os.path.normpath(key), None)
+            changes.append("removed  " + target)
 
     cfg = re.sub(r'("product\.version"\s*:\s*")[^"]*(")', r"\g<1>" + version + r"\g<2>", cfg, count=1)
     data["./config.json"] = cfg.encode("utf-8")

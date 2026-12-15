@@ -2100,7 +2100,11 @@ class Handler(BaseHTTPRequestHandler):
                 fresh = time.time() - os.path.getmtime(os.path.join(DATA, "_ai_live.json")) < 1800
             except OSError:
                 fresh = False
-            return self.send_json({"running": bool(d.get("running")) and fresh, "video": d.get("video"), "started": d.get("started"),
+            try:
+                dead = not runner.worker_alive()            # the pill must not stay "working" when the AI's worker is gone
+            except Exception:
+                dead = False
+            return self.send_json({"running": bool(d.get("running")) and fresh and not dead, "video": d.get("video"), "started": d.get("started"),
                                    "ended": d.get("ended"), "doing": d.get("doing"), "steps": (d.get("steps") or [])[-60:],
                                    "asked": d.get("asked"), "now": time.time(),
                                    "pending": __import__("pending").read()})

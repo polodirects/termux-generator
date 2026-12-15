@@ -176,6 +176,14 @@ def stop(msg=None):
         if r and (not msg or r.get("msg") == msg):
             r["stop"] = True
     change(fn)
+    if not worker_alive():                                  # nobody is left to act on the flag (the app was restarted): clear it here
+        def gone(s):
+            r = s.get("running")
+            if r and (not msg or r.get("msg") == msg):
+                s["running"] = None
+        change(gone)
+        if not msg:
+            live(running=False, ended=time.time())
 
 
 # ---------- the project's memory ----------

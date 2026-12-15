@@ -3968,11 +3968,9 @@ function eRecStop(){ if(EREC && EREC.native && EREC.state === "rec") return eRec
    the menu, with its step-by-step log, saved as <video>_engine.mp4. */
 function engineExport(choice, final){
   var mine = ED, E = mine && mine.data && mine.data.edit, bar = null, stop = false;
-  var backup = function(why){                              /* the old export, with the same choices */
+  var backup = function(why){                              /* no old export any more: say what stopped, start nothing */
     if(bar) bar.remove(); if(stop) return;
-    if(why) toast(P("Using the backup export (","Uso la exportación de respaldo (") + why + ")");
-    var same = out.res === EXPORT_SET.start.res && out.fps === EXPORT_SET.start.fps && out.mbps === EXPORT_SET.start.mbps;
-    sendExport(same ? null : {res: out.res, fps: out.fps, mbps: out.mbps});
+    toast(P("The video couldn't be made","El video no se pudo hacer") + (why ? " (" + why + ")" : "") + P(". Nothing was started. Tap Export to try again.",". No se inició nada. Toca Exportar para intentar otra vez."));
   };
   var out = choice;                                        /* the export screen's choices: size, frame rate, bitrate */
   if(!out){ try{ out = JSON.parse(localStorage.getItem("pd-export") || "{}") || {}; }catch(x){ out = {}; } }
@@ -4009,13 +4007,9 @@ function engineExport(choice, final){
     job = {engine: true, state: "rendering", id: "engine|" + vid + "|" + Date.now(), video: vid, percent: 5, step: 1, seconds_left: null, frame: null};
     hiddenId = null; drawn = ""; show(true);
   };
-  var late = function(why){                                /* the export page is up: the old export takes over there */
-    toast(P("Using the backup export (","Uso la exportación de respaldo (") + why + ")");
-    var vid = job.video;
-    post("/api/export", {video: vid, lang: lang, out: out}).then(function(r){
-      if(!r.ok){ job = {state: "idle"}; show(false); return toast(P("The video couldn't start. Try Export again.","El video no pudo empezar. Intenta Exportar otra vez.")); }
-      job = {state: "working", id: "render|" + vid, video: vid, steps: ["prepare"], at: 0, elapsed: 0, usual: null, messages: []}; hiddenId = null; drawn = ""; show(true); pollJob();
-    }).catch(function(){ job = {state: "idle"}; show(false); toast(L().closed); });
+  var late = function(why){                                /* the export page is up and the engine stopped: go back, say why */
+    job = {state: "idle"}; show(false);
+    toast(P("The video couldn't be made","El video no se pudo hacer") + (why ? " (" + why + ")" : "") + P(". Nothing was started. Tap Export to try again.",". No se inició nada. Toca Exportar para intentar otra vez."));
   };
   line(P("Getting ready…","Preparando…"), 2);
   var R = {video: mine.video, length: E.length};

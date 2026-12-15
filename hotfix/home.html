@@ -3989,7 +3989,7 @@ function engineExport(choice, final){
         if(!window.VideoEncoder || !window.VideoFrame) return backup(P("this phone can't make video in the app","este teléfono no puede hacer video en la app"));
         var pr = await post("/api/export/prepare", {video: mine.video, out: out});
         if(!pr || !pr.ok){ bar.remove(); return toast(pr && pr.why === "rendering" ? P("A video is already being made. Wait for it to finish.","Ya se está haciendo un video. Espera a que termine.") : P("The video couldn't start. Try Export again.","El video no pudo empezar. Intenta Exportar otra vez.")); }
-        if(!pr.engine) return backup("");
+        if(!pr.engine){ if(bar) bar.remove(); return sendExport(out); }          /* their own project (no AI plan): the app makes it itself, the way it always did */
       }
       say(P("Getting the effects…","Preparando los efectos…"));
       var model = await api("/api/engine/model?video=" + encodeURIComponent(mine.video));

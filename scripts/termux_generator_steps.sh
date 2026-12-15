@@ -118,6 +118,37 @@ use_working_libmd_source() {
     return 1
 }
 
+# Same idea for git. Its source file sits on mirrors.kernel.org, which can answer "not found" for a while. Without this check the
+# build only finds out about 80 minutes in, when it reaches git. So check it NOW, in seconds: the recipe's own address first,
+# then the official kernel.org addresses. A file is only used when its sha256 equals the one in the recipe.
+use_working_git_source() {
+    local build="$1/packages/git/build.sh"
+    [[ -f "$build" ]] || return 0
+    local version sha tmp url
+    version=$(sed -n 's/^TERMUX_PKG_VERSION="\{0,1\}\([0-9.]*\)"\{0,1\}.*$/\1/p' "$build" | head -n 1)
+    sha=$(sed -n 's/^TERMUX_PKG_SHA256="\{0,1\}\([0-9a-f]*\).*$/\1/p' "$build" | head -n 1)
+    if [[ -z "$version" || -z "$sha" ]]; then echo "git: could not read the recipe, leaving it as it is"; return 0; fi
+    tmp=$(mktemp)
+    for url in \
+        "https://mirrors.kernel.org/pub/software/scm/git/git-$version.tar.xz" \
+        "https://www.kernel.org/pub/software/scm/git/git-$version.tar.xz" \
+        "https://cdn.kernel.org/pub/software/scm/git/git-$version.tar.xz"; do
+        if curl -fsSL -m 180 --retry 2 --retry-delay 5 -o "$tmp" "$url" && echo "$sha  $tmp" | sha256sum -c - >/dev/null 2>&1; then
+            echo "git: source is available at $url"
+            if [[ "$url" != https://mirrors.kernel.org/* ]]; then
+                sed -i "s|^TERMUX_PKG_SRCURL=.*|TERMUX_PKG_SRCURL=${url//$version/\${TERMUX_PKG_VERSION\}}|" "$build"
+                echo "git: the recipe now uses that address"
+            fi
+            rm -f "$tmp"
+            return 0
+        fi
+        echo "git: not usable from $url"
+    done
+    rm -f "$tmp"
+    echo "STOP: the git source could not be downloaded from any place. Run the build again later."
+    return 1
+}
+
 # Funktion, um Bootstrap-Patches anzuwenden
 patch_bootstraps() {
     # The reason why it is necessary to replace the name first, then patch bootstraps, but do the reverse for apps,
@@ -137,6 +168,7 @@ patch_bootstraps() {
 	echo "TERMUX_APP__USER_PATH=$TERMUX_APP__USER_PATH" >> termux-packages-main/scripts/properties.sh
 
     use_working_libmd_source termux-packages-main || exit 1
+    use_working_git_source termux-packages-main || exit 1
 
     portable_sed_i -e "s|termux-package-builder|$TERMUX_GENERATOR_CONTAINER_NAME|g" termux-packages-main/scripts/run-docker.sh
 

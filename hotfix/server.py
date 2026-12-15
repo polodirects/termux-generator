@@ -3326,6 +3326,18 @@ def start_tool(args, logfile, python=sys.executable):
         subprocess.Popen([python] + args, cwd=KIT_DIR, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
 
 
+def tidy_up():
+    """On start and then every 6 hours: remove leftovers of failed renders and cap the logs (sweep.py; skipped while a render runs)."""
+    time.sleep(30)
+    while True:
+        try:
+            import sweep
+            sweep.sweep()
+        except Exception as e:
+            print("tidy up:", type(e).__name__, e)
+        time.sleep(6 * 3600)
+
+
 def daily_check():
     """Once a day, quietly: is there a newer version? Only looks; nothing is installed without a tap."""
     time.sleep(20)
@@ -3345,6 +3357,7 @@ def main():
     pick.refresh()                              # the list of clips is ready before it is asked for
     threading.Thread(target=watching, daemon=True).start()
     threading.Thread(target=daily_check, daemon=True).start()
+    threading.Thread(target=tidy_up, daemon=True).start()
     print("Review panel running. Open http://localhost:%d in Chrome" % PORT)
     print("Videos from:", MOVIES)
     try:

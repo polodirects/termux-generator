@@ -16,7 +16,21 @@ import jobs
 import kit
 
 FPS = 30
-THREADS = str(kit.STYLE["encode"].get("threads", 4))      # benchmark 2026-11-26: 4+4 threads, superfast
+def _threads():
+    """Encoder threads: the style's number (benchmarked on an 8 GB phone), but at most 2 on a phone with 5 GB of memory or less,
+    so a 4 GB phone is not pushed into the Android memory killer. UNTESTED on a real 4 GB phone."""
+    want = int(kit.STYLE["encode"].get("threads", 4))
+    try:
+        with open("/proc/meminfo") as f:
+            total_kb = int(next(l for l in f if l.startswith("MemTotal:")).split()[1])
+        if total_kb < 5_500_000:
+            want = min(want, 2)
+    except (OSError, StopIteration, ValueError, IndexError):
+        pass
+    return str(max(1, want))
+
+
+THREADS = _threads()      # benchmark 2026-11-26: 4+4 threads, superfast (8 GB phone)
 JOIN_GAP = 5.0
 MEM_LIMIT_MB = 1000
 TARGET = 8.0

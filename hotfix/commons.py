@@ -3,6 +3,7 @@
 It looks in Openverse first (free pictures that may be used and edited commercially, it understands descriptions), then
 Wikimedia Commons, then shorter versions of the words. It never comes back empty for an ordinary subject like "man concentrating".
 Prints: index | title | size | license | thumbnail url (the first line says which words found them when they are not exactly yours).
+--look N --out FOLDER saves small copies of the first N results to look at (look-1.jpg...).
 --get K downloads result K (large) to --out and appends a credit line to <out dir>/SOURCES.md."""
 import urllib.request, urllib.parse, json, time, sys, os, argparse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -80,7 +81,7 @@ def search(q, n):
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(); ap.add_argument("q"); ap.add_argument("-n", type=int, default=6); ap.add_argument("--get", type=int); ap.add_argument("--out")
+    ap = argparse.ArgumentParser(); ap.add_argument("q"); ap.add_argument("-n", type=int, default=6); ap.add_argument("--get", type=int); ap.add_argument("--out"); ap.add_argument("--look", type=int, help="save small copies of the first N results into --out (a folder) so you can LOOK at them")
     a = ap.parse_args()
     res, used = search(a.q, a.n)
     if not res:
@@ -89,6 +90,15 @@ if __name__ == "__main__":
         print("(no exact match for '%s'; these are for '%s')" % (a.q, used))
     for i, r in enumerate(res, 1):
         print(i, "|", r["title"], "|", r["w"], "x", r["h"], "|", r["license"], "|", r["from"], "|", r["thumb"][:120])
+    if a.look and res:
+        os.makedirs(a.out, exist_ok=True)
+        for i, r in enumerate(res[:a.look], 1):
+            try:
+                data = urllib.request.urlopen(urllib.request.Request(r["thumb"], headers=UA), timeout=40).read(5_000_000)
+            except Exception:
+                continue
+            ext = ".png" if data[:4] == b"\x89PNG" else ".webp" if data[8:12] == b"WEBP" else ".jpg"
+            f = os.path.join(a.out, "look-%d%s" % (i, ext)); open(f, "wb").write(data); print("look", i, f)
     if a.get and res:
         r = res[a.get - 1]; os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
         try:

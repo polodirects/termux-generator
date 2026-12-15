@@ -226,7 +226,7 @@ if GAGS:
                 sys.exit(f"mask failed: see {CL.LOG}")
         G.MASK_DIR = f"{S}/masks"
     CL.log("heavy steps done; building overlay frames")
-    vlabel, alabel, added = G.add_overlays(gl, inputs, f, vlabel, alabel, tempfile.mkdtemp())
+    vlabel, alabel, added = G.add_overlays(gl, inputs, f, vlabel, alabel, G.scratch())
     CL.log(f"overlay frames ready ({len(gl)} gags, {G.n_inputs(inputs)} ffmpeg inputs)")
 else:
     f.append("[base]format=yuv420p[vout]"); vlabel = "[vout]"

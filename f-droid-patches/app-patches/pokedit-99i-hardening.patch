@@ -1,0 +1,98 @@
+diff --git a/termux-app/app/build.gradle b/termux-app/app/build.gradle
+index 5a67275..22de8b8 100644
+--- a/termux-app/app/build.gradle
++++ b/termux-app/app/build.gradle
+@@ -84,11 +84,16 @@ android {
+     buildTypes {
+         release {
+             minifyEnabled true
+-            shrinkResources false // Reproducible builds
++            shrinkResources true // Pocket Editor: smaller app (the kit trades Termux's reproducible-build rule for size)
+             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+         }
+ 
+         debug {
++            // Pocket Editor builds with assembleDebug, so the debug type is the shipped app: not debuggable, shrunk.
++            debuggable false
++            minifyEnabled true
++            shrinkResources true
++            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+             signingConfig signingConfigs.debug
+         }
+     }
+diff --git a/termux-app/app/proguard-rules.pro b/termux-app/app/proguard-rules.pro
+index 7365abb..d7ef939 100644
+--- a/termux-app/app/proguard-rules.pro
++++ b/termux-app/app/proguard-rules.pro
+@@ -10,3 +10,9 @@
+ -dontobfuscate
+ #-renamesourcefileattribute SourceFile
+ #-keepattributes SourceFile,LineNumberTable
++
++# Pocket Editor: the panel's web bridge and its activity must survive shrinking.
++-keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }
++-keep class **.PanelActivity { *; }
++-keep class **.PanelActivity$* { *; }
++-keepattributes JavascriptInterface,*Annotation*
+diff --git a/termux-app/app/src/main/AndroidManifest.xml b/termux-app/app/src/main/AndroidManifest.xml
+index 5d913c3..5bdb71c 100644
+--- a/termux-app/app/src/main/AndroidManifest.xml
++++ b/termux-app/app/src/main/AndroidManifest.xml
+@@ -29,15 +29,10 @@
+     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+-    <uses-permission android:name="android.permission.READ_LOGS" />
+-    <uses-permission android:name="android.permission.DUMP" />
+-    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+-    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+     <uses-permission android:name="android.permission.REORDER_TASKS" />
+     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+-    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+ 
+     <application
+         android:name=".app.TermuxApplication"
+diff --git a/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java b/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
+index b7a9278..d43a543 100644
+--- a/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
++++ b/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
+@@ -236,6 +236,13 @@ public final class PanelActivity extends AppCompatActivity {
+         settings.setJavaScriptEnabled(true);
+         settings.setDomStorageEnabled(true);
+         settings.setMediaPlaybackRequiresUserGesture(false);
++        // The panel is a page on this phone only: no files, no other apps' content, no mixed http/https, no location.
++        settings.setAllowFileAccess(false);
++        settings.setAllowContentAccess(false);
++        settings.setAllowFileAccessFromFileURLs(false);
++        settings.setAllowUniversalAccessFromFileURLs(false);
++        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
++        settings.setGeolocationEnabled(false);
+         // Backup: if Android still sends the bar sizes to us, pad by exactly that much.
+         // (A WebView ignores fitsSystemWindows, so the padding goes on a frame around it.)
+         FrameLayout frame = new FrameLayout(this);
+@@ -282,7 +289,10 @@ public final class PanelActivity extends AppCompatActivity {
+                     openOutside(uri);
+                     return true;
+                 }
+-                return false;
++                // Only this phone's own panel may load in here (never file:, content:, intent: or any other scheme).
++                if ("http".equals(scheme) && host != null) return false;
++                if ("about".equals(scheme) || "blob".equals(scheme)) return false;
++                return true;
+             }
+ 
+             @Override
+diff --git a/termux-app/app/src/main/res/xml/network_security_config.xml b/termux-app/app/src/main/res/xml/network_security_config.xml
+index b4e825e..a565282 100644
+--- a/termux-app/app/src/main/res/xml/network_security_config.xml
++++ b/termux-app/app/src/main/res/xml/network_security_config.xml
+@@ -1,6 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <!-- Pocket Editor: allow plain http ONLY to this phone itself (the panel on localhost:8080). -->
+ <network-security-config>
++    <base-config cleartextTrafficPermitted="false" />
+     <domain-config cleartextTrafficPermitted="true">
+         <domain includeSubdomains="false">localhost</domain>
+         <domain includeSubdomains="false">127.0.0.1</domain>

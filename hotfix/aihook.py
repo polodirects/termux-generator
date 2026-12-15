@@ -38,12 +38,97 @@ RISKY = re.compile(r"--delete-originals|-delete\b|-exec\b|>\s*/(?!dev/null)|/dev
 LOG = os.path.join(os.path.dirname(FILE), "permission-log.jsonl")
 
 
+# Commands that only look and never change or send anything. Anything else is asked, unless it is one of the kit's own scripts.
+LOOK = {"ls", "cat", "head", "tail", "wc", "grep", "egrep", "fgrep", "ffprobe", "df", "du", "md5sum", "sha256sum", "echo", "pwd", "date",
+        "sort", "uniq", "stat", "file", "which", "true", "test", "basename", "dirname", "realpath", "nproc", "free", "uptime"}
+SECRET = re.compile(r"(^|/)(\.claude(\.json)?|\.ssh|\.gnupg|\.config/(gh|yt-dlp)|\.netrc|\.git-credentials|\.credentials\.json|credentials\.json|"
+                    r"token|token\.new|devlink\.json|shadow|passwd)(/|$)", re.I)
+BAD_CHARS = re.compile(r"[`\n\r]|\$\(|\$\{|<\(|>\(")
+
+
+def secret_path(path):
+    """True for files that hold a login, key or the app's secret: the AI never reads these by itself."""
+    try:
+        real = os.path.realpath(str(path))
+    except (OSError, ValueError):
+        return True
+    return bool(SECRET.search(real) or SECRET.search(str(path)))
+
+
+def kit_script(word, cwd_hint=None):
+    """True for a python file that is part of the kit (review/*.py or kit/*.py), named plainly."""
+    if not word.endswith(".py") or word.startswith("-"):
+        return False
+    try:
+        sys.path.insert(0, os.path.dirname(HERE))
+        import config
+        kit = os.path.realpath(config.HOME)
+    except Exception:
+        return False
+    for base in (kit, os.path.join(kit, "review")):
+        full = os.path.realpath(word if os.path.isabs(word) else os.path.join(base, word))
+        if os.path.isfile(full) and (full == os.path.join(kit, os.path.basename(full)) or full == os.path.join(kit, "review", os.path.basename(full))):
+            return True
+    return False
+
+
+def safe_command(cmd):
+    """yes only for plain look-only commands or the kit's own scripts; no shell tricks, no redirections to files, no secrets."""
+    import shlex
+    if not cmd.strip() or BAD_CHARS.search(cmd):
+        return False
+    cmd = re.sub(r"\s2>&1\b", " ", cmd)
+    cmd = re.sub(r"\s>\s*/dev/null\b", " ", cmd)
+    try:
+        lex = shlex.shlex(cmd, posix=True, punctuation_chars=True)
+        lex.whitespace_split, lex.commenters = True, ""
+        words = list(lex)
+    except ValueError:
+        return False
+    segments, now = [], []
+    for w in words:
+        if w and set(w) <= set("();<>|&"):
+            if w in ("|", "&&", ";", "||"):
+                segments.append(now)
+                now = []
+                continue
+            return False                      # a background job, a redirection, a sub-shell
+        now.append(w)
+    segments.append(now)
+    for seg in segments:
+        if not seg:
+            return False
+        if seg[0] == "nohup":
+            seg = seg[1:]
+        if not seg:
+            return False
+        if any(secret_path(w) for w in seg[1:] if not w.startswith("-")):
+            return False
+        prog = os.path.basename(seg[0])
+        if prog in LOOK:
+            continue
+        if seg[0] == "cd" and len(seg) == 2:
+            continue
+        if prog.startswith("python3") or seg[0].endswith("/bin/python") or seg[0].endswith("/bin/python3"):
+            rest = [w for w in seg[1:] if w not in ("-I", "-B", "-u", "-E", "-s")]
+            if rest and kit_script(rest[0]) and "-c" not in rest[:1]:
+                continue
+        return False
+    return True
+
+
 def by_itself(tool, given):
-    """yes / None (ask them). Reading and looking are always fine; edits inside the editor's own folders are fine."""
-    if tool in ("Read", "Glob", "Grep", "LS", "WebSearch", "WebFetch", "TodoWrite", "NotebookRead"):
+    """yes / None (ask them). Looking is fine except at secrets; edits inside the editor's own folders are fine; a command only
+    when safe_command() says it is a plain look or one of the kit's own scripts (everything else asks)."""
+    if tool in ("Read", "Glob", "Grep", "LS", "NotebookRead"):
+        path = given.get("file_path") or given.get("path") or given.get("notebook_path") or ""
+        return None if path and secret_path(path) else "yes"
+    if tool in ("WebSearch", "WebFetch", "TodoWrite"):
         return "yes"
     if tool in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
         path = os.path.realpath(str(given.get("file_path") or given.get("notebook_path") or ""))
+        if secret_path(path):
+            return None
         try:
             sys.path.insert(0, os.path.dirname(HERE))
             import config
@@ -56,9 +141,9 @@ def by_itself(tool, given):
         return "yes" if any(path == m or path.startswith(m + os.sep) for m in mine) else None
     if tool == "Bash":
         cmd = str(given.get("command") or "")
-        if not cmd.strip() or ASK.search(cmd) or RISKY.search(cmd):
+        if ASK.search(cmd) or RISKY.search(cmd):
             return None
-        return "yes"
+        return "yes" if safe_command(cmd) else None
     return None
 
 

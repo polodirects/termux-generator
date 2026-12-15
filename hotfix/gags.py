@@ -343,6 +343,15 @@ def cutout_still(path):
     return out
 
 
+def scratch():
+    """A scratch folder that is removed when this program ends (sweep.py removes the ones a killed program leaves)."""
+    import atexit
+    import shutil
+    d = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, d, True)
+    return d
+
+
 def namepop_frames(g, k, tmp):
     """NAME POP: a photo cut-out comes from behind the speaker to the top right with a bounce, holds, goes back.
     The person mask is used only while the sticker moves (2 masks per name pop). While it holds there is no cut-out:
@@ -1097,7 +1106,7 @@ def main():
     global FRAME_SOURCE, FRAME_DUR
     FRAME_SOURCE = lambda t: grab_frame(IN, t)
     FRAME_DUR = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", IN]))
-    gags, tmp = load(SPEC), tempfile.mkdtemp()
+    gags, tmp = load(SPEC), scratch()
     inputs, f = ["-i", IN], []
     vlabel, alabel, added = add_overlays(gags, inputs, f, "[0:v]", "[0:a]", tmp)
     script = os.path.join(tmp, "gags_filter.txt")

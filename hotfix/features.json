@@ -1,4 +1,5 @@
 {
   "voiceover": false,
-  "timeline": false
+  "timeline": false,
+  "devswitch": false
 }

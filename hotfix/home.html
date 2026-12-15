@@ -2679,6 +2679,7 @@ function drawEditor(){
     + '<div id="emenu" hidden style="position: absolute; top: 48px; right: 8px; z-index: 8; min-width: 210px; flex-direction: column; gap: 8px; padding: 10px; border-radius: 16px; background: #17191B; border: 1px solid #2B4A3F; box-shadow: 0 8px 24px rgba(0,0,0,0.6);">'
     + '<div id="eviews" style="display: flex; flex-direction: column; gap: 8px;"></div>'
     + '<button id="elivebtn" data-e="live" style="' + row + '"></button>'
+    + (featureOn("devswitch") ? '<button data-e="buyerview" style="' + row + ' border-color: #E0A84A; color: #E0A84A;">' + (ED.simple ? P("Switch to my full editor","Ir a mi editor completo") : P("Switch to buyer view","Ir a la vista de compradores")) + '</button>' : '')
     + '<button data-e="myfx" style="' + row + '">' + P("My effects","Mis efectos") + '</button>'
     + '<button data-e="hooks" style="' + row + '">' + P("Hooks (A/B test)","Ganchos (prueba A/B)") + '</button>'
     + '<button data-e="recent" style="' + row + '">' + P("Recent requests","Pedidos recientes") + '</button>'
@@ -5416,6 +5417,11 @@ $("ed").onclick = function(e){
     toast(!on ? P("Quick preview","Vista rápida") : EP.why && EP.why !== "loading" ? P("Exact preview can't show this video yet: ","La vista exacta aún no puede mostrar este video: ") + EP.why : P("Exact preview on","Vista exacta activada"));
   }
   else if(what === "hooks"){ menu(false); hooksSheet(); }
+  else if(what === "buyerview"){
+    menu(false);
+    if(demo) return toast(L().demo);
+    post("/api/features", {name: "timeline", value: !!ED.simple}).then(function(r){ if(r && r.ok) location.reload(); else toast(P("Could not switch.","No se pudo cambiar.")); }).catch(function(){ toast(P("Could not switch.","No se pudo cambiar.")); });
+  }
   else if(what === "myfx"){ menu(false); effectsSheet(); }
   else if(what === "soon") toast(L().soon);
   else if(what === "live"){

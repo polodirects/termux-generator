@@ -3088,6 +3088,14 @@ class Handler(BaseHTTPRequestHandler):
             if body.get("remove"):
                 return self.send_json(devlink.remove())
             return self.send_json(devlink.save(body.get("repo") or "", body.get("token") or ""))
+        if path == "/api/features":                         # the developer's view switch (only on a phone whose own file turns "devswitch" on)
+            if not features.on("devswitch"):
+                return self.send_json({"ok": False, "why": "off"}, 403)
+            name, val = str(body.get("name") or ""), body.get("value")
+            if name not in ("timeline", "voiceover") or not isinstance(val, bool):
+                return self.send_json({"ok": False}, 400)
+            features.set_local(name, val)
+            return self.send_json({"ok": True, "features": features.get()})
         if path == "/api/voiceover" and not features.on("voiceover"):
             return self.send_json({"ok": False, "why": "off", "message": "off"}, 403)
         if path == "/api/voiceover":                        # one voice-over edit, or "make the video"

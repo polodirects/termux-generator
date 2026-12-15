@@ -34,3 +34,15 @@ def get():
 
 def on(name):
     return get().get(name, True)
+
+
+def set_local(name, value):
+    """Write one switch into this phone's own file (used by the dev button; the list in the kit is never touched)."""
+    mine = _read(local_path())
+    mine[str(name)] = bool(value)
+    path = local_path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(mine, f)
+    os.replace(tmp, path)

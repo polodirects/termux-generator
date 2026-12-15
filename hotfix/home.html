@@ -5691,11 +5691,17 @@ if(demo === "render" || demo === "done"){
         '<div style="display: flex; justify-content: space-between; align-items: center; gap: 10px;"><div style="display: flex; align-items: center; gap: 10px;"><span id="aistate" style="display: flex;"></span><div id="aihead" style="font: 800 18px Inter, sans-serif;"></div></div>' +
         '<button id="aiclose" type="button" aria-label="' + L().close + '" style="width: 40px; height: 40px; border-radius: 999px; border: 1px solid #2E3438; background: transparent; color: #F2F3F5; font: 400 22px Inter, sans-serif; line-height: 1;">&times;</button></div>' +
         '<div id="aiasked" style="font: 500 13px/1.45 Inter, sans-serif; color: #9A9CA5; margin: 8px 0 14px; overflow-wrap: anywhere;"></div>' +
-        '<div id="aisteps" style="flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 0; position: relative;"></div></div>';
+        '<div id="aisteps" style="flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 0; position: relative;"></div>' +
+        '<button id="aistop" type="button" hidden style="margin-top: 12px; width: 100%; height: 52px; border-radius: 999px; border: 1px solid #7A2E2E; background: transparent; color: #F28B82; font: 700 16px Inter, sans-serif;">' + P("Stop the AI","Detener la IA") + '</button></div>';
       document.body.appendChild(o);
+      document.getElementById("aistop").onclick = function(){
+        var b = this; b.disabled = true;
+        post("/api/task/cancel", {}).then(function(r){ b.disabled = false; toast(r && r.ok === false ? P("I couldn't stop it. Try again.","No pude detenerlo. Intenta otra vez.") : P("Stopped.","Detenido.")); poll(); }).catch(function(){ b.disabled = false; toast(P("I couldn't stop it. Try again.","No pude detenerlo. Intenta otra vez.")); });
+      };
       document.getElementById("aiclose").onclick = function(){ st.open = false; o.remove(); };
     }
     var run = d.running, secs = (run ? d.now : (d.ended || d.now)) - (d.started || d.now), steps = d.steps || [];
+    document.getElementById("aistop").hidden = !run;
     document.getElementById("aihead").textContent = (run ? P("AI is working","La IA está trabajando") : P("Last AI request","Último pedido a la IA")) + "  " + clock(secs);
     document.getElementById("aistate").innerHTML = run ? '<span style="width: 18px; height: 18px; border-radius: 999px; border: 2px solid #1E5E49; border-top-color: #2FB58A; animation: aispin .9s linear infinite;"></span>'
       : '<span style="width: 22px; height: 22px; border-radius: 999px; background: #2FB58A; display: flex; align-items: center; justify-content: center;">' + icon("check", 15, "#04231A") + '</span>';

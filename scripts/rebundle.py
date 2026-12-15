@@ -131,8 +131,9 @@ def main():
     have = re.search(r'"product\.version"\s*:\s*"([^"]*)"', cfg)
     if not have:
         stop("product.version not found in the snapshot's config.json")
-    if want <= number(have.group(1)):
-        stop("KIT_VERSION %s must be bigger than the snapshot's %s" % (version, have.group(1)))
+    if want <= number(have.group(1)) and os.environ.get("KIT_VERSION_RESET") != "1":
+        stop("KIT_VERSION %s must be bigger than the snapshot's %s (a deliberate fresh start: set KIT_VERSION_RESET=1; "
+             "phones already on a bigger number then never see it as an update)" % (version, have.group(1)))
 
     changes = []
     for name, target in listed():

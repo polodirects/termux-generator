@@ -1,4 +1,3 @@
-# files the developer phone pulls on start: name [target inside the kit folder]
 home.html review/home.html
 live.py review/live.py
 server.py review/server.py
@@ -9,7 +8,6 @@ EFFECTS.md
 CLAUDE.md
 update.py
 029_update_address.py migrations/029_update_address.py
-devupdate.py
 engine_panel.sh review/engine_panel.sh
 backup.py
 chunks.py
@@ -28,7 +26,6 @@ timeline.py
 voiceover.py
 transcribe.py
 runner.py review/runner.py
-devlink.py
 story.py review/story.py
 moments.py review/moments.py
 box.py review/box.py

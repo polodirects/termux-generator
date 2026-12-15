@@ -2044,12 +2044,6 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/home":
             return self.send_json(home_info())
 
-        if path == "/api/devlink":
-            try:
-                import devlink
-                return self.send_json(devlink.info())
-            except ImportError:
-                return self.send_json({"on": False, "repo": "", "log": "", "missing": True})
         if path == "/api/update":
             return self.send_json(update_info())
         if path == "/api/job":
@@ -2623,7 +2617,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.unlocked():
             return self.locked_out()
 
-        if path in ("/api/setup", "/api/settings", "/api/help", "/api/start-edit", "/api/pick/find", "/api/chat", "/api/say", "/api/request/undo", "/api/request/cancel", "/api/effects/use", "/api/check", "/api/manual", "/api/manual/help", "/api/refs/delete", "/api/projects/delete", "/api/export", "/api/export/prepare", "/api/answer", "/api/story", "/api/learn", "/api/gap", "/api/hand", "/api/namecard", "/api/zoomfx", "/api/textfx", "/api/broll", "/api/attach/drop", "/api/clipvol", "/api/happy", "/api/retry", "/api/task/cancel", "/api/box", "/api/open-video", "/api/video-path", "/api/clientlog", "/api/plan/rule", "/api/packs", "/api/model", "/api/mic-match", "/api/timeline", "/api/voiceover", "/api/devlink", "/api/login/start", "/api/login/code", "/api/onboard/done", "/api/onboard/open", "/api/update/check", "/api/update/apply", "/api/backup", "/api/words/redo") or path.startswith("/api/clean/"):
+        if path in ("/api/setup", "/api/settings", "/api/help", "/api/start-edit", "/api/pick/find", "/api/chat", "/api/say", "/api/request/undo", "/api/request/cancel", "/api/effects/use", "/api/check", "/api/manual", "/api/manual/help", "/api/refs/delete", "/api/projects/delete", "/api/export", "/api/export/prepare", "/api/answer", "/api/story", "/api/learn", "/api/gap", "/api/hand", "/api/namecard", "/api/zoomfx", "/api/textfx", "/api/broll", "/api/attach/drop", "/api/clipvol", "/api/happy", "/api/retry", "/api/task/cancel", "/api/box", "/api/open-video", "/api/video-path", "/api/clientlog", "/api/plan/rule", "/api/packs", "/api/model", "/api/mic-match", "/api/timeline", "/api/voiceover", "/api/login/start", "/api/login/code", "/api/onboard/done", "/api/onboard/open", "/api/update/check", "/api/update/apply", "/api/backup", "/api/words/redo") or path.startswith("/api/clean/"):
             if not self.from_the_panel() or not isinstance(body, dict):
                 return self.send_json({"error": "not allowed"}, 403)
 
@@ -3073,14 +3067,6 @@ class Handler(BaseHTTPRequestHandler):
                     rest.append([round(a, 3), round(b, 3), g])
                 write_json(f, rest)
             return self.send_json({"ok": True, "gain": g})
-        if path == "/api/devlink":                          # beta only: save or remove the dev link's repo and token
-            try:
-                import devlink
-            except ImportError:
-                return self.send_json({"ok": False, "message": "Not in this version."})
-            if body.get("remove"):
-                return self.send_json(devlink.remove())
-            return self.send_json(devlink.save(body.get("repo") or "", body.get("token") or ""))
         if path == "/api/voiceover":                        # one voice-over edit, or "make the video"
             video, op = str(body.get("video") or ""), str(body.get("op") or "")
             args = body.get("args") if isinstance(body.get("args"), list) else []
@@ -3329,13 +3315,8 @@ def update_info():
     state = data.get("state", "idle")
     if state == "updating" and not update.running():
         state = "failed" if os.path.exists(update.JOURNAL) else "idle"
-    try:                                        # the developer phone's newest files marker (devupdate.py); changes when new files land
-        with open(os.path.join(KIT_DIR, "updates", "dev-sha"), encoding="utf-8") as f:
-            dev = f.read().strip()
-    except OSError:
-        dev = ""
     return {"version": config.VERSION, "available": new, "state": state, "message": data.get("message"),
-            "percent": data.get("percent") if state == "updating" else None, "dev": dev}
+            "percent": data.get("percent") if state == "updating" else None}
 
 
 def start_tool(args, logfile, python=sys.executable):
@@ -3364,11 +3345,6 @@ def main():
     pick.refresh()                              # the list of clips is ready before it is asked for
     threading.Thread(target=watching, daemon=True).start()
     threading.Thread(target=daily_check, daemon=True).start()
-    try:
-        import devlink                          # beta only; off unless devlink.json exists
-        devlink.start()
-    except Exception as e:
-        print("devlink:", type(e).__name__, e)
     print("Review panel running. Open http://localhost:%d in Chrome" % PORT)
     print("Videos from:", MOVIES)
     try:

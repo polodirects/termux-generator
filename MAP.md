@@ -56,8 +56,6 @@ The two biggest files are `server.py` (about 2,500 lines) and `home.html` (about
 
 **Setup, updates, safety**
 - `update.py`: the updater (download, check signature, back up, apply, health check, roll back by itself).
-- `devupdate.py`: your phone's silent updater. Developer only. **Remove before selling.**
-- `devlink.py`: lets the developer see and drive the phone. **Remove before selling.**
 - `migrate.py`, `migrations/`: bring an older install up to date, once, in numbered steps.
 - `healthcheck.py`: the kit's own check, run after every update on the phone.
 - `config.json`, `config.py`: every name, folder and path lives here and nowhere else.

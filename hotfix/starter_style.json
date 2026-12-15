@@ -1,0 +1,45 @@
+{
+  "cut": {
+    "min_silence": 0.25,
+    "pad_before": 0.08,
+    "pad_after": 0.15
+  },
+  "gags": {
+    "punch": {
+      "scale": 1.14,
+      "seconds": 1.6
+    },
+    "zoom": {
+      "amount": 0.18,
+      "ramp": 0.25,
+      "out": 0.35,
+      "smooth": true
+    }
+  },
+  "effects": {
+    "captions": {
+      "size": 0.058,
+      "y": 0.7,
+      "stroke": 4,
+      "line_height": 1.2,
+      "box_width": 0.86
+    }
+  },
+  "signature": {
+    "purple_tint": {
+      "on": false
+    },
+    "step_shrink": {
+      "on": true
+    },
+    "reaction": {
+      "on": false
+    },
+    "one_word": {
+      "on": true
+    },
+    "hook_slide": {
+      "on": true
+    }
+  }
+}

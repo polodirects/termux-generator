@@ -22,7 +22,7 @@ import config
 
 KIT = os.path.dirname(os.path.abspath(__file__))
 STARTER = os.path.join(KIT, "starter-pack")
-STARTER_NAME = "Starter"
+STARTER_NAME = "Starter template"
 CHOICES = os.path.join(KIT, "review", "data", "style_packs.json")
 ALLOWED = (".json", ".md", ".txt")                   # words and settings only: a pack never carries media or programs
 MOST_BYTES, MOST_FILES = 3_000_000, 100

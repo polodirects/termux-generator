@@ -12,6 +12,7 @@ It checks, in order (it never stops at the first problem; exit code 1 if anythin
 Known old problems live in scripts/check-known.txt (one line each). A known problem does not fail the check, a NEW or CHANGED one does.
 Standard library only."""
 import glob
+import json
 import os
 import re
 import shutil
@@ -142,9 +143,27 @@ def private(kit):
         say("OK", "nothing private ships (no private key)")
 
 
+def feature_switches():
+    """features.json is valid, and every feature the panel page names (feature:"x") has a line in it."""
+    try:
+        with open(os.path.join(REPO, "hotfix", "features.json"), encoding="utf-8") as f:
+            shipped = json.load(f)
+    except (OSError, ValueError) as e:
+        return say("BROKE", "feature switches", "features.json cannot be read: %s" % e)
+    if not isinstance(shipped, dict) or not all(isinstance(v, bool) for v in shipped.values()):
+        return say("BROKE", "feature switches", "features.json must be names with true or false")
+    with open(os.path.join(REPO, "hotfix", "home.html"), encoding="utf-8", errors="replace") as f:
+        named = set(re.findall(r'feature:"([\w-]+)"', f.read()))
+    missing = sorted(named - set(shipped))
+    if missing:
+        return say("BROKE", "feature switches", "the page uses a feature that features.json does not list: " + ", ".join(missing))
+    say("OK", "feature switches (%d listed, %d off)" % (len(shipped), sum(1 for v in shipped.values() if not v)))
+
+
 def main():
     readable()
     page_script()
+    feature_switches()
     with tempfile.TemporaryDirectory() as tmp:
         kit = build_kit(tmp)
         if kit:

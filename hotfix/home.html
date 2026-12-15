@@ -277,9 +277,14 @@ function clock(s){
 }
 function api(path){ return fetch(path, {cache:"no-store"}).then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); }); }
 /* FEATURE SWITCHES (features.py): a feature the app says is off is hidden. Not heard yet = shown. */
-var FEATURES = {};
+var FEATURES = {}, FEATURES_READY = false, FEATURES_WAIT = [];
 function featureOn(name){ return FEATURES[name] !== false; }
-function loadFeatures(again){ api("/api/features").then(function(f){ if(f && typeof f === "object") FEATURES = f; }).catch(function(){ if(again) setTimeout(function(){ loadFeatures(again - 1); }, 1500); }); }
+function featuresDone(){ FEATURES_READY = true; var w = FEATURES_WAIT; FEATURES_WAIT = []; w.forEach(function(f){ f(); }); }
+function whenFeatures(fn){ if(FEATURES_READY) fn(); else FEATURES_WAIT.push(fn); }       /* a screen that depends on a switch waits until the app has said */
+function loadFeatures(again){
+  api("/api/features").then(function(f){ if(f && typeof f === "object") FEATURES = f; featuresDone(); })
+    .catch(function(){ if(again) setTimeout(function(){ loadFeatures(again - 1); }, 1500); else { FEATURES = {timeline: false, voiceover: false}; featuresDone(); } });   /* not heard: what buyers get */
+}
 loadFeatures(3);
 
 /* ---------- words ---------- */
@@ -2405,6 +2410,7 @@ function demoEditor(){
       steps:[s("0:28.8-0:33", P("Hook · Feliz cumple","Gancho · Feliz cumple"), "text"), s("0:27.6-0:30.2", P("Photo · cake","Foto · pastel"), "photo", {guess:true}), s("0:30.5-0:33", P("Laugh GIF?","¿GIF de risa?"), "photo", {ask:true}), s("0:30.5-0:32.2", "Pop", "sound", {guess:true})]}};
 }
 function openEditor(video){
+  if(!FEATURES_READY) return whenFeatures(function(){ openEditor(video); });
   if(shown){ shown = false; $("render").hidden = true; stopCardVideo(); }
   if(job.state === "waiting") job = {state:"idle"};
   ED = {video:video, data:null, sel:null, sig:"", first:true, src:null, t:0, dur:0, peaks:null};
@@ -2631,10 +2637,12 @@ function toolbarHtml(){
   }).join("");
 }
 var TOOLBTN = "width: 44px; height: 44px; border: 0; background: transparent; padding: 0; display: flex; align-items: center; justify-content: center; ";
+function simpleMode(){ return !featureOn("timeline"); }          /* chat-only editor: no timeline, no toolbar (features.json: timeline) */
 function drawEditor(){
+  ED.simple = simpleMode();
   var icon = "flex-shrink: 0; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #F2F3F5; ";
   var row = "display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 12px; border: 1px solid #2B2F33; background: #121416; color: #F2F3F5; padding: 0 14px; font: 700 13px Inter, sans-serif; text-decoration: none; ";
-  $("ed").innerHTML = '<div id="etop" style="position: relative; z-index: 2; height: 48px; flex-shrink: 0; display: flex; align-items: center; gap: 4px; padding: 0 8px; background: #08090A;">'
+  var html = '<div id="etop" style="position: relative; z-index: 2; height: 48px; flex-shrink: 0; display: flex; align-items: center; gap: 4px; padding: 0 8px; background: #08090A;">'
     + '<a href="#" data-e="close" aria-label="' + L().close + '" style="' + icon + '">' + svg(24, ICON.home) + '</a><span style="flex-grow: 1;"></span>'
     + '<button data-e="more" id="emore" aria-label="' + P("More","Más") + '" aria-expanded="false" style="' + icon + 'border: 0; background: transparent; padding: 0;"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="12" cy="19" r="2"></circle></svg></button>'
     + '<button id="export" data-e="export" style="flex-shrink: 0; height: 36px; border-radius: 999px; border: 0; background: #2FB58A; color: #04231A; padding: 0 16px; font: 800 14px Inter, sans-serif; display: flex; align-items: center; gap: 6px;">' + svg(16, '<path d="M12 16V4M6 10l6-6 6 6M5 20h14"></path>', ' style="stroke-width:2.6"') + P("Export","Exportar") + '</button></div>'
@@ -2664,9 +2672,25 @@ function drawEditor(){
     + '<div style="position: absolute; left: calc(50% - 1px); top: 32px; bottom: 0; width: 2px; background: #F2F3F5; z-index: 3; pointer-events: none;"></div>'
     + '<div id="tline" style="flex-grow: 1; min-height: 0; overflow: auto; padding-top: 6px; scrollbar-width: none;"></div>'
     + '<div id="einfo" style="flex-shrink: 0; position: relative; z-index: 4; background: #08090A; padding: 2px 12px 6px; max-height: 45%; overflow-y: auto;"></div></div>'
-    + '<nav id="etools" style="display: flex; flex-shrink: 0; align-items: center; gap: 4px; background: #08090A; border-top: 1px solid #1C1F21; padding: 4px 10px; overflow-x: auto; min-height: 56px;"></nav>'
-    + barHtml()
-    + '<div id="eov" hidden></div>';
+    + '<nav id="etools" style="display: flex; flex-shrink: 0; align-items: center; gap: 4px; background: #08090A; border-top: 1px solid #1C1F21; padding: 4px 10px; overflow-x: auto; min-height: 56px;"></nav>';
+  if(ED.simple){                                  /* the chat fills the screen; the video is its last message; the old editor parts stay hidden so nothing breaks */
+    var a = html.indexOf('<div id="estage"'), b = html.indexOf('<div id="ectl"');
+    var stage = html.slice(a, b).replace("height: 50vh;", "height: 40vh;");
+    html = html.slice(0, a)
+      + '<div id="echatwrap" style="flex-grow: 1; min-height: 0; overflow-y: auto; padding: 12px 10px 8px; display: flex; flex-direction: column; gap: 10px;">'
+      + '<div id="chatlog" role="log" style="display: flex; flex-direction: column; gap: 8px; flex-shrink: 0;"></div>'
+      + '<div id="evideo" style="flex-shrink: 0; align-self: flex-start; width: 100%; display: flex; flex-direction: column; gap: 6px;">'
+      + '<div style="font: 700 12px Inter, sans-serif; color: #8A9490;">' + P("Your video","Tu video") + '</div>' + stage
+      + '<div style="display: flex; align-items: center; gap: 10px;"><button id="eplay2" data-e="play" aria-label="' + P("Play","Ver") + '" style="width: 48px; height: 48px; border-radius: 999px; border: 0; background: #2FB58A; color: #04231A; display: flex; align-items: center; justify-content: center; padding: 0;"></button>'
+      + '<span id="eclock2" style="font: 600 13px Inter, sans-serif; color: #C9CBD1;"></span></div></div></div>'
+      + '<div id="eold" hidden>' + html.slice(b) + '</div>';
+  }
+  $("ed").innerHTML = html + barHtml() + '<div id="eov" hidden></div>';
+  if(ED.simple){
+    var hb = $("ehist"); if(hb) hb.style.display = "none";
+    var inf = $("einfo"), bar0 = $("ebar"); if(inf && bar0) bar0.parentNode.insertBefore(inf, bar0);      /* the AI's questions ("Needs you") stay visible above the bar */
+    playIcon(false);
+  }
   playIcon(false); liveButton(); wireBar(); ED.H = 0; $("ed").style.transform = $("ed").style.height = ""; fitEditor();
   $("tline").addEventListener("scroll", function(){
     if(!ED) return;
@@ -2696,7 +2720,11 @@ function liveRedraw(){
   ED.sig = ""; if(ED.data){ update(); effects(); }
 }
 if(window.PELive) PELive.changed = function(why){ if(!ED) return; toast(liveLine(why)); liveRedraw(); };
-function playIcon(on){ var b = $("eplay"); b = b && (b.querySelector(".tic") || b); if(b) b.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' + (on ? '<path d="M7 4h4v16H7zM13 4h4v16h-4z"></path>' : '<path d="M7 4l13 8-13 8z"></path>') + '</svg>'; }
+function playIcon(on){
+  var svgx = '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' + (on ? '<path d="M7 4h4v16H7zM13 4h4v16h-4z"></path>' : '<path d="M7 4l13 8-13 8z"></path>') + '</svg>';
+  var b = $("eplay"); b = b && (b.querySelector(".tic") || b); if(b) b.innerHTML = svgx;
+  var b2 = $("eplay2"); if(b2) b2.innerHTML = svgx;
+}
 function duration(){
   var v = $("ev"), d = ED.data;
   if(d.edit) return ED.orig ? d.edit.source_length : d.edit.length;
@@ -5147,7 +5175,7 @@ function whySheet(){
     post("/api/learn", {video:mine.video, why:text}).then(function(r){ if(ED !== mine) return; stopTyping(false); mine.why = 0; mine.sig = ""; update(); toast(r.ok ? P("Noted.","Anotado.") : P("That didn't save.","No se guardó.")); }).catch(function(){ toast(P("That didn't save.","No se guardó.")); });
   });
 }
-function chatOpen(){ return !!($("chatlog") && !$("eov").hidden); }
+function chatOpen(){ return !!($("chatlog") && (ED && ED.simple || !$("eov").hidden)); }
 /* the chat, and whatever box the hidden editor is waiting on; a new answer also refreshes the timeline at once */
 function loadChat(then){
   var mine = ED;
@@ -5179,7 +5207,7 @@ function drawChat(){
   var sig = JSON.stringify([list.map(function(i){ return [i.text, !!i.undo, i.check && i.check.chosen]; }), lang]);
   if(sig === ED.chatSig && log.childNodes.length) return;
   ED.chatSig = sig; log.textContent = "";
-  if(!list.length) log.appendChild(el("div", SAY, P("Nothing yet. Type an idea in the bar below.","Nada todavía. Escribe una idea en la barra.")));
+  if(!list.length) log.appendChild(el("div", SAY, ED.simple ? P("Hi! Tell me what video you want. Say or type your idea below, and I will make it.","¡Hola! Dime qué video quieres. Dilo o escríbelo abajo y lo hago.") : P("Nothing yet. Type an idea in the bar below.","Nada todavía. Escribe una idea en la barra.")));
   list.forEach(function(i){
     var me = i.who === "me", b = el("div", SAY + "flex-shrink: 0;" + (me ? " align-self: flex-end; background: #1E5E49; border-radius: 14px 14px 4px 14px;" : " align-self: flex-start;"), i.text); b.className = me ? "cme" : "cai";
     if(me && i.pics){ var strip = el("div", "display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap;"); i.pics.forEach(function(n){ var m_ = el("img", "width: 56px; height: 56px; object-fit: cover; border-radius: 8px;"); m_.alt = P("Picture","Imagen"); m_.onerror = function(){ this.remove(); }; m_.src = "/projpic/" + encodeURIComponent(ED.video) + "/" + n; strip.appendChild(m_); }); b.appendChild(strip); }
@@ -5190,6 +5218,7 @@ function drawChat(){
     if(i.mark){ var m = el("button", "flex-shrink: 0; align-self: flex-start; min-height: 36px; border-radius: 999px; border: 1px solid #2FB58A; background: #12201B; color: #F2F3F5; padding: 0 14px; font: 700 12px Inter, sans-serif;", P("Show on timeline","Ver en la línea")); m.onclick = function(){ $("eov").hidden = true; land(i.mark); }; log.appendChild(m); }
   });
   log.scrollTop = log.scrollHeight;
+  var cw = $("echatwrap"); if(cw) cw.scrollTop = cw.scrollHeight;
 }
 function chatChoose(path, body){
   var mine = ED; if(demo || mine.choosing) return;

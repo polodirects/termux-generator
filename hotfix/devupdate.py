@@ -8,7 +8,7 @@ import urllib.request
 
 KIT = os.path.dirname(os.path.abspath(__file__))
 REPO = os.environ.get("PD_DEV_REPO", "polodirects/termux-generator")
-API = os.environ.get("PD_DEV_API", "https://api.github.com/repos/%s/commits/main")
+API = os.environ.get("PD_DEV_API", "https://api.github.com/repos/%s/commits/dev")      # the developer phone follows the dev branch; main is what buyers get
 RAW = os.environ.get("PD_DEV_RAW", "https://raw.githubusercontent.com/%s/%s/hotfix/%s")
 STATE = os.path.join(KIT, "updates", "dev-sha")
 OK_EXT = (".py", ".html", ".md", ".js", ".sh", ".json", ".png")

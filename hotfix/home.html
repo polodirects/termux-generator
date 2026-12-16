@@ -4080,11 +4080,11 @@ function engineExport(choice, final){
                                function(png){ return "/api/engine/png?video=" + encodeURIComponent(mine.video) + "&name=" + encodeURIComponent(png); });
       var ts0 = performance.now();
       var sound = api("/api/engine/sound?video=" + encodeURIComponent(mine.video)).then(function(x){ R.sound_s = +((performance.now() - ts0) / 1000).toFixed(1); return x; }).catch(function(){ return {ok: false}; });   /* made while the picture is drawn */
-      say(P("Reading the recording…","Leyendo la grabación…"));
+      say(P("Reading the recording… (a recording that is not H.264 is converted once first; this can take a few minutes)","Leyendo la grabación… (si no es H.264 se convierte una vez primero; puede tardar unos minutos)"));
       var index = null, reader = null, v = null;
       try{ index = await api("/api/engine/index?video=" + encodeURIComponent(mine.video)); }catch(x){}
       if(await PEEngine.Reader.supported(index)){
-        reader = new PEEngine.Reader(index, model.source_url); env.rotate = index.rotation || 0;
+        reader = new PEEngine.Reader(index, index.url || model.source_url); env.rotate = index.rotation || 0;
         R.source = index.width + "x" + index.height + " turned " + env.rotate + ", read straight through";
       } else {                                  /* the backup: jump the video to every frame (slower) */
         v = document.createElement("video"); v.muted = true; v.preload = "auto"; v.src = model.source_url;

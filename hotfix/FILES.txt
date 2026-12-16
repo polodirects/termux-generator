@@ -67,3 +67,4 @@ starter_howto.md starter-pack/HOW-TO.md
 healthcheck.py
 features.py
 features.json
+higgs.py

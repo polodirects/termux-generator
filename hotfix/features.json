@@ -1,5 +1,6 @@
 {
   "voiceover": false,
   "timeline": false,
-  "devswitch": false
+  "devswitch": false,
+  "higgsfield": false
 }

@@ -36,6 +36,7 @@ import clipjob  # noqa: E402
 import clipcaps  # noqa: E402
 import customfx  # noqa: E402
 import features  # noqa: E402
+import higgs  # noqa: E402
 import cuefix  # noqa: E402
 import backup  # noqa: E402
 import effects  # noqa: E402
@@ -2678,12 +2679,30 @@ class Handler(BaseHTTPRequestHandler):
         if not self.unlocked():
             return self.locked_out()
 
-        if path in ("/api/setup", "/api/settings", "/api/help", "/api/start-edit", "/api/pick/find", "/api/chat", "/api/say", "/api/request/undo", "/api/request/cancel", "/api/effects/use", "/api/check", "/api/manual", "/api/manual/help", "/api/refs/delete", "/api/projects/delete", "/api/export", "/api/export/prepare", "/api/answer", "/api/story", "/api/learn", "/api/gap", "/api/hand", "/api/namecard", "/api/zoomfx", "/api/textfx", "/api/broll", "/api/attach/drop", "/api/clipvol", "/api/happy", "/api/retry", "/api/task/cancel", "/api/box", "/api/open-video", "/api/video-path", "/api/clientlog", "/api/plan/rule", "/api/packs", "/api/model", "/api/mic-match", "/api/timeline", "/api/voiceover", "/api/devlink", "/api/login/start", "/api/login/code", "/api/onboard/done", "/api/onboard/open", "/api/update/check", "/api/update/apply", "/api/backup", "/api/words/redo") or path.startswith("/api/clean/"):
+        if path in ("/api/higgs", "/api/setup", "/api/settings", "/api/help", "/api/start-edit", "/api/pick/find", "/api/chat", "/api/say", "/api/request/undo", "/api/request/cancel", "/api/effects/use", "/api/check", "/api/manual", "/api/manual/help", "/api/refs/delete", "/api/projects/delete", "/api/export", "/api/export/prepare", "/api/answer", "/api/story", "/api/learn", "/api/gap", "/api/hand", "/api/namecard", "/api/zoomfx", "/api/textfx", "/api/broll", "/api/attach/drop", "/api/clipvol", "/api/happy", "/api/retry", "/api/task/cancel", "/api/box", "/api/open-video", "/api/video-path", "/api/clientlog", "/api/plan/rule", "/api/packs", "/api/model", "/api/mic-match", "/api/timeline", "/api/voiceover", "/api/devlink", "/api/login/start", "/api/login/code", "/api/onboard/done", "/api/onboard/open", "/api/update/check", "/api/update/apply", "/api/backup", "/api/words/redo") or path.startswith("/api/clean/"):
             if not self.from_the_panel() or not isinstance(body, dict):
                 return self.send_json({"error": "not allowed"}, 403)
 
         if os.path.exists(update.JOURNAL) and update.running():      # files are being replaced: nothing is written now
             return self.send_json({"ok": False, "why": "updating", "message": "The app is updating."}, 503)
+
+        if path == "/api/higgs":                             # the optional Higgsfield upgrade (higgs.py); only from the user's tap
+            if features.on("higgsfield") is False:
+                return self.send_json({"ok": False, "why": "off"})
+            what = str(body.get("do") or "status")
+            if what == "connect":
+                return self.send_json(higgs.connect())
+            if what == "cancel":
+                return self.send_json(higgs.cancel())
+            if what == "reset":
+                return self.send_json(higgs.reset())
+            if what == "make":
+                video = str(body.get("video") or "")
+                work = editor.workdir(video) if SAFE_NAME.match(video) else None
+                if not work or not os.path.isdir(work):
+                    return self.send_json({"ok": False, "why": "no video"})
+                return self.send_json(higgs.make(video, body.get("prompt"), os.path.join(work, "pics"), str(body.get("aspect") or "9:16")))
+            return self.send_json(dict(higgs.status(), ok=True))
 
         if path == "/api/backup":                            # only ever from the user's tap
             what = str(body.get("do") or "info")

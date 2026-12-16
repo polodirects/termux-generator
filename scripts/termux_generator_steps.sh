@@ -210,6 +210,11 @@ patch_apps() {
         cp -r "$TERMUX_APP_TYPE-patches/app-files/." termux-apps-main/termux-app/
     fi
 
+    # side-by-side test copy of the app (own port, folder and name); only when the build input "variant" is set
+    if [ -n "$POKEDIT_VARIANT" ]; then
+        python3 -I scripts/variant.py termux-apps-main "$POKEDIT_VARIANT" || exit 1
+    fi
+
 	if [[ "$TERMUX_APP__USER_PATH" != "/data/data" ]]; then
 		replace_termux_user_path termux-apps-main "$TERMUX_APP__USER_PATH"
 

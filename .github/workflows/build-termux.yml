@@ -80,10 +80,15 @@ on:
       plugin:
         description: "Specify plugin."
         required: false
+      variant:
+        description: "Side-by-side test copy of the app: port=8081,media=PocketEditorBuyer,label=Pocket Editor Buyer (leave empty for the normal app)"
+        required: false
 
 jobs:
   build:
     runs-on: ubuntu-24.04
+    env:
+      POKEDIT_VARIANT: ${{ github.event.inputs.variant }}
     steps:
       - name: Clone repository
         uses: actions/checkout@v4

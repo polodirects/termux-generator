@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "0.1.1",
+ "version": "0.1.2",
  "about": {
-  "en": "Chat-only editor, security and cleanup improvements, free Starter template.",
-  "es": "Editor solo de chat, mejoras de seguridad y limpieza, plantilla Starter gratis."
+  "en": "Faster export for recordings saved as .webm or HEVC: the app now makes one quick copy first.",
+  "es": "Exportación más rápida para grabaciones .webm o HEVC: la app hace primero una copia rápida."
  },
- "file": "pocket-editor-kit-0.1.1.tar.gz",
- "sha256": "78f7cf6dc3b141815f664e32c7240bc53d1e571fa3622a22ec820a21d9bd4732",
- "size": 1090760
+ "file": "pocket-editor-kit-0.1.2.tar.gz",
+ "sha256": "63d3d242135f365a805fe85128049cd8d786a59adfb0577f254d90f155d78a49",
+ "size": 1091526
 }

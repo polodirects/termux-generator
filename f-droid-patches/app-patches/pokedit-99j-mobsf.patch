@@ -1,0 +1,142 @@
+diff --git a/termux-app/app/src/main/AndroidManifest.xml b/termux-app/app/src/main/AndroidManifest.xml
+index 5bdb71c..200de79 100644
+--- a/termux-app/app/src/main/AndroidManifest.xml
++++ b/termux-app/app/src/main/AndroidManifest.xml
+@@ -17,7 +17,7 @@
+         android:description="@string/permission_run_command_description"
+         android:icon="@mipmap/ic_launcher"
+         android:label="@string/permission_run_command_label"
+-        android:protectionLevel="dangerous" />
++        android:protectionLevel="signature" />
+ 
+     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+     <uses-permission android:name="android.permission.INTERNET" />
+@@ -54,6 +54,7 @@
+             android:configChanges="orientation|screenSize|smallestScreenSize|density|screenLayout|keyboard|keyboardHidden|navigation"
+             android:label="@string/application_name"
+             android:launchMode="singleTask"
++            android:taskAffinity=""
+             android:resizeableActivity="true"
+             android:theme="@style/Theme.TermuxActivity.DayNight.NoActionBar"
+             tools:targetApi="n">
+@@ -74,6 +75,7 @@
+             android:configChanges="orientation|screenSize|smallestScreenSize|density|screenLayout|keyboard|keyboardHidden|navigation"
+             android:label="@string/application_name"
+             android:launchMode="standard"
++            android:taskAffinity=""
+             android:resizeableActivity="true"
+             android:theme="@style/Theme.TermuxActivity.DayNight.NoActionBar"
+             tools:targetApi="n">
+@@ -110,6 +112,7 @@
+             android:name=".app.activities.SettingsActivity"
+             android:exported="true"
+             android:label="@string/title_activity_termux_settings"
++            android:taskAffinity=""
+             android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar" />
+ 
+         <activity
+@@ -123,7 +126,7 @@
+             android:exported="false"
+             android:noHistory="true"
+             android:resizeableActivity="true"
+-            android:taskAffinity="${TERMUX_PACKAGE_NAME}.filereceiver"
++            android:taskAffinity=""
+             tools:targetApi="n">
+         </activity>
+ 
+@@ -209,7 +212,7 @@
+ 
+         <service
+             android:name=".app.RunCommandService"
+-            android:exported="true"
++            android:exported="false"
+             android:permission="${TERMUX_PACKAGE_NAME}.permission.RUN_COMMAND">
+             <intent-filter>
+                 <action android:name="${TERMUX_PACKAGE_NAME}.RUN_COMMAND" />
+diff --git a/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java b/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
+index d43a543..6117d58 100644
+--- a/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
++++ b/termux-app/app/src/main/java/com/termux/app/activities/PanelActivity.java
+@@ -260,6 +260,7 @@ public final class PanelActivity extends AppCompatActivity {
+             @Override
+             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                 super.onPageStarted(view, url, favicon);
++                mPanelTrusted = isPanelUrl(url);
+                 if (url != null && url.startsWith(PANEL_URL)) armToken();
+             }
+ 
+@@ -290,7 +291,8 @@ public final class PanelActivity extends AppCompatActivity {
+                     return true;
+                 }
+                 // Only this phone's own panel may load in here (never file:, content:, intent: or any other scheme).
+-                if ("http".equals(scheme) && host != null) return false;
++                if ("http".equals(scheme) && uri.getPort() == 8080
++                    && ("localhost".equals(host) || "127.0.0.1".equals(host))) return false;
+                 if ("about".equals(scheme) || "blob".equals(scheme)) return false;
+                 return true;
+             }
+@@ -608,11 +610,20 @@ public final class PanelActivity extends AppCompatActivity {
+ 
+     // ---------------------------------------------------------------- what the panel page can ask for
+ 
++    /** True only while the page in the view is this phone's own panel (the bridge below answers nobody else). */
++    private volatile boolean mPanelTrusted = false;
++
++    private static boolean isPanelUrl(String url) {
++        return url != null && (url.equals(PANEL_URL) || url.startsWith(PANEL_URL + "/")
++            || url.startsWith("http://127.0.0.1:8080/") || url.equals("http://127.0.0.1:8080"));
++    }
++
+     private final class Bridge {
+         /** The voice-over recorder, done by the phone itself (the page's own microphone fails on some phones).
+          *  Returns the file it records to, or "ERR: why". */
+         @JavascriptInterface
+         public String micStart() {
++            if (!mPanelTrusted) return "ERR: untrusted page";
+             synchronized (PanelActivity.this) {
+                 try {
+                     micRelease();
+@@ -647,6 +658,7 @@ public final class PanelActivity extends AppCompatActivity {
+         /** Stops the recorder. Returns the finished file, or "ERR: why". */
+         @JavascriptInterface
+         public String micStop() {
++            if (!mPanelTrusted) return "ERR: untrusted page";
+             synchronized (PanelActivity.this) {
+                 if (mRec == null) return "ERR: not recording";
+                 String f = mRecFile;
+@@ -664,6 +676,7 @@ public final class PanelActivity extends AppCompatActivity {
+         /** Throws the recording away (the panel closed mid-take). */
+         @JavascriptInterface
+         public void micCancel() {
++            if (!mPanelTrusted) return;
+             synchronized (PanelActivity.this) {
+                 String f = mRecFile;
+                 try { if (mRec != null) mRec.stop(); } catch (Throwable ignored) { }
+@@ -675,12 +688,14 @@ public final class PanelActivity extends AppCompatActivity {
+         /** The phone's share sheet for a finished video (YouTube, TikTok, WhatsApp...). */
+         @JavascriptInterface
+         public void share(final String path) {
++            if (!mPanelTrusted) return;
+             runOnUiThread(() -> shareVideo(path));
+         }
+ 
+         /** The share sheet with a plain-text problem report. Nothing leaves the phone until the user picks where. */
+         @JavascriptInterface
+         public void sendReport() {
++            if (!mPanelTrusted) return;
+             new Thread(() -> {
+                 final String report = buildReport();
+                 runOnUiThread(() -> {
+diff --git a/termux-app/gradle.properties b/termux-app/gradle.properties
+index 962a86a..f5cdb28 100644
+--- a/termux-app/gradle.properties
++++ b/termux-app/gradle.properties
+@@ -15,7 +15,7 @@
+ org.gradle.jvmargs=-Xmx8192M
+ android.useAndroidX=true
+ 
+-minSdkVersion=21
++minSdkVersion=26
+ targetSdkVersion=28
+ ndkVersion=29.0.14206865
+ compileSdkVersion=36

@@ -1251,12 +1251,13 @@ def engine_caption_args(work):
 
 
 def engine_source(video, work):
-    """(the recording this video is made from, is it landscape) for the one engine."""
+    """(the recording this video is made from, is the video landscape) for the one engine. A wide recording still makes a vertical
+    video (cropped to the speaker, reframe.py) unless the render was asked to be landscape."""
     old = read_json(os.path.join(work, "render.json"), {})
     steps = old.get("steps") if isinstance(old, dict) else None
     build = next((x for x in steps or [] if isinstance(x, list) and len(x) > 3 and os.path.basename(str(x[0])) == "build.py"), None)
     src = str(build[2]) if build and os.path.isfile(str(build[2])) else editor.source_of(video)
-    land = any("landscape" in [str(a) for a in st] for st in (steps or []) if isinstance(st, list)) if build else bool(src) and wide_video(src)
+    land = any("landscape" in [str(a) for a in st] for st in (steps or []) if isinstance(st, list)) if build else False
     return src, land
 
 
@@ -1442,7 +1443,7 @@ def text_pop(work, video, ref):
     land = any("landscape" in [str(a) for a in st] for st in (old.get("steps") or []) if isinstance(st, list)) if isinstance(old, dict) else False
     if not old:
         src = editor.source_of(video)
-        land = bool(src) and wide_video(src)
+        land = False
     keep = {k: g[k] for k in ("type", "text", "size", "color", "stack", "y") if k in g}
     style = os.path.join(manual.KIT, "style.json")
     stamp = "%s|%s|%s" % (json.dumps(keep, sort_keys=True), land, os.path.getmtime(style) if os.path.isfile(style) else 0)
@@ -1489,7 +1490,7 @@ def full_steps(video, work):
         src = editor.source_of(video)
         if not src:
             return None
-        build = ["build.py", work, src, ""] + (["--size", "landscape"] if wide_video(src) else [])
+        build = ["build.py", work, src, ""] + []
     files = editor.edit.HAND.files(work)
     got = {k: manual.jobs.read(files[k]) for k in ("gags", "fx", "cues", "captions")}
     fx = got["fx"] or {}

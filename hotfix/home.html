@@ -2670,6 +2670,7 @@ var TOOLBTN = "width: 44px; height: 44px; border: 0; background: transparent; pa
 function simpleMode(){ return !featureOn("timeline"); }          /* chat-only editor: no timeline, no toolbar (features.json: timeline) */
 function drawEditor(){
   ED.simple = simpleMode();
+  var dev = featureOn("devswitch") && !ED.simple;          /* dev-only menu items: only on the developer's full editor, never for buyers */
   var icon = "flex-shrink: 0; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #F2F3F5; ";
   var row = "display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 12px; border: 1px solid #2B2F33; background: #121416; color: #F2F3F5; padding: 0 14px; font: 700 13px Inter, sans-serif; text-decoration: none; ";
   var html = '<div id="etop" style="position: relative; z-index: 2; height: 48px; flex-shrink: 0; display: flex; align-items: center; gap: 4px; padding: 0 8px; background: #08090A;">'
@@ -2678,16 +2679,16 @@ function drawEditor(){
     + '<button id="export" data-e="export" style="flex-shrink: 0; height: 36px; border-radius: 999px; border: 0; background: #2FB58A; color: #04231A; padding: 0 16px; font: 800 14px Inter, sans-serif; display: flex; align-items: center; gap: 6px;">' + svg(16, '<path d="M12 16V4M6 10l6-6 6 6M5 20h14"></path>', ' style="stroke-width:2.6"') + P("Export","Exportar") + '</button></div>'
     + '<div id="emenu" hidden style="position: absolute; top: 48px; right: 8px; z-index: 8; min-width: 210px; flex-direction: column; gap: 8px; padding: 10px; border-radius: 16px; background: #17191B; border: 1px solid #2B4A3F; box-shadow: 0 8px 24px rgba(0,0,0,0.6);">'
     + '<div id="eviews" style="display: flex; flex-direction: column; gap: 8px;"></div>'
-    + '<button id="elivebtn" data-e="live" style="' + row + '"></button>'
+    + (dev ? '<button id="elivebtn" data-e="live" style="' + row + '"></button>' : '')
     + (featureOn("devswitch") ? '<button data-e="buyerview" style="' + row + ' border-color: #E0A84A; color: #E0A84A;">' + (ED.simple ? P("Switch to my full editor","Ir a mi editor completo") : P("Switch to buyer view","Ir a la vista de compradores")) + '</button>' : '')
-    + '<button data-e="myfx" style="' + row + '">' + P("My effects","Mis efectos") + '</button>'
+    + (dev ? ('<button data-e="myfx" style="' + row + '">' + P("My effects","Mis efectos") + '</button>'
     + '<button data-e="hooks" style="' + row + '">' + P("Hooks (A/B test)","Ganchos (prueba A/B)") + '</button>'
     + '<button data-e="recent" style="' + row + '">' + P("Recent requests","Pedidos recientes") + '</button>'
     + '<button data-e="enginetest" style="' + row + '">' + P("Engine test (beta)","Prueba de motor (beta)") + '</button>'
     + '<button data-e="engineexport" style="' + row + '">' + P("Engine export (beta)","Exportar con el motor (beta)") + '</button>'
     + '<button data-e="engprev" id="engprev" style="' + row + '">' + epLabel() + '</button>'
-    + '<button data-e="engexp" id="engexp" style="' + row + '">' + eeLabel() + '</button>'
-    + '<div id="eusage" style="padding: 2px 6px; color: #8A9490; font: 500 12px Inter, sans-serif; line-height: 1.4;"></div></div>'
+    + '<button data-e="engexp" id="engexp" style="' + row + '">' + eeLabel() + '</button>') : '')
+    + (dev ? '<div id="eusage" style="padding: 2px 6px; color: #8A9490; font: 500 12px Inter, sans-serif; line-height: 1.4;"></div>' : '') + '</div>'
     + '<div id="estage" style="position: relative; height: 50vh; flex-shrink: 0; display: flex; align-items: center; justify-content: center; overflow: hidden;">'
     + '<div id="pbox" style="height: 100%; aspect-ratio: 9 / 16; border-radius: 6px; background: linear-gradient(170deg, #3A3F3C 0%, #23282A 55%, #151819 100%); position: relative; overflow: hidden;"></div>'
     + '<button id="eorig" data-e="orig" hidden style="position: absolute; left: 8px; top: 8px; z-index: 3; min-height: 40px; border-radius: 999px; border: 1px solid #2FB58A; background: #0F2A22; color: #7AD9B6; padding: 0 14px; font: 700 12px Inter, sans-serif;">' + P("Original · Back to my edit","Original · Volver a mi edición") + '</button></div>'
@@ -2706,21 +2707,28 @@ function drawEditor(){
     + '<nav id="etools" style="display: flex; flex-shrink: 0; align-items: center; gap: 4px; background: #08090A; border-top: 1px solid #1C1F21; padding: 4px 10px; overflow-x: auto; min-height: 56px;"></nav>';
   if(ED.simple){                                  /* the chat fills the screen; the video is its last message; the old editor parts stay hidden so nothing breaks */
     var a = html.indexOf('<div id="estage"'), b = html.indexOf('<div id="ectl"');
-    var stage = html.slice(a, b).replace("height: 50vh;", "height: 40vh;");
+    var stage = html.slice(a, b).replace("height: 50vh;", "height: 40vh;").replace('<div id="estage" style="', '<div id="estage" data-e="play" style="cursor: pointer; ');
     html = html.slice(0, a)
       + '<div id="echatwrap" style="flex-grow: 1; min-height: 0; overflow-y: auto; padding: 12px 10px 8px; display: flex; flex-direction: column; gap: 10px;">'
       + '<div id="chatlog" role="log" style="display: flex; flex-direction: column; gap: 8px; flex-shrink: 0;"></div>'
       + '<div id="evideo" style="flex-shrink: 0; align-self: flex-start; width: 100%; display: flex; flex-direction: column; gap: 6px;">'
       + '<div style="font: 700 12px Inter, sans-serif; color: #8A9490;">' + P("Your video","Tu video") + '</div>' + stage
-      + '<div style="display: flex; align-items: center; gap: 10px;"><button id="eplay2" data-e="play" aria-label="' + P("Play","Ver") + '" style="width: 48px; height: 48px; border-radius: 999px; border: 0; background: #2FB58A; color: #04231A; display: flex; align-items: center; justify-content: center; padding: 0;"></button>'
-      + '<span id="eclock2" style="font: 600 13px Inter, sans-serif; color: #C9CBD1;"></span></div></div></div>'
+      + '<div id="escrub" role="slider" tabindex="0" aria-label="' + P("Video position","Posición del video") + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="position: relative; flex-shrink: 0; height: 34px; margin: 0 10px; touch-action: none; cursor: pointer;">'
+        + '<div style="position: absolute; left: 0; right: 0; top: 14px; height: 6px; border-radius: 999px; background: #26292C;"></div>'
+        + '<div id="escrubfill" style="position: absolute; left: 0; top: 14px; height: 6px; width: 0; border-radius: 999px; background: #2FB58A;"></div>'
+        + '<div id="escrubhead" style="position: absolute; left: 0; top: 7px; width: 20px; height: 20px; margin-left: -10px; border-radius: 999px; background: #F2F3F5; box-shadow: 0 0 0 3px rgba(47,181,138,0.35), 0 2px 8px rgba(0,0,0,0.5); transition: transform 0.15s;"></div></div>'
+      + '<div style="display: flex; align-items: center; gap: 10px;">'
+        + '<button data-e="skip" data-s="-5" aria-label="' + P("Back 5 seconds","Atrás 5 segundos") + '" style="width: 44px; height: 44px; border-radius: 999px; border: 1px solid #2B2F33; background: #121416; color: #F2F3F5; display: flex; align-items: center; justify-content: center; padding: 0; font: 700 11px Inter, sans-serif;">-5s</button>'
+        + '<button id="eplay2" data-e="play" aria-label="' + P("Play","Ver") + '" style="width: 52px; height: 52px; border-radius: 999px; border: 0; background: #2FB58A; color: #04231A; display: flex; align-items: center; justify-content: center; padding: 0;"></button>'
+        + '<button data-e="skip" data-s="5" aria-label="' + P("Forward 5 seconds","Adelante 5 segundos") + '" style="width: 44px; height: 44px; border-radius: 999px; border: 1px solid #2B2F33; background: #121416; color: #F2F3F5; display: flex; align-items: center; justify-content: center; padding: 0; font: 700 11px Inter, sans-serif;">+5s</button>'
+        + '<span id="eclock2" style="font: 600 13px Inter, sans-serif; color: #C9CBD1; margin-left: 4px;"></span></div></div></div>'
       + '<div id="eold" hidden>' + html.slice(b) + '</div>';
   }
   $("ed").innerHTML = html + barHtml() + '<div id="eov" hidden></div>';
   if(ED.simple){
     var hb = $("ehist"); if(hb) hb.style.display = "none";
     var inf = $("einfo"), bar0 = $("ebar"); if(inf && bar0) bar0.parentNode.insertBefore(inf, bar0);      /* the AI's questions ("Needs you") stay visible above the bar */
-    playIcon(false);
+    playIcon(false); wireScrub(); scrubDraw();
   }
   playIcon(false); liveButton(); wireBar(); ED.H = 0; $("ed").style.transform = $("ed").style.height = ""; fitEditor();
   $("tline").addEventListener("scroll", function(){
@@ -2755,6 +2763,52 @@ function playIcon(on){
   var svgx = '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' + (on ? '<path d="M7 4h4v16H7zM13 4h4v16h-4z"></path>' : '<path d="M7 4l13 8-13 8z"></path>') + '</svg>';
   var b = $("eplay"); b = b && (b.querySelector(".tic") || b); if(b) b.innerHTML = svgx;
   var b2 = $("eplay2"); if(b2) b2.innerHTML = svgx;
+}
+/* chat editor: the playhead bar under the video. Drag it or tap the line to jump; the arrow keys move one second. */
+function scrubDraw(){
+  var bar = $("escrub"); if(!ED || !ED.simple || !bar || !ED.data) return;
+  var d = duration(), t = Math.max(0, Math.min(d, ED.t || 0)), pct = d > 0 ? t / d * 100 : 0;
+  $("escrubfill").style.width = pct + "%"; $("escrubhead").style.left = pct + "%";
+  bar.setAttribute("aria-valuenow", Math.round(pct));
+  var c = $("eclock2"); if(c) c.textContent = clock(Math.floor(t)) + " / " + clock(d);
+}
+function scrubTo(t){
+  if(!ED || !ED.data) return;
+  var d = duration(); if(!(d > 0)) return;
+  ED.t = Math.max(0, Math.min(d, t)); seekTo(ED.t); place();
+  try{ brollSync(); }catch(x){} try{ textSync(); }catch(x){}
+}
+function resumePlay(){
+  var v = $("ev"); if(!ED || !v) return;
+  if(edited()) playEdit(); else { var p = v.play(); if(p && p.catch) p.catch(function(){}); }
+}
+function skipBy(sec){ if(!ED || !ED.data) return; var was = playing(); pause(); scrubTo((ED.t || 0) + sec); if(was) resumePlay(); }
+function wireScrub(){
+  var bar = $("escrub"); if(!bar) return;
+  var drag = null;
+  function at(e){ var r = bar.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width))) * duration(); }
+  bar.addEventListener("pointerdown", function(e){
+    if(!ED || !ED.data) return;
+    drag = {was: playing()}; pause();
+    try{ bar.setPointerCapture(e.pointerId); }catch(x){}
+    var h = $("escrubhead"); if(h) h.style.transform = "scale(1.4)";
+    scrubTo(at(e)); e.preventDefault();
+  });
+  bar.addEventListener("pointermove", function(e){ if(drag) scrubTo(at(e)); });
+  function end(){
+    if(!drag) return; var was = drag.was; drag = null;
+    var h = $("escrubhead"); if(h) h.style.transform = "";
+    if(was) resumePlay();
+  }
+  bar.addEventListener("pointerup", end); bar.addEventListener("pointercancel", end);
+  bar.addEventListener("keydown", function(e){
+    var k = e.key, d = ED && ED.data ? duration() : 0; if(!d) return;
+    if(k === "ArrowLeft" || k === "ArrowDown") skipBy(-1);
+    else if(k === "ArrowRight" || k === "ArrowUp") skipBy(1);
+    else if(k === "Home") scrubTo(0); else if(k === "End") scrubTo(d);
+    else return;
+    e.preventDefault();
+  });
 }
 function duration(){
   var v = $("ev"), d = ED.data;
@@ -3247,6 +3301,7 @@ function place(){ var s = $("tline"); ED.auto = Math.round(ED.t * PPS); s.scroll
 function clockLine(){
   $("t0").textContent = ED.t >= 2 ? clock(Math.floor(ED.t) - 2) : ""; $("t1").textContent = clock(Math.floor(ED.t)) + " / " + clock(duration());
   $("t2").textContent = ED.t + 2 <= duration() ? clock(Math.floor(ED.t) + 2) : "";
+  try{ scrubDraw(); }catch(x){}
 }
 /* ---- the item picked on the timeline, by an id that stays the same when the list around it changes ---- */
 function sameItem(a, b){
@@ -4627,6 +4682,7 @@ function drawViews(){
   function pill(act, label, on){ var p = el("button", "width: 100%; min-height: 44px; border-radius: 12px; padding: 4px 8px; font: 700 12px/1.25 Inter, sans-serif; border: 1px solid " + (on ? "#2FB58A" : "#2E3438") + "; background: " + (on ? "#0F2A22" : "transparent") + "; color: " + (on ? "#7AD9B6" : "#F2F3F5") + ";", label); p.setAttribute("data-e", act); p.setAttribute("aria-pressed", !!on); side.appendChild(p); }
   if(E) pill("orig", P("Show original","Ver original"), ED.orig);
   if(E && ED.data.draft) pill("finished", P("Finished video","Video hecho"));
+  var mb = $("emore"); if(mb) mb.style.display = $("emenu").querySelector("button") ? "flex" : "none";      /* nothing in the menu: no dots */
 }
 function drawThis(all){
   var box = $("ethis"), rules = all.filter(function(b){ return !b.hidden && b.whole && b.kind !== "gap"; });
@@ -5429,6 +5485,7 @@ $("ed").onclick = function(e){
     PELive.set(!PELive.ok()); var on = PELive.ok(); liveRedraw();
     toast(on ? P("Live effects on","Efectos en vivo activados") : PELive.bad() ? liveLine(PELive.bad()) : P("Simple preview","Vista simple"));
   }
+  else if(what === "skip"){ skipBy(parseFloat(t.getAttribute("data-s")) || 0); }
   else if(what === "play"){ var v = $("ev"); if(!v) return toast(demo ? L().demo : ED.data && ED.data.preview && !ED.data.preview.failed ? P("Getting the preview ready…","Preparando la vista previa…") : P("No video to play yet.","Todavía no hay video.")); if(edited()){ if(ED.run) pause(); else playEdit(); } else if(v.paused){ var p = v.play(); if(p) p.catch(function(){}); } else v.pause(); }
   else if(what === "cap"){ var ref_ = t.getAttribute("data-ref"), c_ = ED.data.edit.captions.filter(function(c){ return c.ref === ref_; })[0]; pause(); ED.sel = ED.piece = ED.ref = null; ED.moving = false; ED.mark = null; ED.cap = ED.cap === ref_ ? null : ref_; if(ED.cap && c_ && !(ED.t >= c_.start && ED.t < c_.end)){ ED.t = c_.start; seekTo(c_.start); } update(); place(); effects(); }
   else if(what === "block"){ if(Date.now() - (ED.voDragged || 0) < 500) return; ED.piece = ED.cap = null; ED.sel = t.getAttribute("data-id"); pick(null); ED.ref = refOf(selected()); ED.moving = false; var s = selected(); pause(); ED.t = s.start; seekTo(s.start); update(); place(); if(s.needs || s.kind === "removed" || s.kind === "restored") answerCard(s); }

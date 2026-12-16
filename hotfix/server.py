@@ -1330,6 +1330,45 @@ def engine_index(work, src):
         return got
 
 
+ENGINE_FAST_LOCK = threading.Lock()
+
+
+def engine_fast_path(work, src):
+    """Where the quick-to-read copy of this recording lives (it may not exist)."""
+    st = os.stat(src)
+    key = __import__("hashlib").sha1(("%s|%d|%d" % (src, st.st_size, int(st.st_mtime))).encode()).hexdigest()[:16]
+    return os.path.join(work, "pops", "fast_%s.mp4" % key)
+
+
+def engine_fast_copy(work, src):
+    """The export reads a recording fast only when it is H.264 in an .mp4/.mov. A .webm (VP9) or HEVC recording made it
+    jump to every frame (17 minutes for 46 s on the phone, 2026-12-16). So make one H.264 copy once (no sound, picture only,
+    same frame times) and read that. Returns the copy's path, or None when the recording is already fine or the copy failed."""
+    out = engine_fast_path(work, src)
+    with ENGINE_FAST_LOCK:
+        if os.path.isfile(out) and os.path.getsize(out) > 1000:
+            return out
+        try:
+            info = json.loads(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name",
+                                             "-of", "json", src], capture_output=True, text=True, timeout=60).stdout or "{}")
+            codec = ((info.get("streams") or [{}])[0]).get("codec_name")
+            if codec == "h264" and mov_avcc(src):
+                return None
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            tmp = out + ".part.mp4"
+            r = subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", src, "-map", "0:v:0", "-an", "-c:v", "libx264", "-preset", "ultrafast",
+                                "-crf", "20", "-pix_fmt", "yuv420p", "-fps_mode", "passthrough", "-movflags", "+faststart", tmp],
+                               capture_output=True, text=True, timeout=1500)
+            if r.returncode != 0 or not os.path.isfile(tmp) or os.path.getsize(tmp) < 1000:
+                try: os.remove(tmp)
+                except OSError: pass
+                return None
+            os.replace(tmp, out)
+            return out
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return None
+
+
 def engine_model(video, work):
     """The one engine's model for this video: its effects (engine_model.py), the recording to draw from, and its frame."""
     src, land = engine_source(video, work)
@@ -2175,6 +2214,10 @@ class Handler(BaseHTTPRequestHandler):
             src = engine_source(video, work)[0] if work and os.path.isdir(work) else None
             if not src or not os.path.isfile(src):
                 return self.send_json({"error": "not found"}, 404)
+            if (q.get("fast") or [""])[0]:                  # the H.264 copy the export reads (see engine_fast_copy)
+                fp = engine_fast_path(work, src)
+                if os.path.isfile(fp):
+                    return self.send_file(fp)
             return self.send_file(src)
 
         if path == "/api/engine/index":                     # where each frame sits in the recording, for the phone's decoder
@@ -2184,7 +2227,11 @@ class Handler(BaseHTTPRequestHandler):
             if not src or not os.path.isfile(src):
                 return self.send_json({"ok": False}, 404)
             try:
-                return self.send_json(engine_index(work, src))
+                fast = engine_fast_copy(work, src)
+                got = engine_index(work, fast or src)
+                if fast and isinstance(got, dict):
+                    got = dict(got, url="/api/engine/source?video=%s&fast=1" % urllib.parse.quote(video))
+                return self.send_json(got)
             except (OSError, ValueError, subprocess.SubprocessError) as e:
                 return self.send_json({"ok": False, "why": str(e)})
 

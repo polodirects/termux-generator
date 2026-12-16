@@ -2601,7 +2601,7 @@ function fitEditor(){
   if(!typingIn() || !ED.H){ $("ed").style.height = ""; ED.H = $("ed").offsetHeight || window.innerHeight; }       /* not measured while typing */
   var h = Math.round(Math.max(190, Math.min(ED.H * 0.5, ED.H - 370)));
   $("estage").style.height = h + "px";
-  var v = $("ev"), ratio = v && v.videoWidth ? v.videoWidth / v.videoHeight : 9 / 16, w = Math.min($("estage").clientWidth, h * ratio), box = $("pbox");
+  var v = $("ev"), ratio = EP.vert && EP.env && EP.video === ED.video && !EP.off && epWanted() ? EP.env.W / EP.env.H : v && v.videoWidth ? v.videoWidth / v.videoHeight : 9 / 16, w = Math.min($("estage").clientWidth, h * ratio), box = $("pbox");
   box.style.aspectRatio = "auto"; box.style.width = Math.round(w) + "px"; box.style.height = Math.round(w / ratio) + "px";
   if(ED.data && $("efx")) effects();                    /* the live picture follows the new size */
 }
@@ -3188,7 +3188,7 @@ function epLoad(){
         if(my !== EP.n || !ED || ED.video !== video) return;
         env.onLoaded = function(){ if(ED && ED.video === video && !playing()) effects(); };   /* a name pop or board frame came in */
         if(ED) ED.tLive = null;                                 /* a moved name card or text: the new model has it in its place */
-        EP.env = env; EP.video = video; EP.why = ""; EP.loadMs = Math.round(performance.now() - t0); epMark(video); effects();
+        EP.vert = !!(model.finish && model.finish.crop); EP.env = env; EP.video = video; EP.why = ""; EP.loadMs = Math.round(performance.now() - t0); epMark(video); if(EP.vert) fitEditor(); effects();
         if(!EP.loadSaid){ EP.loadSaid = true; epReport(); }
       });
     });

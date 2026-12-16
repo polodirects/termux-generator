@@ -697,6 +697,12 @@ def main():
         except Exception as e:
             print("engine keep:", type(e).__name__, e)
     finish["keep"] = cut
+    if cut and opt("--src") and gags.H > gags.W and os.path.isfile(opt("--src")):   # a vertical video from a wide recording: where to crop
+        try:
+            import reframe
+            finish["crop"] = reframe.crop_for(work, opt("--src"), cut)
+        except Exception as e:
+            print("engine crop:", type(e).__name__, e)
     return json.dumps({"w": gags.W, "h": gags.H, "fps": gags.FPS, "captions": captions or [], "items": items, "finish": finish,
                        "other": sorted(other)})
 

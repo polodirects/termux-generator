@@ -115,6 +115,13 @@
     if(!src || !sw || !sh) return;
     var r = ((env.rotate || 0) % 360 + 360) % 360, side = r === 90 || r === 270;
     var dw = side ? sh : sw, dh = side ? sw : sh, s = Math.min(env.W / dw, env.H / dh), w = sw * s, h = sh * s;
+    var K = !r && (env.finish || {}).crop;
+    if(K && K.shots && K.shots.length){                       /* vertical video from a wide recording: the part around the speaker fills the frame */
+      var bx = K.box[0] * sw, by = K.box[1] * sh, bw = K.box[2] * sw, bh = K.box[3] * sh, k = Math.max(env.W / bw, env.H / bh), cw = env.W / k, ch = env.H / k, rt = env._rt, cx = K._last == null ? 0.5 : K._last;
+      if(rt != null){ for(var i = 0; i < K.shots.length; i++){ if(K.shots[i][0] <= rt + 1e-3 && rt < K.shots[i][1]){ cx = K.shots[i][2]; break; } } K._last = cx; }
+      var wx = Math.min(bx + bw - cw, Math.max(bx, cx * sw - cw / 2)), wy = by + (bh - ch) / 2;
+      ctx.drawImage(src, wx, wy, cw, ch, 0, 0, env.W, env.H); return;
+    }
     if(!r){ ctx.drawImage(src, (env.W - w) / 2, (env.H - h) / 2, w, h); return; }
     ctx.save(); ctx.translate(env.W / 2, env.H / 2); ctx.rotate(-r * Math.PI / 180); ctx.drawImage(src, -w / 2, -h / 2, w, h); ctx.restore();
   }
@@ -574,6 +581,7 @@
       ctx.fillStyle = "#000"; ctx.fillRect(0, 0, env.W, env.H);
       if(iw && ih){ var s = Math.max(env.W / iw, env.H / ih), cw = env.W / s, ch = env.H / s; ctx.drawImage(m, (iw - cw) / 2, (ih - ch) / 2, cw, ch, 0, 0, env.W, env.H); }
     } else {
+      if((env.finish || {}).crop) env._rt = recAt(env, t);
       base(ctx, env, src, sw, sh);
       captions(ctx, env, X.c);
       (env.items || []).forEach(function(it){ var e = EFFECTS[it.fx]; if(e && !(env.hideRef && it.ref === env.hideRef)) e.draw(ctx, it, X.c, env); });   /* hideRef: being moved by a finger (the page draws it) */

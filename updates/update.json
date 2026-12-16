@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "0.1.2",
+ "version": "0.1.3",
  "about": {
-  "en": "Faster export for recordings saved as .webm or HEVC: the app now makes one quick copy first.",
-  "es": "Exportación más rápida para grabaciones .webm o HEVC: la app hace primero una copia rápida."
+  "en": "A play bar with a draggable playhead in the chat editor, and a simpler menu.",
+  "es": "Una barra de reproducción con cabezal que se arrastra en el editor de chat, y un menú más simple."
  },
- "file": "pocket-editor-kit-0.1.2.tar.gz",
- "sha256": "63d3d242135f365a805fe85128049cd8d786a59adfb0577f254d90f155d78a49",
- "size": 1091526
+ "file": "pocket-editor-kit-0.1.3.tar.gz",
+ "sha256": "95d151738f55e3b8b44c0b33711f3f40df3556257f475be172e0de2b69bc0f13",
+ "size": 1093043
 }

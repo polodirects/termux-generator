@@ -72,6 +72,7 @@ button:active:not(:disabled),a[data-p]:active,a[data-do]:active{transform:scale(
 .updbar i{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#1E7A5E,#2FB58A);transition:width .9s ease}
 .updbar.wait i{width:35%;animation:updslide 1.4s ease-in-out infinite}
 @keyframes updslide{0%{transform:translateX(-100%)}100%{transform:translateX(290%)}}
+@keyframes hgin{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
 </style>
 <script src="/live.js"></script>
 <script src="/engine.js"></script>
@@ -2681,6 +2682,7 @@ function drawEditor(){
     + '<div id="eviews" style="display: flex; flex-direction: column; gap: 8px;"></div>'
     + (dev ? '<button id="elivebtn" data-e="live" style="' + row + '"></button>' : '')
     + (featureOn("devswitch") ? '<button data-e="buyerview" style="' + row + ' border-color: #E0A84A; color: #E0A84A;">' + (ED.simple ? P("Switch to my full editor","Ir a mi editor completo") : P("Switch to buyer view","Ir a la vista de compradores")) + '</button>' : '')
+    + (featureOn("higgsfield") ? '<button data-e="higgs" style="' + row + ' border-color: #7C5CFF; color: #B9A8FF;">' + P("AI pictures (Higgsfield)","Imágenes con IA (Higgsfield)") + '</button>' : '')
     + (dev ? ('<button data-e="myfx" style="' + row + '">' + P("My effects","Mis efectos") + '</button>'
     + '<button data-e="hooks" style="' + row + '">' + P("Hooks (A/B test)","Ganchos (prueba A/B)") + '</button>'
     + '<button data-e="recent" style="' + row + '">' + P("Recent requests","Pedidos recientes") + '</button>'
@@ -5359,6 +5361,106 @@ function exportLevel(dev){
   for(var i = 0; i < EXPORT_SET.levels.length; i++){ var l = EXPORT_SET.levels[i]; if(ram && (ram < l.ramBelow || cores < l.coresBelow)) return l; }
   return EXPORT_SET.levels[ram ? EXPORT_SET.levels.length - 1 : 1];
 }
+
+/* Higgsfield, the optional upgrade (higgs.py): connect once, then make AI pictures for the video. */
+var HG = {timer: null, aspect: "9:16", prompt: ""};
+function higgsSheet(){
+  if(demo) return toast(L().demo);
+  pause();
+  var old = $("hgbar"); if(old){ higgsClose(); return; }
+  var bar = document.createElement("div"); bar.id = "hgbar";
+  bar.style.cssText = "position: fixed; left: 0; right: 0; bottom: 0; z-index: 57; background: #121416; border-top: 1px solid #3B3270; border-radius: 18px 18px 0 0; padding: 10px 16px calc(16px + env(safe-area-inset-bottom)); max-height: 86vh; overflow-y: auto; transform: translateY(40px); opacity: 0; transition: transform .28s ease, opacity .28s ease; color: #F2F3F5; font: 500 14px/1.45 Inter, sans-serif;";
+  bar.innerHTML = '<div style="width: 40px; height: 4px; border-radius: 4px; background: #3A3F43; margin: 0 auto 10px;"></div>'
+    + '<div style="display: flex; align-items: center; gap: 10px;"><div style="flex: 1; font: 700 16px Inter, sans-serif;">' + P("AI pictures","Imágenes con IA") + ' <span style="color: #B9A8FF; font-weight: 600; font-size: 12px;">Higgsfield</span></div>'
+    + '<button id="hgx" aria-label="' + L().close + '" style="width: 40px; height: 40px; border: 0; border-radius: 999px; background: #26292C; color: #F2F3F5;">' + svg(18, '<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>') + '</button></div>'
+    + '<div id="hgbody" style="margin-top: 10px;"></div>';
+  document.body.appendChild(bar);
+  requestAnimationFrame(function(){ bar.style.transform = "none"; bar.style.opacity = "1"; });
+  $("hgx").addEventListener("click", higgsClose);
+  bar.addEventListener("click", higgsClick);
+  higgsPoll();
+}
+function higgsClose(){
+  clearInterval(HG.timer); HG.timer = null;
+  var b = $("hgbar"); if(!b) return;
+  b.style.transform = "translateY(40px)"; b.style.opacity = "0"; setTimeout(function(){ if(b.parentNode) b.remove(); }, 260);
+}
+function higgsPoll(){
+  clearInterval(HG.timer);
+  function once(){
+    if(!$("hgbar")){ clearInterval(HG.timer); return; }
+    post("/api/higgs", {do: "status"}).then(function(r){ if($("hgbar")) higgsDraw(r || {}); }).catch(function(){ if($("hgbar")) higgsDraw({error: true}); });
+  }
+  once(); HG.timer = setInterval(once, 1500);
+}
+function higgsBar(pct, text){
+  pct = Math.max(2, Math.min(100, pct || 2));
+  return '<div style="font: 600 13px Inter, sans-serif; color: #D8D2FF;">' + (text || "") + '</div>'
+    + '<div style="margin-top: 10px; height: 10px; border-radius: 10px; background: #23272A; overflow: hidden;"><div style="height: 100%; width: ' + pct + '%; border-radius: 10px; background: linear-gradient(90deg, #7C5CFF, #2FB58A); transition: width .6s ease;"></div></div>'
+    + '<div style="margin-top: 6px; text-align: right; font: 700 12px Inter, sans-serif; color: #B9A8FF;">' + Math.round(pct) + '%</div>';
+}
+function higgsBtn(id, label, main){
+  return '<button data-hg="' + id + '" style="width: 100%; min-height: 50px; margin-top: 12px; border-radius: 14px; border: ' + (main ? '0' : '1px solid #2E3438') + '; background: ' + (main ? '#7C5CFF' : '#1A1D1F') + '; color: ' + (main ? '#FFFFFF' : '#F2F3F5') + '; font: 800 15px Inter, sans-serif;">' + label + '</button>';
+}
+function higgsDraw(r){
+  var body = $("hgbody"); if(!body) return;
+  var bz = r.busy || {step: "idle"}, step = bz.step, html = "";
+  var sig = JSON.stringify([step, r.installed, r.signed_in, r.credits, bz.percent === undefined ? 0 : Math.round(bz.percent / 5), bz.file, bz.why, bz.url, r.error]);
+  if(body.getAttribute("data-sig") === sig) return;
+  var barOnly = body.getAttribute("data-step") === step && (step === "installing" || step === "working");
+  body.setAttribute("data-sig", sig); body.setAttribute("data-step", step);
+  if(r.error){ html = '<div style="color: #E0A84A;">' + P("I can't reach the app right now. Close this and open it again.","No puedo hablar con la app ahora. Ciérralo y ábrelo otra vez.") + '</div>'; }
+  else if(step === "installing"){ html = '<div style="color: #A9AFB5; margin-bottom: 10px;">' + P("Setting things up. This happens once. Keep the app open.","Preparando todo. Pasa una sola vez. Deja la app abierta.") + '</div>' + higgsBar(bz.percent, bz.text) + higgsBtn("cancel", P("Stop","Detener"), false); }
+  else if(step === "signin"){ html = '<div style="font: 700 15px Inter, sans-serif;">' + P("One more step","Un paso más") + '</div><div style="color: #A9AFB5; margin-top: 6px;">' + P("Tap the button, sign in on Higgsfield's own page, then come back here. I never see your password.","Toca el botón, entra en la página de Higgsfield y vuelve aquí. Yo nunca veo tu contraseña.") + '</div>'
+    + higgsBtn("signin", P("Open Higgsfield sign-in","Abrir inicio de sesión de Higgsfield"), true) + '<div style="margin-top: 12px;">' + higgsBar(bz.percent || 92, P("Waiting for you","Esperando por ti")) + '</div>' + higgsBtn("cancel", P("Cancel","Cancelar"), false); }
+  else if(step === "working"){ html = higgsBar(bz.percent, bz.text) + higgsBtn("cancel", P("Stop","Detener"), false); }
+  else if(step === "done" && bz.file){
+    var url = "/api/broll/file?video=" + encodeURIComponent(ED.video) + "&path=" + encodeURIComponent(bz.file);
+    html = '<div style="font: 700 15px Inter, sans-serif;">' + P("Your picture is ready","Tu imagen está lista") + '</div>'
+      + '<img src="' + url + '" alt="" style="display: block; width: 100%; max-height: 44vh; object-fit: contain; margin-top: 10px; border-radius: 14px; background: #0B0C0D; animation: hgin .35s ease;">'
+      + higgsBtn("use", P("Add it to my video","Ponerla en mi video"), true) + higgsBtn("again", P("Make another","Hacer otra"), false);
+  }
+  else if(step === "error"){ html = '<div style="padding: 10px 12px; border-radius: 12px; background: #2A1A1A; border: 1px solid #6B2B2B; color: #F2B8B8;">' + (bz.text || P("Something went wrong.","Algo salió mal.")) + '</div>' + higgsBtn("again", P("Try again","Intentar otra vez"), true); }
+  else if(!r.installed || !r.signed_in){
+    html = '<div style="color: #D8D2FF; font: 700 15px Inter, sans-serif;">' + P("Make AI pictures for your video","Haz imágenes con IA para tu video") + '</div>'
+      + '<div style="color: #A9AFB5; margin-top: 6px;">' + P("This is optional. You need your own Higgsfield account and plan; the pictures use its credits. The first setup downloads about 70 MB.","Esto es opcional. Necesitas tu propia cuenta y plan de Higgsfield; las imágenes usan sus créditos. La primera preparación descarga unos 70 MB.") + '</div>'
+      + higgsBtn("connect", P("Connect Higgsfield","Conectar Higgsfield"), true);
+  } else {
+    if(barOnly) return;
+    var chips = [["9:16", P("Tall","Vertical")], ["1:1", P("Square","Cuadrada")], ["16:9", P("Wide","Ancha")]].map(function(c){
+      var on = HG.aspect === c[0]; return '<button data-hg="asp" data-v="' + c[0] + '" style="flex: 1; min-height: 40px; border-radius: 12px; border: 1px solid ' + (on ? '#7C5CFF' : '#2E3438') + '; background: ' + (on ? '#2A2350' : '#1A1D1F') + '; color: #F2F3F5; font: 700 13px Inter, sans-serif;">' + c[1] + '</button>'; }).join("");
+    html = '<div style="color: #7AD9B6; font: 600 12px Inter, sans-serif;">' + P("Connected","Conectado") + ' · ' + (r.plan || "") + ' · ' + (r.credits === null || r.credits === undefined ? "" : r.credits + " " + P("credits left","créditos")) + '</div>'
+      + '<textarea id="hgp" rows="3" placeholder="' + P("Describe the picture, like: a red phone blown apart into floating pieces","Describe la imagen, por ejemplo: un teléfono rojo desarmado con piezas flotando") + '" style="width: 100%; margin-top: 10px; padding: 12px; border-radius: 14px; border: 1px solid #2E3438; background: #0F1112; color: #F2F3F5; font: 500 14px Inter, sans-serif; resize: none; box-sizing: border-box;">' + (HG.prompt || "").replace(/</g, "&lt;") + '</textarea>'
+      + '<div style="display: flex; gap: 8px; margin-top: 10px;">' + chips + '</div>'
+      + higgsBtn("make", P("Make picture","Hacer imagen"), true)
+      + '<div style="margin-top: 8px; color: #7E838A; font: 500 12px Inter, sans-serif;">' + P("About 2 credits each. You are never charged more than your plan's credits.","Unos 2 créditos cada una. Nunca se cobra más que los créditos de tu plan.") + '</div>';
+  }
+  body.innerHTML = html;
+  if(step === "installing" || step === "working" || step === "signin"){ body.style.animation = "none"; }
+}
+function higgsClick(ev){
+  var t = ev.target.closest("[data-hg]"); if(!t) return;
+  var what = t.getAttribute("data-hg"), keep = $("hgbody");
+  function go(body, then){ post("/api/higgs", body).then(function(r){ if(then) then(r); higgsPoll(); }).catch(function(){ toast(P("That didn't go through. Try again.","No se pudo. Intenta otra vez.")); }); }
+  var ta = $("hgp"); if(ta) HG.prompt = ta.value;
+  if(what === "connect"){ go({do: "connect"}); }
+  else if(what === "signin"){ var u = null; post("/api/higgs", {do: "status"}).then(function(r){ u = r && r.busy && r.busy.url; if(u) window.open(u, "_blank"); }); }
+  else if(what === "cancel"){ go({do: "cancel"}); }
+  else if(what === "again"){ go({do: "reset"}); }
+  else if(what === "asp"){ HG.aspect = t.getAttribute("data-v"); keep.removeAttribute("data-sig"); higgsPoll(); }
+  else if(what === "make"){
+    var words = (HG.prompt || "").trim();
+    if(words.length < 4) return toast(P("Write a few words about the picture first.","Escribe unas palabras sobre la imagen primero."));
+    go({do: "make", video: ED.video, prompt: words, aspect: HG.aspect}, function(r){ if(r && r.ok === false) toast(r.why === "busy" ? P("One picture at a time.","Una imagen a la vez.") : P("I couldn't start it.","No pude empezarla.")); });
+  }
+  else if(what === "use"){
+    post("/api/higgs", {do: "status"}).then(function(r){
+      var f = r && r.busy && r.busy.file; if(!f) return;
+      post("/api/chat", {video: ED.video, text: "Put this picture on the video as a pop-up where it fits what is being said (it is saved at " + f + "). Use a media picture effect and keep it about 2 to 3 seconds. Do not make a new picture.", lang: lang})
+        .then(function(){ toast(P("Sent to your editor.","Enviado a tu editor.")); post("/api/higgs", {do: "reset"}); higgsClose(); loadEditor(); });
+    });
+  }
+}
 function exportSheet(){
   var mine = ED;
   if(demo) return toast(L().demo);
@@ -5473,6 +5575,7 @@ $("ed").onclick = function(e){
   else if(what === "recent"){ menu(false); recentSheet(); }
   else if(what === "enginetest"){ menu(false); engineTest(); }
   else if(what === "engineexport"){ menu(false); engineExport(); }
+  else if(what === "higgs"){ menu(false); higgsSheet(); }
   else if(what === "engexp"){
     var on2 = !engineWanted(); try{ localStorage.setItem("pd-engine-export", on2 ? "on" : "off"); }catch(x){}
     var lb2 = $("engexp"); if(lb2) lb2.textContent = eeLabel(); menu(false);

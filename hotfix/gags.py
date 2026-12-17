@@ -93,7 +93,7 @@ def reaction(g):
 
 
 def load(spec):
-    gags = sorted(json.load(open(spec, encoding="utf-8")), key=lambda g: g["at"])
+    gags = sorted([g for g in json.load(open(spec, encoding="utf-8")) if g.get("type") != "cards"], key=lambda g: g["at"])   # picture cards: engine only
     for g in gags:
         g.setdefault("type", "text" if "text" in g and "file" not in g else "media")
         if g["type"] == "media" and not g.get("full"):

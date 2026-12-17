@@ -410,6 +410,43 @@ def place(work, ident, t_final, secs=3.0, src=0.0, box=None):
     return dict(now, removed=False, was=[now["start"], now["end"]])
 
 
+def cards(work, ids, t_final, secs=4.0):
+    """Pictures from this video's clips as floating cards around the speaker, popping in one after another (engine.js cards)."""
+    import item
+    files = []
+    for ident in ids:
+        f = next((x for x in read(work)["files"] if x["id"] == ident), None)
+        if not f or not os.path.isfile(f["path"]):
+            raise No("there is no clip %s (broll.py list shows them)" % ident)
+        if f["kind"] != "photo":
+            raise No("cards need pictures, and %s is a video" % ident)
+        files.append(f["path"])
+    if not 2 <= len(files) <= 6:
+        raise No("cards need 2 to 6 pictures")
+    before = item.look(work)
+    if not before:
+        raise No("no video yet")
+    t_final = max(0.0, min(float(t_final), before["length"] - 1.0))
+    secs = min(max(float(secs), 2.0), 8.0, max(1.0, before["length"] - t_final))
+    at = item.base_time(work, t_final)
+    path = item.HAND.files(work)["gags"]
+    made = []
+
+    def put():
+        data = item.HAND.read(path) or []
+        if not isinstance(data, list):
+            raise item.No("this video's effects file is not a list")
+        data.append({"type": "cards", "files": files, "at": at, "dur": round(secs, 3)})
+        made.append(len(data) - 1)
+        item.save(path, data)
+
+    item.HAND.record(work, put)
+    now = item.find(item.look(work) or {}, "gags:%d:%.3f" % (made[0], at))
+    if not now:
+        raise No("it could not be shown")
+    return dict(now, removed=False, was=[now["start"], now["end"]])
+
+
 def main(argv):
     reply = None
     if "--reply" in argv:
@@ -419,7 +456,7 @@ def main(argv):
         for f in folders(True)[:40]:
             print("%s  (%d videos, %d photos)" % (f["name"], f["videos"], f["photos"]))
         return 0
-    if len(argv) < 2 or argv[0] not in ("list", "folder", "place"):
+    if len(argv) < 2 or argv[0] not in ("list", "folder", "place", "cards"):
         print(__doc__)
         return 2
     import server
@@ -444,6 +481,28 @@ def main(argv):
                 raise No("say which folder")
             n, name = add_folder(work, argv[2])
             print("DONE: %d new clips from %s. Now: broll.py list" % (n, name))
+            return 0
+        if argv[0] == "cards":
+            if len(argv) < 5:
+                raise No("cards needs the time and 2 to 6 picture ids")
+            rest = argv[3:]
+            secs = 4.0
+            if "--seconds" in rest:
+                i = rest.index("--seconds")
+                secs, rest = float(rest[i + 1]), rest[:i] + rest[i + 2:]
+            if server.livejob.live_job():
+                raise No("the video is being made right now")
+            mark = cards(work, rest[1:], float(rest[0]), secs)
+            import item
+            item.HAND.tag(work, "laid picture cards over the video at %d:%02d" % (mark["start"] // 60, mark["start"] % 60))
+            server.plan_hand_cuts(video, work)
+            import askchat
+            askchat.set_mark(video, mark)
+            print("Done: %d picture cards float over the video at %d:%02d." % (len(rest) - 1, mark["start"] // 60, mark["start"] % 60))
+            if reply:
+                import talk
+                if not talk.main(["reply", video, reply]):
+                    print("Your answer is in the app. END YOUR TURN now: no other command, no summary.")
             return 0
         if len(argv) < 4:
             raise No("place needs the clip id and the time")

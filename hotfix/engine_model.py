@@ -21,7 +21,7 @@ import gags  # noqa: E402
 SUPPORTED = {"sharpzoom": "zoom", "redzoom": "zoom", "punch": "punch", "namecard": "namecard",
              "text": "textpop", "slam": "textpop", "media": "media", "broll": "media", "reaction": "media",
              "box": "still", "quote": "quote", "sourcecard": "card", "photopan": "photopan", "sourcebroll": "sbroll",
-             "namepop": "seq", "tier": "seq"}
+             "namepop": "seq", "tier": "seq", "cards": "cards"}
 
 
 def save_png(im, work):
@@ -32,6 +32,30 @@ def save_png(im, work):
     if not os.path.isfile(os.path.join(d, name)):
         im.save(os.path.join(d, name))
     return name
+
+
+# where the picture cards float: [middle x, middle y, width, tilt in degrees], in the order they pop in (fractions of the frame; the
+# middle of the frame is left for the face, so the first ones sit around it and the last ones come closer)
+CARD_SLOTS = [(0.24, 0.27, 0.34, -6), (0.78, 0.31, 0.34, 5), (0.5, 0.71, 0.40, -3), (0.17, 0.60, 0.28, 4), (0.84, 0.63, 0.28, -5), (0.5, 0.14, 0.30, 2)]
+
+
+def cards_item(g):
+    """Picture cards: white-bordered pictures that pop in one after another around the speaker and float (engine.js cards).
+    gags.json: {"type": "cards", "files": [picture, ...], "at": t, "dur": d}; up to 6 pictures."""
+    from PIL import Image
+    cards = []
+    for n, f in enumerate([f for f in g.get("files", []) if isinstance(f, str) and os.path.isfile(f)][:len(CARD_SLOTS)]):
+        try:
+            with Image.open(f) as im:
+                iw, ih = im.size
+        except Exception:
+            continue
+        cx, cy, w, rot = CARD_SLOTS[n]
+        h = w * gags.W * ih / max(1, iw) / gags.H                     # as a fraction of the frame height
+        if h > 0.30:                                                    # a tall picture: smaller, so it never covers the whole face
+            w, h = w * 0.30 / h, 0.30
+        cards.append({"file": f, "cx": cx, "cy": cy, "w": round(w, 4), "h": round(h, 4), "rot": rot, "delay": round(0.22 * n, 3), "ph": round(n * 1.7, 2)})
+    return {"fx": "cards", "a": float(g["at"]), "end": float(g["at"]) + float(g.get("dur", 4.0)), "cards": cards, "ref": "gags:%d" % g["_i"]}
 
 
 def box_item(g, work):
@@ -635,11 +659,14 @@ def main():
         raw = json.load(open(path, encoding="utf-8"))
     except (OSError, ValueError):
         raw = []
-    keep, other = [], set()
+    keep, other, card_gags = [], set(), []
     for i, g in enumerate(raw if isinstance(raw, list) else []):
         t = g.get("type", "text" if "text" in g and "file" not in g else "media")
         drop = (t in ("media", "broll") and (((g.get("caption") or g.get("source")) and g.get("react")) or not os.path.isfile(str(g.get("file", ""))))) or any(k in g and not os.path.isfile(str(g[k])) for k in ("file", "card"))
-        if t in SUPPORTED and g.get("at") is not None and not g.get("look") and not drop:
+        if t == "cards":                                    # made here, never by the old export
+            if g.get("at") is not None and isinstance(g.get("files"), list):
+                card_gags.append(dict(g, _i=i))
+        elif t in SUPPORTED and g.get("at") is not None and not g.get("look") and not drop:
             keep.append(dict(g, _i=i))
         else:
             if not g.get("look"):                           # styled text is drawn with the captions
@@ -683,9 +710,14 @@ def main():
                 items.append(namecard_item(g, work))
             else:
                 items.append(text_item(g, work))
+    for g in card_gags:
+        c = cards_item(g)
+        if c["cards"]:
+            items.append(c)
     if captions is None:
         other.add("captions")
     finish, more = finish_layer(work, opt("--src"))
+    finish["media"] = finish.get("media", []) + [{"file": c["file"], "photo": True} for it in items if it["fx"] == "cards" for c in it["cards"]]
     other |= more
     finish["inserts"] = inserts                             # in the order the export splices them (gags.json order)
     finish["media"] = finish.get("media", []) + [{"file": x["file"], "photo": False} for x in inserts]

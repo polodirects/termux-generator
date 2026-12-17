@@ -310,6 +310,34 @@
     ctx.drawImage(m, (ox + x) / s0, (oy + y) / s0, ww / s0, wh / s0, 0, 0, env.W, env.H);
   }});
 
+  /* ---- PICTURE CARDS: white-bordered pictures pop in one after another around the speaker and float (engine_model.py cards_item).
+     Each picture is scaled once to its card size and kept, so a frame costs a few plain drawImage calls and no blur. ---- */
+  define("cards", {name: "Picture cards", row: "photo", draw: function(ctx, it, t, env){
+    if(t < it.a || t > it.end) return;
+    var W = env.W, H = env.H, bord = Math.max(4, Math.round(W * 0.012)), cache = env.cardCache || (env.cardCache = {});
+    var out = Math.min(0.28, (it.end - it.a) / 4), outP = (t - (it.end - out)) / out;
+    it.cards.forEach(function(c){
+      var k = t - it.a - c.delay; if(k < 0) return;
+      var q = k / 0.34, pop = q >= 1 ? 1 : (q < 0.75 ? 1.15 * q / 0.75 : 1.15 - 0.15 * (q - 0.75) / 0.25);   /* grows past full size, settles */
+      var sc = pop * (outP > 0 ? Math.max(0, 1 - outP * outP) : 1); if(sc <= 0.01) return;
+      var m = env.media[c.file]; if(!m || !m.naturalWidth) return;
+      var w = Math.round(c.w * W), h = Math.round(c.h * H), key = c.file + "|" + w + "x" + h, cv = cache[key];
+      if(!cv){
+        cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+        var g = cv.getContext("2d"), s0 = Math.max(w / m.naturalWidth, h / m.naturalHeight), cw = w / s0, ch = h / s0;
+        g.drawImage(m, (m.naturalWidth - cw) / 2, (m.naturalHeight - ch) / 2, cw, ch, 0, 0, w, h);
+        cache[key] = cv;
+      }
+      var fl = t * 1.3 + c.ph, dx = Math.sin(fl) * W * 0.006, dy = Math.cos(fl * 0.8) * H * 0.004, rot = (c.rot + Math.sin(fl * 0.7) * 1.2) * Math.PI / 180;
+      ctx.save(); ctx.translate(c.cx * W + dx, c.cy * H + dy); ctx.rotate(rot); ctx.scale(sc, sc);
+      ctx.globalAlpha = Math.min(1, k / 0.12);
+      ctx.fillStyle = "rgba(0,0,0,0.30)"; ctx.fillRect(-w / 2 - bord + 6, -h / 2 - bord + 9, w + 2 * bord, h + 2 * bord);   /* a flat shadow: no blur, quick on a phone */
+      ctx.fillStyle = "#FFFFFF"; ctx.fillRect(-w / 2 - bord, -h / 2 - bord, w + 2 * bord, h + 2 * bord);
+      ctx.drawImage(cv, -w / 2, -h / 2);
+      ctx.restore();
+    });
+  }});
+
   /* ---- PICTURES AND CLIPS on top (gags.py add_overlays: "media", "broll") ----
      kind cover: fills the frame, the rest cropped. box: an overlay they placed (bx, by, size). fit: inside maxw x maxh,
      centred, at (cx, cy) sliding in from the nearer edge, or sliding across ("slide"). Clips: env.media[file] is a <video>

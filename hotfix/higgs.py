@@ -5,7 +5,8 @@ credits come from their own Higgsfield plan. Nothing runs until they tap Connect
 
   status()                -> what the screen shows: {installed, signed_in, plan, credits, busy: {step, percent, text, url}}
   connect()               -> starts, in the background: install the helper (Node + the Higgsfield tool), then sign-in
-  make(video, prompt, ...)-> starts, in the background: cost check, make the picture, save it in work/<video>/pics/
+  make(video, prompt, ...)-> starts, in the background: cost check, make a picture or a short clip, save it in work/<video>/pics/
+  models(kind) / info(model) / cost(model, ...) -> what the screen offers: the models, what each accepts, what it would cost
   cancel()                -> stops whatever is running
 Progress lives in review/data/higgs.json, so the page only asks "status" every second or two. The tool is called with a
 list of words, never through a shell, so nothing a person types can run as a command."""
@@ -21,7 +22,6 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get("PD_CHAT_DATA") or os.path.join(HERE, "review", "data")
 STATE = os.path.join(DATA, "higgs.json")
-MODEL = "nano_banana_2"                 # a picture model; cheap (2 credits when tested 2026-12-16)
 LOCK = threading.Lock()
 PROC = {"p": None, "stop": False}
 
@@ -93,6 +93,75 @@ def status():
         out.update(signed_in=ok and ws, plan=plan, credits=credits)
     out["busy"] = {k: cur.get(k) for k in ("step", "percent", "text", "url", "file", "why", "cost")} if (busy or cur.get("step") in ("done", "error")) else {"step": "idle"}
     return out
+
+
+FEATURED = {
+    "image": ["nano_banana_2", "flux_3_1_image", "gpt_image_2_6", "flux_3_image", "grok_image"],
+    "video": ["seedance_2_0_mini", "kling_4_0_flash", "veo3_1_lite", "seedance_2_5", "kling4_0", "wan3_0"],
+}
+SKIP = re.compile(r"upscal|remov|deflicker|fps|edit|genjutsu|topaz|depth|property studio|ad multiplier|decompos|outpaint|sprite|angles|motion control|replace|swap|lipsync|dub|3d|background|soul cast|soul location|studio", re.I)
+CACHE = {"models": None, "at": 0, "info": {}}
+
+
+def models(kind):
+    """[{id, name, top}] of the models that make something from words alone, the best-known first."""
+    if not CACHE["models"] or time.time() - CACHE["at"] > 3600:
+        code, out = _run(["model", "list"], 60)
+        found = []
+        for line in out.splitlines():
+            m = re.match(r"^(\S+)\s{2,}(.+?)\s{2,}(image|video)\s*$", line.strip())
+            if m:
+                found.append({"id": m.group(1), "name": m.group(2).strip(), "kind": m.group(3)})
+        if found:
+            CACHE["models"], CACHE["at"] = found, time.time()
+    allm = [m for m in (CACHE["models"] or []) if m["kind"] == kind]
+    top = [m for i in FEATURED.get(kind, []) for m in allm if m["id"] == i]
+    rest = sorted((m for m in allm if m not in top and not SKIP.search(m["name"] + " " + m["id"])), key=lambda m: m["name"].lower())
+    if not top and not rest:      # the list could not be read: the one model that is known to work
+        top = [{"id": FEATURED[kind][0], "name": FEATURED[kind][0].replace("_", " ").title(), "kind": kind}]
+    return [dict(m, top=True) for m in top] + [dict(m, top=False) for m in rest]
+
+
+def info(model):
+    """What this model accepts: the shapes of picture and the lengths of clip, from the tool itself."""
+    if model in CACHE["info"]:
+        return CACHE["info"][model]
+    if not re.match(r"^[a-z0-9_]+$", model or ""):
+        return {"aspects": ["9:16"], "durations": None, "duration": None}
+    code, out = _run(["model", "get", model], 30)
+    ok = {"9:16", "1:1", "16:9"}
+    asp, dur, dd = ["9:16", "1:1", "16:9"], None, None
+    for line in out.splitlines():
+        m = re.match(r"^aspect_ratio\s+(\S+)\s+(\S+)", line)
+        if m:
+            got = [a for a in m.group(1).split(",") if a in ok]
+            asp = got or asp
+        m = re.match(r"^duration\s+(\S+)\s+(\S+)", line)
+        if m:
+            try:
+                dd = int(m.group(2))
+                dur = sorted({int(x) for x in m.group(1).split(",")}) if "," in m.group(1) else sorted({dd, 5, 8})
+            except ValueError:
+                dur = None
+    got = {"aspects": asp, "durations": dur, "duration": dd}
+    if out:
+        CACHE["info"][model] = got
+    return got
+
+
+def cost(model, prompt, aspect="9:16", duration=None):
+    """Credits this would use, or None when the tool will not say."""
+    if not re.match(r"^[a-z0-9_]+$", model or ""):
+        return None
+    args = ["generate", "cost", model, "--prompt", " ".join(str(prompt or "a picture").split())[:600] or "a picture"]
+    if aspect in info(model)["aspects"]:
+        args += ["--aspect-ratio", aspect]
+    if duration:
+        args += ["--duration", str(int(duration))]
+    code, out = _run(args, 60)
+    m = re.search(r"(\d+)\s*credit", out)
+    return int(m.group(1)) if m else None
+
 
 
 def _pick_workspace():
@@ -187,13 +256,21 @@ def connect():
     return {"ok": True}
 
 
-def make(video, prompt, folder, aspect="9:16"):
-    """A picture from the words, saved in <folder> (the video's pics folder). Returns at once; status() shows the rest."""
+def make(video, prompt, folder, aspect="9:16", kind="image", model=None, duration=None):
+    """A picture or a short clip from the words, saved in <folder> (the video's pics folder). Returns at once; status() shows the rest."""
     prompt = " ".join(str(prompt or "").split())[:600]
     if not prompt:
         return {"ok": False, "why": "no words"}
-    if aspect not in ("9:16", "16:9", "1:1", "4:5"):
-        aspect = "9:16"
+    kind = "video" if kind == "video" else "image"
+    model = model if re.match(r"^[a-z0-9_]+$", str(model or "")) else FEATURED[kind][0]
+    if aspect not in info(model)["aspects"]:
+        aspect = info(model)["aspects"][0]
+    try:
+        duration = int(duration) if duration and kind == "video" else None
+    except (TypeError, ValueError):
+        duration = None
+    if duration and info(model)["durations"] and duration not in info(model)["durations"]:
+        duration = info(model)["duration"]
     cur = _read()
     if cur.get("step") in ("installing", "signin", "working") and time.time() - cur.get("at", 0) < 1900:
         return {"ok": False, "why": "busy"}
@@ -201,39 +278,42 @@ def make(video, prompt, folder, aspect="9:16"):
     if not (ok and ws):
         return {"ok": False, "why": "not connected"}
     PROC["stop"] = False
-    _put(step="working", percent=5, text="Checking the price", url=None, why=None, file=None, cost=None)
+    _put(step="working", percent=3, text="Checking the price", url=None, why=None, file=None, cost=None, kind=kind)
+    limit = 900 if kind == "video" else 300
+    speed = 0.25 if kind == "video" else 1.2
 
     def work():
         try:
-            code, out = _run(["generate", "cost", MODEL, "--prompt", prompt, "--aspect-ratio", aspect], 60)
-            m = re.search(r"(\d+)\s*credit", out)
-            cost = int(m.group(1)) if m else None
-            if cost is not None and credits is not None and cost > credits:
-                return _put(step="error", why="credits", cost=cost, text="Not enough Higgsfield credits (%d needed, %d left)." % (cost, credits))
-            _put(percent=15, text="Making your picture", cost=cost)
-            code, out = _run(["generate", "create", MODEL, "--prompt", prompt, "--aspect-ratio", aspect], 120)
+            price = cost(model, prompt, aspect, duration)
+            if price is not None and credits is not None and price > credits:
+                return _put(step="error", why="credits", cost=price, text="Not enough Higgsfield credits (%d needed, %d left)." % (price, credits))
+            _put(percent=8, text="Making your clip. This takes a few minutes." if kind == "video" else "Making your picture", cost=price)
+            args = ["generate", "create", model, "--prompt", prompt, "--aspect-ratio", aspect]
+            if duration:
+                args += ["--duration", str(duration)]
+            code, out = _run(args, 120)
             job = (re.findall(r"[0-9a-f]{8}-[0-9a-f-]{27}", out) or [None])[-1]
             if code != 0 or not job:
                 return _put(step="error", why="create", text="Higgsfield would not start it. Try again in a minute.")
             began = time.time()
             link = None
-            while time.time() - began < 300 and not PROC["stop"]:
-                _put(percent=min(85, 15 + int((time.time() - began) * 1.2)))
+            while time.time() - began < limit and not PROC["stop"]:
+                _put(percent=min(88, 8 + int((time.time() - began) * speed)))
                 code, out = _run(["generate", "wait", job], 40)
-                m = re.search(r"https://\S+\.(?:png|jpg|jpeg|webp)", out)
+                m = re.search(r"https://\S+\.(?:png|jpg|jpeg|webp|mp4|mov|webm)", out)
                 if m:
                     link = m.group(0)
                     break
                 if re.search(r"fail|error|nsfw|reject", out, re.I) and code != 0:
                     return _put(step="error", why="refused", text="Higgsfield did not make it. Try other words.")
             if not link:
-                return _put(step="error", why="slow", text="It took too long. Your credits were not used if it did not finish.")
-            _put(percent=92, text="Saving it")
+                return _put(step="error", why="slow", text="It took too long. You are not charged for one that did not finish.")
+            _put(percent=93, text="Saving it")
             os.makedirs(folder, exist_ok=True)
-            ext = os.path.splitext(link.split("?")[0])[1] or ".png"
+            ext = os.path.splitext(link.split("?")[0])[1] or (".mp4" if kind == "video" else ".png")
             dest = os.path.join(folder, "higgs-%d%s" % (int(time.time()), ext))
             urllib.request.urlretrieve(link, dest)
-            _put(step="done", percent=100, text="Your picture is ready", file=dest)
+            _put(step="done", percent=100, text="Your clip is ready" if kind == "video" else "Your picture is ready", file=dest)
         except Exception as e:
             _put(step="error", why="crash", text="Something went wrong. Try again.")
             print("higgs make:", type(e).__name__, e)

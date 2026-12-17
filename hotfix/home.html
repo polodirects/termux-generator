@@ -5363,7 +5363,7 @@ function exportLevel(dev){
 }
 
 /* Higgsfield, the optional upgrade (higgs.py): connect once, then make AI pictures for the video. */
-var HG = {timer: null, aspect: "9:16", prompt: ""};
+var HG = {timer: null, aspect: "9:16", prompt: "", kind: "image", model: null, duration: null, models: {}, inf: null, last: null};
 function higgsSheet(){
   if(demo) return toast(L().demo);
   pause();
@@ -5378,6 +5378,7 @@ function higgsSheet(){
   requestAnimationFrame(function(){ bar.style.transform = "none"; bar.style.opacity = "1"; });
   $("hgx").addEventListener("click", higgsClose);
   bar.addEventListener("click", higgsClick);
+  bar.addEventListener("change", function(ev){ if(ev.target.id === "hgm"){ HG.model = ev.target.value; HG.inf = null; HG.duration = null; var ta = $("hgp"); if(ta) HG.prompt = ta.value; $("hgbody").removeAttribute("data-sig"); if(HG.last) higgsDraw(HG.last); } });
   higgsPoll();
 }
 function higgsClose(){
@@ -5416,8 +5417,10 @@ function higgsDraw(r){
   else if(step === "working"){ html = higgsBar(bz.percent, bz.text) + higgsBtn("cancel", P("Stop","Detener"), false); }
   else if(step === "done" && bz.file){
     var url = "/api/broll/file?video=" + encodeURIComponent(ED.video) + "&path=" + encodeURIComponent(bz.file);
-    html = '<div style="font: 700 15px Inter, sans-serif;">' + P("Your picture is ready","Tu imagen está lista") + '</div>'
-      + '<img src="' + url + '" alt="" style="display: block; width: 100%; max-height: 44vh; object-fit: contain; margin-top: 10px; border-radius: 14px; background: #0B0C0D; animation: hgin .35s ease;">'
+    html = '<div style="font: 700 15px Inter, sans-serif;">' + (/\.(mp4|mov|webm)$/i.test(bz.file) ? P("Your clip is ready","Tu clip está listo") : P("Your picture is ready","Tu imagen está lista")) + '</div>'
+      + (/\.(mp4|mov|webm)$/i.test(bz.file)
+        ? '<video src="' + url + '" autoplay loop muted playsinline controls style="display: block; width: 100%; max-height: 44vh; margin-top: 10px; border-radius: 14px; background: #0B0C0D; animation: hgin .35s ease;"></video>'
+        : '<img src="' + url + '" alt="" style="display: block; width: 100%; max-height: 44vh; object-fit: contain; margin-top: 10px; border-radius: 14px; background: #0B0C0D; animation: hgin .35s ease;">')
       + higgsBtn("use", P("Add it to my video","Ponerla en mi video"), true) + higgsBtn("again", P("Make another","Hacer otra"), false);
   }
   else if(step === "error"){ html = '<div style="padding: 10px 12px; border-radius: 12px; background: #2A1A1A; border: 1px solid #6B2B2B; color: #F2B8B8;">' + (bz.text || P("Something went wrong.","Algo salió mal.")) + '</div>' + higgsBtn("again", P("Try again","Intentar otra vez"), true); }
@@ -5427,16 +5430,49 @@ function higgsDraw(r){
       + higgsBtn("connect", P("Connect Higgsfield","Conectar Higgsfield"), true);
   } else {
     if(barOnly) return;
-    var chips = [["9:16", P("Tall","Vertical")], ["1:1", P("Square","Cuadrada")], ["16:9", P("Wide","Ancha")]].map(function(c){
-      var on = HG.aspect === c[0]; return '<button data-hg="asp" data-v="' + c[0] + '" style="flex: 1; min-height: 40px; border-radius: 12px; border: 1px solid ' + (on ? '#7C5CFF' : '#2E3438') + '; background: ' + (on ? '#2A2350' : '#1A1D1F') + '; color: #F2F3F5; font: 700 13px Inter, sans-serif;">' + c[1] + '</button>'; }).join("");
+    HG.last = r;
+    var vid = HG.kind === "video", list = HG.models[HG.kind];
+    if(!list){ higgsModels(); }
+    if(list && list.length && !list.some(function(m){ return m.id === HG.model; })){ HG.model = list[0].id; HG.inf = null; }
+    if(HG.model && (!HG.inf || HG.inf.model !== HG.model)){ higgsInfo(); }
+    var inf = HG.inf && HG.inf.model === HG.model ? HG.inf : null;
+    var asp = inf ? inf.aspects : ["9:16", "1:1", "16:9"], names = {"9:16": P("Tall","Vertical"), "1:1": P("Square","Cuadrada"), "16:9": P("Wide","Ancha")};
+    if(asp.indexOf(HG.aspect) < 0) HG.aspect = asp[0];
+    function chip(act, v, label, on){ return '<button data-hg="' + act + '" data-v="' + v + '" style="flex: 1; min-height: 40px; border-radius: 12px; border: 1px solid ' + (on ? '#7C5CFF' : '#2E3438') + '; background: ' + (on ? '#2A2350' : '#1A1D1F') + '; color: #F2F3F5; font: 700 13px Inter, sans-serif;">' + label + '</button>'; }
+    var kinds = chip("kind", "image", P("Picture","Imagen"), !vid) + chip("kind", "video", P("Video clip","Clip de video"), vid);
+    var chips = asp.map(function(a){ return chip("asp", a, names[a], HG.aspect === a); }).join("");
+    var opts = "";
+    if(list){
+      var top = list.filter(function(m){ return m.top; }), rest = list.filter(function(m){ return !m.top; });
+      function o(m){ return '<option value="' + m.id + '"' + (m.id === HG.model ? ' selected' : '') + '>' + m.name.replace(/</g, "&lt;") + '</option>'; }
+      opts = '<optgroup label="' + P("Recommended","Recomendados") + '">' + top.map(o).join("") + '</optgroup>' + (rest.length ? '<optgroup label="' + P("All models","Todos los modelos") + '">' + rest.map(o).join("") + '</optgroup>' : "");
+    }
+    var durs = "";
+    if(vid && inf && inf.durations){ var dv = HG.duration && inf.durations.indexOf(HG.duration) >= 0 ? HG.duration : (inf.duration || inf.durations[0]); HG.duration = dv; durs = '<div style="margin-top: 10px; color: #A9AFB5; font: 600 12px Inter, sans-serif;">' + P("Length","Duración") + '</div><div style="display: flex; gap: 8px; margin-top: 6px;">' + inf.durations.map(function(d){ return chip("dur", d, d + " s", dv === d); }).join("") + '</div>'; }
+    var price = inf && inf.credits !== null && inf.credits !== undefined ? P("About ","Unos ") + inf.credits + P(" credits","  créditos") : P("Checking the price...","Calculando el precio...");
     html = '<div style="color: #7AD9B6; font: 600 12px Inter, sans-serif;">' + P("Connected","Conectado") + ' · ' + (r.plan || "") + ' · ' + (r.credits === null || r.credits === undefined ? "" : r.credits + " " + P("credits left","créditos")) + '</div>'
-      + '<textarea id="hgp" rows="3" placeholder="' + P("Describe the picture, like: a red phone blown apart into floating pieces","Describe la imagen, por ejemplo: un teléfono rojo desarmado con piezas flotando") + '" style="width: 100%; margin-top: 10px; padding: 12px; border-radius: 14px; border: 1px solid #2E3438; background: #0F1112; color: #F2F3F5; font: 500 14px Inter, sans-serif; resize: none; box-sizing: border-box;">' + (HG.prompt || "").replace(/</g, "&lt;") + '</textarea>'
-      + '<div style="display: flex; gap: 8px; margin-top: 10px;">' + chips + '</div>'
-      + higgsBtn("make", P("Make picture","Hacer imagen"), true)
-      + '<div style="margin-top: 8px; color: #7E838A; font: 500 12px Inter, sans-serif;">' + P("About 2 credits each. You are never charged more than your plan's credits.","Unos 2 créditos cada una. Nunca se cobra más que los créditos de tu plan.") + '</div>';
+      + '<div style="display: flex; gap: 8px; margin-top: 10px;">' + kinds + '</div>'
+      + '<select id="hgm" aria-label="' + P("Model","Modelo") + '" style="width: 100%; margin-top: 10px; min-height: 44px; padding: 0 10px; border-radius: 12px; border: 1px solid #2E3438; background: #1A1D1F; color: #F2F3F5; font: 600 14px Inter, sans-serif;">' + (opts || '<option>' + P("Loading models...","Cargando modelos...") + '</option>') + '</select>'
+      + '<textarea id="hgp" rows="3" placeholder="' + (vid ? P("Describe the clip, like: a red phone blowing apart into floating pieces, slow camera move","Describe el clip, por ejemplo: un teléfono rojo desarmándose con piezas flotando, cámara lenta") : P("Describe the picture, like: a red phone blown apart into floating pieces","Describe la imagen, por ejemplo: un teléfono rojo desarmado con piezas flotando")) + '" style="width: 100%; margin-top: 10px; padding: 12px; border-radius: 14px; border: 1px solid #2E3438; background: #0F1112; color: #F2F3F5; font: 500 14px Inter, sans-serif; resize: none; box-sizing: border-box;">' + (HG.prompt || "").replace(/</g, "&lt;") + '</textarea>'
+      + '<div style="display: flex; gap: 8px; margin-top: 10px;">' + chips + '</div>' + durs
+      + higgsBtn("make", vid ? P("Make clip","Hacer clip") : P("Make picture","Hacer imagen"), true)
+      + '<div id="hgprice" style="margin-top: 8px; color: #A9AFB5; font: 600 12px Inter, sans-serif;">' + price + (vid ? P(" · a clip takes a few minutes"," · un clip tarda unos minutos") : "") + '</div>';
   }
   body.innerHTML = html;
   if(step === "installing" || step === "working" || step === "signin"){ body.style.animation = "none"; }
+}
+function higgsModels(){
+  var k = HG.kind; HG.models[k] = HG.models[k] || [];
+  post("/api/higgs", {do: "models", kind: k}).then(function(r){ HG.models[k] = (r && r.models) || []; var b = $("hgbody"); if(b){ b.removeAttribute("data-sig"); if(HG.last) higgsDraw(HG.last); } }).catch(function(){ delete HG.models[k]; });
+}
+function higgsInfo(){
+  var m = HG.model; if(!m) return;
+  HG.inf = {model: m, aspects: ["9:16", "1:1", "16:9"], durations: null, credits: null};
+  post("/api/higgs", {do: "info", model: m, prompt: HG.prompt, aspect: HG.aspect, duration: HG.kind === "video" ? HG.duration : null}).then(function(r){
+    if(HG.model !== m || !r) return;
+    HG.inf = {model: m, aspects: r.aspects || ["9:16"], durations: r.durations, duration: r.duration, credits: r.credits};
+    var b = $("hgbody"); if(b){ b.removeAttribute("data-sig"); if(HG.last) higgsDraw(HG.last); }
+  }).catch(function(){});
 }
 function higgsClick(ev){
   var t = ev.target.closest("[data-hg]"); if(!t) return;
@@ -5447,16 +5483,18 @@ function higgsClick(ev){
   else if(what === "signin"){ var u = null; post("/api/higgs", {do: "status"}).then(function(r){ u = r && r.busy && r.busy.url; if(u) window.open(u, "_blank"); }); }
   else if(what === "cancel"){ go({do: "cancel"}); }
   else if(what === "again"){ go({do: "reset"}); }
-  else if(what === "asp"){ HG.aspect = t.getAttribute("data-v"); keep.removeAttribute("data-sig"); higgsPoll(); }
+  else if(what === "asp"){ HG.aspect = t.getAttribute("data-v"); HG.inf = null; keep.removeAttribute("data-sig"); if(HG.last) higgsDraw(HG.last); }
+  else if(what === "kind"){ HG.kind = t.getAttribute("data-v"); HG.model = null; HG.inf = null; HG.duration = null; keep.removeAttribute("data-sig"); if(HG.last) higgsDraw(HG.last); }
+  else if(what === "dur"){ HG.duration = parseInt(t.getAttribute("data-v"), 10); HG.inf = null; keep.removeAttribute("data-sig"); if(HG.last) higgsDraw(HG.last); }
   else if(what === "make"){
     var words = (HG.prompt || "").trim();
     if(words.length < 4) return toast(P("Write a few words about the picture first.","Escribe unas palabras sobre la imagen primero."));
-    go({do: "make", video: ED.video, prompt: words, aspect: HG.aspect}, function(r){ if(r && r.ok === false) toast(r.why === "busy" ? P("One picture at a time.","Una imagen a la vez.") : P("I couldn't start it.","No pude empezarla.")); });
+    go({do: "make", video: ED.video, prompt: words, aspect: HG.aspect, kind: HG.kind, model: HG.model, duration: HG.kind === "video" ? HG.duration : null}, function(r){ if(r && r.ok === false) toast(r.why === "busy" ? P("One picture at a time.","Una imagen a la vez.") : P("I couldn't start it.","No pude empezarla.")); });
   }
   else if(what === "use"){
     post("/api/higgs", {do: "status"}).then(function(r){
       var f = r && r.busy && r.busy.file; if(!f) return;
-      post("/api/chat", {video: ED.video, text: "Put this picture on the video as a pop-up where it fits what is being said (it is saved at " + f + "). Use a media picture effect and keep it about 2 to 3 seconds. Do not make a new picture.", lang: lang})
+      post("/api/chat", {video: ED.video, text: /\.(mp4|mov|webm)$/i.test(f) ? "Put this clip on the video where it fits what is being said (it is saved at " + f + "). Use a media effect with that file in gags.json, keep its own sound off, and cover only the part where it fits. Do not make a new clip." : "Put this picture on the video as a pop-up where it fits what is being said (it is saved at " + f + "). Use a media picture effect and keep it about 2 to 3 seconds. Do not make a new picture.", lang: lang})
         .then(function(){ toast(P("Sent to your editor.","Enviado a tu editor.")); post("/api/higgs", {do: "reset"}); higgsClose(); loadEditor(); });
     });
   }

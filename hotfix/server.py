@@ -2701,7 +2701,14 @@ class Handler(BaseHTTPRequestHandler):
                 work = editor.workdir(video) if SAFE_NAME.match(video) else None
                 if not work or not os.path.isdir(work):
                     return self.send_json({"ok": False, "why": "no video"})
-                return self.send_json(higgs.make(video, body.get("prompt"), os.path.join(work, "pics"), str(body.get("aspect") or "9:16")))
+                return self.send_json(higgs.make(video, body.get("prompt"), os.path.join(work, "pics"), str(body.get("aspect") or "9:16"),
+                                                 str(body.get("kind") or "image"), body.get("model"), body.get("duration")))
+            if what == "models":
+                kind = "video" if body.get("kind") == "video" else "image"
+                return self.send_json({"ok": True, "models": higgs.models(kind)})
+            if what == "info":
+                model = str(body.get("model") or "")
+                return self.send_json(dict(higgs.info(model), ok=True, credits=higgs.cost(model, body.get("prompt"), str(body.get("aspect") or "9:16"), body.get("duration"))))
             return self.send_json(dict(higgs.status(), ok=True))
 
         if path == "/api/backup":                            # only ever from the user's tap

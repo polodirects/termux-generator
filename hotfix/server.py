@@ -2701,8 +2701,29 @@ class Handler(BaseHTTPRequestHandler):
                 work = editor.workdir(video) if SAFE_NAME.match(video) else None
                 if not work or not os.path.isdir(work):
                     return self.send_json({"ok": False, "why": "no video"})
-                return self.send_json(higgs.make(video, body.get("prompt"), os.path.join(work, "pics"), str(body.get("aspect") or "9:16"),
+                return self.send_json(higgs.make(video, body.get("prompt"), os.path.join(work, "broll"), str(body.get("aspect") or "9:16"),
                                                  str(body.get("kind") or "image"), body.get("model"), body.get("duration")))
+            if what == "place":                    # the made picture or clip goes on the timeline at the playhead
+                video = str(body.get("video") or "")
+                work = editor.workdir(video) if SAFE_NAME.match(video) else None
+                if not work or not os.path.isdir(work):
+                    return self.send_json({"ok": False, "why": "no video"})
+                if livejob.live_job():
+                    return self.send_json({"ok": False, "why": "busy"})
+                try:
+                    import broll
+                    clip = str(body.get("clip") or "")
+                    mark = broll.place(work, clip, float(body.get("at") or 0), 4.0 if broll.kind_of(next((f["path"] for f in broll.read(work)["files"] if f["id"] == clip), "")) == "video" else 3.0)
+                    item.HAND.tag(work, "laid AI clip %s over the video at %d:%02d" % (clip, mark["start"] // 60, mark["start"] % 60))
+                    plan_hand_cuts(video, work)
+                    try:
+                        askchat.set_mark(video, mark)
+                    except Exception:
+                        pass
+                    return self.send_json({"ok": True, "at": mark["start"], "end": mark["end"]})
+                except Exception as e:
+                    print("higgs place:", type(e).__name__, e)
+                    return self.send_json({"ok": False, "why": "place"})
             if what == "models":
                 kind = "video" if body.get("kind") == "video" else "image"
                 return self.send_json({"ok": True, "models": higgs.models(kind)})

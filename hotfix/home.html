@@ -5406,7 +5406,7 @@ function higgsBtn(id, label, main){
 function higgsDraw(r){
   var body = $("hgbody"); if(!body) return;
   var bz = r.busy || {step: "idle"}, step = bz.step, html = "";
-  var sig = JSON.stringify([step, r.installed, r.signed_in, r.credits, bz.percent === undefined ? 0 : Math.round(bz.percent / 5), bz.file, bz.why, bz.url, r.error]);
+  var sig = JSON.stringify([step, r.installed, r.signed_in, r.credits, bz.percent === undefined ? 0 : Math.round(bz.percent / 5), bz.file, bz.clip, bz.why, bz.url, r.error]);
   if(body.getAttribute("data-sig") === sig) return;
   var barOnly = body.getAttribute("data-step") === step && (step === "installing" || step === "working");
   body.setAttribute("data-sig", sig); body.setAttribute("data-step", step);
@@ -5421,7 +5421,9 @@ function higgsDraw(r){
       + (/\.(mp4|mov|webm)$/i.test(bz.file)
         ? '<video src="' + url + '" autoplay loop muted playsinline controls style="display: block; width: 100%; max-height: 44vh; margin-top: 10px; border-radius: 14px; background: #0B0C0D; animation: hgin .35s ease;"></video>'
         : '<img src="' + url + '" alt="" style="display: block; width: 100%; max-height: 44vh; object-fit: contain; margin-top: 10px; border-radius: 14px; background: #0B0C0D; animation: hgin .35s ease;">')
-      + higgsBtn("use", P("Add it to my video","Ponerla en mi video"), true) + higgsBtn("again", P("Make another","Hacer otra"), false);
+      + (bz.clip ? higgsBtn("place", P("Put it on my video at the playhead","Ponerla en mi video donde estoy"), true) + higgsBtn("use", P("Let the AI choose where","Que la IA elija dónde"), false)
+                 : higgsBtn("use", P("Add it to my video","Ponerla en mi video"), true))
+      + higgsBtn("again", P("Make another","Hacer otra"), false);
   }
   else if(step === "error"){ html = '<div style="padding: 10px 12px; border-radius: 12px; background: #2A1A1A; border: 1px solid #6B2B2B; color: #F2B8B8;">' + (bz.text || P("Something went wrong.","Algo salió mal.")) + '</div>' + higgsBtn("again", P("Try again","Intentar otra vez"), true); }
   else if(!r.installed || !r.signed_in){
@@ -5491,10 +5493,21 @@ function higgsClick(ev){
     if(words.length < 4) return toast(P("Write a few words about the picture first.","Escribe unas palabras sobre la imagen primero."));
     go({do: "make", video: ED.video, prompt: words, aspect: HG.aspect, kind: HG.kind, model: HG.model, duration: HG.kind === "video" ? HG.duration : null}, function(r){ if(r && r.ok === false) toast(r.why === "busy" ? P("One picture at a time.","Una imagen a la vez.") : P("I couldn't start it.","No pude empezarla.")); });
   }
+  else if(what === "place"){
+    var at = Math.max(0, ED.t || 0);
+    post("/api/higgs", {do: "status"}).then(function(r){
+      var c = r && r.busy && r.busy.clip; if(!c) return;
+      return post("/api/higgs", {do: "place", video: ED.video, clip: c, at: at}).then(function(o){
+        if(o && o.ok){ var m = Math.floor(o.at / 60), q = Math.floor(o.at % 60); toast(P("Added at ","Puesta en ") + m + ":" + (q < 10 ? "0" : "") + q + P(". Drag it or remove it on the timeline.",". Muévela o quítala en la línea de tiempo.")); post("/api/higgs", {do: "reset"}); higgsClose(); loadEditor(); }
+        else toast(o && o.why === "busy" ? P("Wait for the video to finish first.","Espera a que termine el video.") : P("I could not put it there. Try the AI button.","No pude ponerla ahí. Prueba el botón de la IA."));
+      });
+    }).catch(function(){ toast(P("I could not put it there. Try the AI button.","No pude ponerla ahí. Prueba el botón de la IA.")); });
+  }
   else if(what === "use"){
     post("/api/higgs", {do: "status"}).then(function(r){
       var f = r && r.busy && r.busy.file; if(!f) return;
-      post("/api/chat", {video: ED.video, text: /\.(mp4|mov|webm)$/i.test(f) ? "Put this clip on the video where it fits what is being said (it is saved at " + f + "). Use a media effect with that file in gags.json, keep its own sound off, and cover only the part where it fits. Do not make a new clip." : "Put this picture on the video as a pop-up where it fits what is being said (it is saved at " + f + "). Use a media picture effect and keep it about 2 to 3 seconds. Do not make a new picture.", lang: lang})
+      var c = r.busy.clip;
+      post("/api/chat", {video: ED.video, text: c ? "Place AI " + (/\.(mp4|mov|webm)$/i.test(f) ? "clip " : "picture ") + c + " on the video where it fits what is being said, with `python3 review/broll.py place` (2 to 4 seconds). Do not make a new one." : /\.(mp4|mov|webm)$/i.test(f) ? "Put this clip on the video where it fits what is being said (it is saved at " + f + "). Use a media effect with that file in gags.json, keep its own sound off, and cover only the part where it fits. Do not make a new clip." : "Put this picture on the video as a pop-up where it fits what is being said (it is saved at " + f + "). Use a media picture effect and keep it about 2 to 3 seconds. Do not make a new picture.", lang: lang})
         .then(function(){ toast(P("Sent to your editor.","Enviado a tu editor.")); post("/api/higgs", {do: "reset"}); higgsClose(); loadEditor(); });
     });
   }

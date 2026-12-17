@@ -15,6 +15,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import urllib.request
@@ -91,7 +92,7 @@ def status():
             _pick_workspace()
             ok, plan, credits, ws = _account()
         out.update(signed_in=ok and ws, plan=plan, credits=credits)
-    out["busy"] = {k: cur.get(k) for k in ("step", "percent", "text", "url", "file", "why", "cost")} if (busy or cur.get("step") in ("done", "error")) else {"step": "idle"}
+    out["busy"] = {k: cur.get(k) for k in ("step", "percent", "text", "url", "file", "why", "cost", "clip", "kind")} if (busy or cur.get("step") in ("done", "error")) else {"step": "idle"}
     return out
 
 
@@ -278,7 +279,7 @@ def make(video, prompt, folder, aspect="9:16", kind="image", model=None, duratio
     if not (ok and ws):
         return {"ok": False, "why": "not connected"}
     PROC["stop"] = False
-    _put(step="working", percent=3, text="Checking the price", url=None, why=None, file=None, cost=None, kind=kind)
+    _put(step="working", percent=3, text="Checking the price", url=None, why=None, file=None, cost=None, clip=None, kind=kind)
     limit = 900 if kind == "video" else 300
     speed = 0.25 if kind == "video" else 1.2
 
@@ -313,7 +314,16 @@ def make(video, prompt, folder, aspect="9:16", kind="image", model=None, duratio
             ext = os.path.splitext(link.split("?")[0])[1] or (".mp4" if kind == "video" else ".png")
             dest = os.path.join(folder, "higgs-%d%s" % (int(time.time()), ext))
             urllib.request.urlretrieve(link, dest)
-            _put(step="done", percent=100, text="Your clip is ready" if kind == "video" else "Your picture is ready", file=dest)
+            clip = None
+            try:                                   # it joins this video's clip list, so the timeline and the editor AI can use it
+                import broll
+                work = os.path.dirname(folder)
+                broll.add(work, [dest])
+                real = os.path.realpath(dest)
+                clip = next((f["id"] for f in broll.read(work)["files"] if f["path"] == real), None)
+            except Exception as e:
+                print("higgs add:", type(e).__name__, e)
+            _put(step="done", percent=100, text="Your clip is ready" if kind == "video" else "Your picture is ready", file=dest, clip=clip, kind=kind)
         except Exception as e:
             _put(step="error", why="crash", text="Something went wrong. Try again.")
             print("higgs make:", type(e).__name__, e)
@@ -323,6 +333,12 @@ def make(video, prompt, folder, aspect="9:16", kind="image", model=None, duratio
 
 def cancel():
     PROC["stop"] = True
+    pid = _read().get("pid")
+    if pid and pid != os.getpid():                 # a make that the editor AI started runs in its own process
+        try:
+            os.kill(int(pid), 15)
+        except (OSError, ValueError):
+            pass
     p = PROC.get("p")
     if p and p.poll() is None:
         try:
@@ -336,5 +352,59 @@ def cancel():
 def reset():
     """Clears a finished or failed message once the screen has shown it."""
     if _read().get("step") in ("done", "error"):
-        _put(step="idle", percent=0, text="", url=None, file=None, why=None)
+        _put(step="idle", percent=0, text="", url=None, file=None, why=None, clip=None, pid=None)
     return {"ok": True}
+
+
+def main(argv):
+    """For the editor AI. start "<video>" "<words>" [--kind video|image] [--model m] [--seconds n] [--aspect 9:16] | status"""
+    if argv[:1] == ["status"]:
+        st = status()
+        b = st["busy"]
+        if not (st["installed"] and st["signed_in"]):
+            print("NOT CONNECTED: tell them to open More, then AI pictures, and tap Connect Higgsfield.")
+        else:
+            print("READY, %s credits left. Now: %s %s" % (st["credits"], b.get("step"), ("clip " + str(b.get("clip"))) if b.get("clip") else ""))
+        return 0
+    if argv[:1] == ["start"] and len(argv) >= 3:
+        for k in ("--kind", "--model", "--seconds", "--aspect"):
+            if k in argv[3:] and argv.index(k) + 1 >= len(argv):
+                print("NOT DONE: %s needs a value" % k)
+                return 1
+        if not re.match(r"^[A-Za-z0-9 _.-]+$", argv[1]) or not argv[2].strip():
+            print("NOT DONE: the video name or the words are not right")
+            return 1
+        if _read().get("step") in ("installing", "signin", "working") and time.time() - _read().get("at", 0) < 1900:
+            print("NOT DONE: one is being made right now. Tell them to wait for it.")
+            return 1
+        st = status()
+        if not (st["installed"] and st["signed_in"]):
+            print("NOT DONE: Higgsfield is not connected. Tell them to open More, then AI pictures, and tap Connect Higgsfield.")
+            return 1
+        subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), "run"] + argv[1:], cwd=HERE, start_new_session=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        print("STARTED. It shows in More, then AI pictures, and joins the video's clips by itself when done. Tell them that in one sentence and end your turn.")
+        return 0
+    if argv[:1] == ["run"] and len(argv) >= 3:
+        sys.path[:0] = [HERE, os.path.dirname(HERE)]
+        import editor
+        video, words, rest = argv[1], argv[2], argv[3:]
+
+        def opt(k, d=None):
+            return rest[rest.index(k) + 1] if k in rest and rest.index(k) + 1 < len(rest) else d
+        work = editor.workdir(video)
+        if not re.match(r"^[A-Za-z0-9 _.-]+$", video) or not os.path.isdir(work):
+            return 1
+        r = make(video, words, os.path.join(work, "broll"), opt("--aspect", "9:16"), opt("--kind", "image"), opt("--model"), opt("--seconds"))
+        if r.get("ok"):
+            _put(pid=os.getpid())
+            while _read().get("step") == "working":
+                time.sleep(2)
+        return 0
+    print(main.__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    import sys
+    sys.exit(main(sys.argv[1:]))

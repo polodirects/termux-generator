@@ -1,11 +1,11 @@
 {
  "app": "pocket-director",
- "version": "0.1.3",
+ "version": "0.1.4",
  "about": {
-  "en": "A play bar with a draggable playhead in the chat editor, and a simpler menu.",
-  "es": "Una barra de reproducción con cabezal que se arrastra en el editor de chat, y un menú más simple."
+  "en": "Updates now come from pocketeditor.tech. Nothing else changes.",
+  "es": "Las actualizaciones ahora llegan desde pocketeditor.tech. Nada más cambia."
  },
- "file": "pocket-editor-kit-0.1.3.tar.gz",
- "sha256": "95d151738f55e3b8b44c0b33711f3f40df3556257f475be172e0de2b69bc0f13",
- "size": 1093043
+ "file": "pocket-editor-kit-0.1.4.tar.gz",
+ "sha256": "2a741e12c7fe8aa7ea240e72464410348ef2fa67aee5ee446ad529c507656b7f",
+ "size": 1092982
 }

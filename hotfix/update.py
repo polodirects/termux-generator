@@ -178,7 +178,7 @@ def video_job():
 # ---------------------------------------------------------------- looking
 def address():
     site = config().get("site.address", "").rstrip("/")          # the one place the web address is written
-    own = config().get("update.address", "").rstrip("/")          # where the signed updates are published (GitHub); else <site>/updates
+    own = config().get("update.address", "").rstrip("/")          # where the signed updates are published; else <site>/updates
     base = os.environ.get("PD_UPDATE_ADDRESS") or own or (site + "/updates" if site else "")
     u = urllib.parse.urlparse(base)
     local = u.scheme == "http" and u.hostname in ("127.0.0.1", "localhost")       # tests only

@@ -1,9 +1,9 @@
-"""1.39.0: signed updates are published on GitHub, so config.json gets "update.address" (site.address stays the website).
+"""1.39.0: signed updates have their own address, so config.json gets "update.address" (site.address stays the website).
 config.json comes with the kit; this adds the one line to an install that still has the older file."""
 import os
 import re
 
-ADDRESS = "https://raw.githubusercontent.com/polodirects/termux-generator/main/updates"
+ADDRESS = "https://pocketeditor.tech/app-updates"
 
 
 def run(ctx):

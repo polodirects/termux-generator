@@ -16,7 +16,8 @@ What it does, in order (any problem stops it before anything is written):
   2. Refuses a listed file whose target is not in the snapshot while the same file name sits somewhere else in it
      (a wrong folder in FILES.txt would put the file where nothing reads it).
   3. Copies each listed file in, keeps permissions of files already there, compiles every .py and syntax-checks every .sh.
-  4. Sets "product.version" in config.json to KIT_VERSION (must be bigger than the current one).
+  4. Sets "product.version" in config.json to KIT_VERSION (must be bigger than the current one), and "update.address"
+     (where phones look for updates) to UPDATE_ADDRESS below.
   5. Writes the snapshot again (same order, no timestamps, so the same input gives the same bytes) and its .sha256.
 
 It does NOT build or publish anything. After it: commit, push, then run the release-kit workflow (it signs and publishes
@@ -39,6 +40,9 @@ SNAPSHOT = os.path.join(REPO, "kit-snapshots", "pokedit-kit-apk-4.tar.gz")
 SUM = SNAPSHOT + ".sha256"
 FILES = os.path.join(REPO, "hotfix", "FILES.txt")
 HOTFIX = os.path.join(REPO, "hotfix")
+# Where phones look for updates. A phone keeps asking the address in the kit it has, so after changing this, publish one
+# last update at the OLD address too, and keep the old address alive until phones have moved.
+UPDATE_ADDRESS = "https://pocketeditor.tech/app-updates"
 OK_EXT = (".py", ".sh", ".json", ".html", ".js", ".md", ".txt", ".webmanifest", ".png", ".pub")
 # where the app keeps the user's own things: an update may never write there (update.py refuses such an update)
 OFF_LIMITS = ("work", "review/data", "logs", "jobs", "updates", "models", "fonts", "before-migration", ".data-version", ".setup-done")
@@ -182,6 +186,12 @@ def main():
             changes.append("removed  " + target)
 
     cfg = re.sub(r'("product\.version"\s*:\s*")[^"]*(")', r"\g<1>" + version + r"\g<2>", cfg, count=1)
+    now = re.search(r'"update\.address"\s*:\s*"([^"]*)"', cfg)
+    if not now:
+        stop("update.address not found in the snapshot's config.json")
+    if now.group(1) != UPDATE_ADDRESS:
+        cfg = cfg[:now.start(1)] + UPDATE_ADDRESS + cfg[now.end(1):]
+        changes.append("update address  %s -> %s" % (now.group(1), UPDATE_ADDRESS))
     data["./config.json"] = cfg.encode("utf-8")
     changes.append("version  %s -> %s" % (have.group(1), version))
 

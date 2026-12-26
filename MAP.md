@@ -10,7 +10,7 @@ Anything marked (not checked) was not opened when this was written.
 3. Push to `main`. Two things happen by themselves:
    - the **Check** workflow runs `scripts/check.py` (green = OK, red = something broke; open the run to see which line);
    - your own phone (if `dev-updates` exists in its kit folder) pulls the new files within about 3 minutes.
-4. To sell or ship to testers: `KIT_VERSION=x.y.z python3 -I scripts/rebundle.py`, commit, push, then run the **Publish kit update** workflow. Phones show "Update available".
+4. To sell or ship to testers: `KIT_VERSION=x.y.z python3 -I scripts/rebundle.py`, commit, push, then run the **Publish kit update** workflow, then copy the three new files from `updates/` (the kit file first, then `update.json.sig` and `update.json`) to the website folder `public_html/app-updates/`. Phones on kit 0.1.4 or newer look there and show "Update available". Never use the website's old `updates/` folder: it holds version 1.27.0, which a 0.1.x phone would take as newer.
 5. Only when the Java app itself changes (a patch in `f-droid-patches/app-patches/`): run the **build-termux** workflow and install the APK by hand. Rare on purpose.
 
 ## 2. The repo, folder by folder
@@ -20,7 +20,7 @@ Anything marked (not checked) was not opened when this was written.
 | `hotfix/` | The kit's files, as we edit them. The editor, the panel, the setup scripts. Section 3 maps it. |
 | `hotfix/FILES.txt` | The one list: "name" or "name target/path". |
 | `kit-snapshots/pokedit-kit-apk-4.tar.gz` | The kit as it ships. Only `scripts/rebundle.py` changes it. |
-| `updates/` | What phones check: `update.json`, its signature, and the last two kit files. Written by the Publish workflow. Never edit by hand. |
+| `updates/` | What the Publish workflow makes, and what phones on kit 0.1.3 or older check (newer ones check pocketeditor.tech/app-updates): `update.json`, its signature, and the last two kit files. Written by the Publish workflow. Never edit by hand. |
 | `f-droid-patches/app-patches/` | Changes to the Android app (Java), applied in name order. `pokedit-5-firstrun.patch` also holds a copy of the whole kit inside the app (`pokedit-kit.b64`), used by fresh installs. |
 | `.github/workflows/` | `check.yml` (safety net), `release-kit.yml` (publish a kit update), `build-termux.yml` (build the APK). |
 | `scripts/check.py` | The safety net. `check-known.txt` lists old problems it already knew. |
